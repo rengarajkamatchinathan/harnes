@@ -426,6 +426,39 @@ const safeDomain = (u: string) => {
   }
 };
 
+/** The session's latest `todo_write` call: only that plan is drawn, as one checklist that
+ * updates in place (Claude Desktop's card, ticket 48). */
+function latestPlanCall(model: SessionModel): string | null {
+  for (let i = model.messages.length - 1; i >= 0; i--) {
+    const parts = model.messages[i].parts;
+    for (let j = parts.length - 1; j >= 0; j--) {
+      const f = parts[j].final;
+      if (f?.type === "tool_call" && f.name === "todo_write") return f.call_id;
+    }
+  }
+  return null;
+}
+
+type PlanItem = { content: string; status: "pending" | "in_progress" | "completed" };
+
+/** The plan as a checklist: done items grey with a check, the current one with a spinner. */
+function PlanCard({ input }: { input: unknown }) {
+  const todos = ((input as { todos?: unknown } | undefined)?.todos ?? []) as PlanItem[];
+  if (!Array.isArray(todos) || !todos.length) return null;
+  return (
+    <ul className="plan-card" aria-label={t("chat.plan")}>
+      {todos.map((x, i) => (
+        <li key={i} className={`plan-card__item is-${x.status}`}>
+          <span className="plan-card__mark" aria-hidden>
+            {x.status === "completed" ? <Icon name="check" size={11} /> : null}
+          </span>
+          <span className="plan-card__text">{x.content}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function findResult(model: SessionModel, tool: ToolView | undefined): Part | null {
   if (!tool?.resultPartId) return null;
   for (let i = model.messages.length - 1; i >= 0; i--) for (const p of model.messages[i].parts) if (p.id === tool.resultPartId) return p.final;
@@ -450,6 +483,7 @@ function ToolRow({ part, model, busy, compact, nested }: { part: PartView; model
   }
   const result = findResult(model, tool);
   const content = result?.type === "tool_result" ? result.content : undefined;
+  if (name === "todo_write") return call && call.call_id === latestPlanCall(model) ? <PlanCard input={input} /> : null;
   const sum = summarizeTool(name, input, tool?.outcome ?? null, content);
   // Running only while the turn is live: a call whose result was compacted away or whose
   // turn was interrupted has no outcome but is not running.
@@ -833,7 +867,7 @@ function visiblePart(p: PartView): boolean {
 function groupable(p: PartView): boolean {
   if (p.kind !== "tool_call") return false;
   const name = p.final?.type === "tool_call" ? p.final.name : "";
-  return !name.startsWith("memory_") && !name.startsWith("artifact_");
+  return !name.startsWith("memory_") && !name.startsWith("artifact_") && name !== "todo_write";
 }
 
 /**

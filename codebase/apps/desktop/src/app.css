@@ -946,6 +946,15 @@ code { font-size: 0.92em; }
 .sidebar__hint { flex: none; max-width: 40%; margin-left: auto; padding-left: 8px; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Dev servers (ticket 47): chat server card and the Browser tab menu's count. */
+/* The plan as a checklist card (todo_write; ticket 48, Claude Desktop). */
+.plan-card { display: grid; gap: 10px; max-width: var(--content-max); margin: var(--space-2) 0 var(--space-3); padding: var(--space-4); list-style: none; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface); }
+.plan-card__item { display: flex; align-items: center; gap: 10px; font-size: var(--text-base); transition: color var(--dur-base) var(--ease); }
+.plan-card__mark { display: grid; place-items: center; width: 16px; height: 16px; flex: none; border-radius: 50%; border: 1.5px solid var(--text-faint); color: var(--bg); transition: background-color var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease); }
+.plan-card__item.is-completed { color: var(--text-muted); }
+.plan-card__item.is-completed .plan-card__mark { border-color: var(--text-muted); background: var(--text-muted); }
+.plan-card__item.is-in_progress .plan-card__mark { border-color: var(--text-faint); border-top-color: var(--text); animation: plan-spin 0.9s linear infinite; }
+@keyframes plan-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .plan-card__item.is-in_progress .plan-card__mark { animation: none; } }
 /* "Your app is running" callout under the reply that started it (ticket 48). */
 .app-running { display: flex; align-items: center; gap: var(--space-4); width: 100%; max-width: var(--content-max); margin: var(--space-2) 0 var(--space-3); padding: var(--space-4) var(--space-5); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; animation: row-in var(--dur-slow) var(--ease-out) both; transition: background-color var(--dur-fast) var(--ease); }
 .app-running:hover { background: var(--surface-hover); }
