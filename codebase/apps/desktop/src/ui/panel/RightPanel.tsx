@@ -1,7 +1,8 @@
 // Right panel (05 §1, D54): a strip of open tabs (Chat → Artifact · Browser; Code → Changes ·
 // Browser · Files · Terminal) with a "+" menu to open more, and a launcher when none is open.
 // Resizable and hideable; width, open tabs and the active tab live in state.json.
-import { EmptyState, Icon, IconButton, Menu, type IconName, type MenuItem } from "@genie/ui";
+import { Fragment, useRef } from "react";
+import { EmptyState, Icon, IconButton, Menu, type IconName } from "@genie/ui";
 import { t } from "../../i18n";
 import type { App, PanelTab, UiState } from "../../state/app";
 import { useApp } from "../context";
@@ -41,28 +42,48 @@ export function panelTabs(mode: string): PanelTab[] {
   return mode === "code" ? ["changes", "browser", "files", "terminal", "sidechat", "tasks"] : ["artifact", "browser"];
 }
 
-/** Tabs that are views of the workspace; the rest (side chat, background tasks) are listed after a divider in the "+" menu. */
-const WORKSPACE_TABS: PanelTab[] = ["artifact", "changes", "browser", "files", "terminal"];
-
 /** What the right dock shows: the tabbed panel and/or the session details column. */
 export function dockState(ui: Pick<UiState, "view" | "panelOpen" | "panelMinimized" | "detailsOpen">) {
   const here = ui.view !== "project" && ui.view !== "handoff";
   return { panelShown: here && ui.panelOpen && !ui.panelMinimized, detailsShown: here && ui.detailsOpen };
 }
 
+/** The panes the top bar toggles directly (Claude Desktop: terminal, changes, browser,
+ * files); the rest of the mode's panes are under its ⋯. */
+export function paneToggles(mode: string): { direct: PanelTab[]; more: PanelTab[] } {
+  return mode === "code" ? { direct: ["terminal", "changes", "browser", "files"], more: ["sidechat", "tasks"] } : { direct: ["artifact", "browser"], more: [] };
+}
+
+/** Is `tab` showing in the panel? */
+export function paneShown(ui: Pick<UiState, "mode" | "panelOpen" | "panelMinimized" | "panelTabsOpen">, tab: PanelTab): boolean {
+  return ui.panelOpen && !ui.panelMinimized && openTabs(ui).includes(tab);
+}
+
 /**
- * The two toggles (session details, panel). They live at the window's top-right corner, in
- * whichever column is rightmost: the main header when nothing is open; the panel's head (panel
- * toggle) with details staying in the main header when only the panel is open; the details
- * column's head (both) when details are open.
+ * The top bar's toggles (ticket 48, as in Claude Desktop): session details, then one button
+ * per pane (pressed while it shows) and ⋯ for the others. They live in whichever column is
+ * rightmost of the top bar: the main header, or the details column's head while it is open.
  */
 export function DockToggles({ details = true, panel = true }: { details?: boolean; panel?: boolean }) {
   const app = useApp();
-  const { panelShown, detailsShown } = dockState(app.ui);
+  const { detailsShown } = dockState(app.ui);
+  const { direct, more } = paneToggles(app.ui.mode);
   return (
     <div className="header-icons">
       {details && <IconButton icon="list" size="sm" className={detailsShown ? "is-on" : ""} aria-pressed={detailsShown} label={t("details.toggle")} onClick={() => app.setUi({ detailsOpen: !detailsShown })} />}
-      {panel && <IconButton icon="panel" size="sm" className={panelShown ? "is-on" : ""} aria-pressed={panelShown} label={t("panel.toggle")} onClick={() => app.setUi({ panelOpen: !panelShown })} />}
+      {panel &&
+        direct.map((x) => {
+          const on = paneShown(app.ui, x);
+          return <IconButton key={x} icon={PANEL_ICON[x]} size="sm" className={on ? "is-on" : ""} aria-pressed={on} label={tabLabel(x)} shortcut={panelShortcut(x)} onClick={() => togglePanelTab(app, x)} />;
+        })}
+      {panel && more.length > 0 && (
+        <Menu
+          label={t("panel.more")}
+          align="right"
+          items={more.map((x) => ({ id: x, label: tabLabel(x), icon: PANEL_ICON[x], shortcut: panelShortcut(x), checked: paneShown(app.ui, x), onSelect: () => togglePanelTab(app, x) }))}
+          trigger={(p) => <IconButton icon="more" size="sm" label={t("panel.more")} {...p} />}
+        />
+      )}
     </div>
   );
 }
@@ -79,10 +100,20 @@ export function activeTab(ui: Pick<UiState, "mode" | "panelTab" | "panelTabsOpen
   return open.includes(ui.panelTab) ? ui.panelTab : (open[open.length - 1] ?? null);
 }
 
-/** Open `tab` in the panel, or hide the panel when that tab is already the one showing. */
+/** Show `tab` as a pane in the stack, or close it when it is showing; the panel hides with
+ * its last pane (ticket 48: panes stack like Claude Desktop's instead of one tab at a time). */
 export function togglePanelTab(app: App, tab: PanelTab) {
-  const shown = app.ui.panelOpen && !app.ui.panelMinimized && activeTab(app.ui) === tab;
-  app.setUi(shown ? { panelOpen: false } : { panelOpen: true, panelTab: tab });
+  if (paneShown(app.ui, tab)) return closePane(app, tab);
+  const ui = app.ui;
+  const reopen = !ui.panelOpen || ui.panelMinimized;
+  app.setUi({ panelOpen: true, panelMinimized: false, panelTab: tab, panelMaxed: null, ...(reopen && !ui.panelTabsOpen.includes(tab) ? { panelTabsOpen: [...openTabs(ui), tab] } : {}) });
+}
+
+/** Close one pane; the panel hides when none is left. */
+export function closePane(app: App, tab: PanelTab) {
+  const rest = app.ui.panelTabsOpen.filter((x) => x !== tab);
+  const left = openTabs({ mode: app.ui.mode, panelTabsOpen: rest });
+  app.setUi({ panelTabsOpen: rest, panelMaxed: app.ui.panelMaxed === tab ? null : app.ui.panelMaxed, ...(left.length ? { panelTab: left[left.length - 1] } : { panelOpen: false }) });
 }
 
 const tabLabel = (tab: PanelTab) => t(`panel.${tab}` as Parameters<typeof t>[0]);
@@ -91,27 +122,55 @@ export function RightPanel() {
   const app = useApp();
   const { ui } = app;
   const tabs = openTabs(ui);
-  const tab = activeTab(ui);
   const sid = ui.activeSession;
   const shell = useShell();
+  const stack = useRef<HTMLDivElement>(null);
+  const maxed = ui.panelMaxed && tabs.includes(ui.panelMaxed) ? ui.panelMaxed : null;
+  const weight = (x: PanelTab) => ui.panelWeights[x] ?? 1;
 
-  const open = (next: PanelTab) => app.setUi({ panelTab: next });
-  const close = (gone: PanelTab) => {
-    const rest = ui.panelTabsOpen.filter((x) => x !== gone);
-    const i = tabs.indexOf(gone);
-    const visible = tabs.filter((x) => x !== gone);
-    // Closing the active tab shows its neighbour (the one to the left, else the right).
-    app.setUi(gone === tab ? { panelTabsOpen: rest, panelTab: visible[Math.max(0, i - 1)] ?? ui.panelTab } : { panelTabsOpen: rest });
+  const body = (x: PanelTab) =>
+    !sid ? (
+      <EmptyState icon={PANEL_ICON[x]} title={t("panel.noSessionTitle")} hint={t("panel.noSession")} />
+    ) : x === "artifact" ? (
+      <ArtifactPanel sessionId={sid} />
+    ) : x === "browser" ? (
+      <BrowserPanel key={sid} sessionId={sid} pane={{ maximized: maxed === "browser", onMaximize: () => app.setUi({ panelMaxed: maxed === "browser" ? null : "browser" }), onClose: () => closePane(app, "browser") }} />
+    ) : x === "changes" ? (
+      <ChangesPanel sessionId={sid} />
+    ) : x === "files" ? (
+      <FilesPanel sessionId={sid} />
+    ) : x === "sidechat" ? (
+      <SideChatPanel key={sid} sessionId={sid} />
+    ) : x === "tasks" ? (
+      <TasksPanel sessionId={sid} />
+    ) : (
+      <TerminalPanel sessionId={sid} />
+    );
+
+  // Dragging the divider above pane `i` moves height between it and the pane above.
+  const drag = (i: number) => (e: React.PointerEvent) => {
+    const panes = stack.current?.querySelectorAll<HTMLElement>(":scope > .pane");
+    const above = panes?.[i - 1];
+    const below = panes?.[i];
+    if (!above || !below) return;
+    e.preventDefault();
+    const a = tabs[i - 1];
+    const b = tabs[i];
+    const h = above.offsetHeight + below.offsetHeight;
+    const w = weight(a) + weight(b);
+    const start = e.clientY;
+    const ha = above.offsetHeight;
+    const move = (ev: PointerEvent) => {
+      const next = Math.min(h - 90, Math.max(90, ha + ev.clientY - start));
+      app.setUi({ panelWeights: { ...app.ui.panelWeights, [a]: (w * next) / h, [b]: (w * (h - next)) / h } });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
   };
-  const all = panelTabs(ui.mode);
-  const newTabItems: MenuItem[] = all.map((x, i) => ({
-    id: x,
-    label: tabLabel(x),
-    icon: PANEL_ICON[x],
-    shortcut: panelShortcut(x),
-    separatorBefore: i > 0 && WORKSPACE_TABS.includes(all[i - 1]) && !WORKSPACE_TABS.includes(x),
-    onSelect: () => open(x),
-  }));
 
   return (
     <aside className="panel" aria-label="Panel">
@@ -126,55 +185,44 @@ export function RightPanel() {
         defaultValue={PANEL_DEFAULT}
         onCommit={(w) => app.setUi({ panelWidth: w })}
       />
-      <div className="panel__head" data-tauri-drag-region>
-        <div className="panel__tabs" role="tablist" aria-label={t("panel.tabs")}>
-          {tabs.map((x) => (
-            <div key={x} className={`panel__tab ${x === tab ? "is-active" : ""}`}>
-              <button className="panel__tab-btn" role="tab" aria-selected={x === tab} onClick={() => open(x)}>
-                <Icon name={PANEL_ICON[x]} size={14} />
-                <span>{tabLabel(x)}</span>
-              </button>
-              <button className="panel__tab-close" aria-label={t("panel.closeTab", { name: tabLabel(x) })} onClick={() => close(x)}>
-                <Icon name="x" size={12} />
-              </button>
-            </div>
-          ))}
-        </div>
-        <Menu label={t("panel.newTab")} className="panel__menu" items={newTabItems} trigger={(p) => <IconButton icon="plus" size="sm" label={t("panel.newTab")} {...p} />} />
-        <span className="grow" data-tauri-drag-region />
-        {!dockState(ui).detailsShown && <DockToggles details={false} />}
-      </div>
-      <div className="panel__body">
-        {!tab ? (
-          <div className="panel-launcher">
-            <div className="panel-launcher__list">
-              {panelTabs(ui.mode).map((x) => (
-                <button key={x} className="panel-launcher__row" onClick={() => open(x)}>
-                  <Icon name={PANEL_ICON[x]} />
-                  <span className="panel-launcher__label">{tabLabel(x)}</span>
-                  {panelShortcut(x) && <kbd className="panel-launcher__kbd">{panelShortcut(x)}</kbd>}
-                </button>
-              ))}
+      {!tabs.length ? (
+        <>
+          <div className="panel__head" data-tauri-drag-region />
+          <div className="panel__body">
+            <div className="panel-launcher">
+              <div className="panel-launcher__list">
+                {panelTabs(ui.mode).map((x) => (
+                  <button key={x} className="panel-launcher__row" onClick={() => togglePanelTab(app, x)}>
+                    <Icon name={PANEL_ICON[x]} />
+                    <span className="panel-launcher__label">{tabLabel(x)}</span>
+                    {panelShortcut(x) && <kbd className="panel-launcher__kbd">{panelShortcut(x)}</kbd>}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
-        ) : !sid ? (
-          <EmptyState icon={PANEL_ICON[tab]} title={t("panel.noSessionTitle")} hint={t("panel.noSession")} />
-        ) : tab === "artifact" ? (
-          <ArtifactPanel sessionId={sid} />
-        ) : tab === "browser" ? (
-          <BrowserPanel key={sid} sessionId={sid} />
-        ) : tab === "changes" ? (
-          <ChangesPanel sessionId={sid} />
-        ) : tab === "files" ? (
-          <FilesPanel sessionId={sid} />
-        ) : tab === "sidechat" ? (
-          <SideChatPanel key={sid} sessionId={sid} />
-        ) : tab === "tasks" ? (
-          <TasksPanel sessionId={sid} />
-        ) : (
-          <TerminalPanel sessionId={sid} />
-        )}
-      </div>
+        </>
+      ) : (
+        <div className="panel__stack" ref={stack}>
+          {tabs.map((x, i) => (
+            <Fragment key={x}>
+              {i > 0 && !maxed && <div className="pane-divider" role="separator" aria-orientation="horizontal" aria-label={t("panel.resizePanes")} onPointerDown={drag(i)} />}
+              <section className={`pane ${maxed && maxed !== x ? "is-hidden" : ""} ${i === 0 || maxed === x ? "is-first" : ""}`} style={{ flex: `${maxed ? 1 : weight(x)} 1 0` }} aria-label={tabLabel(x)}>
+                {x !== "browser" && (
+                  <div className="pane__head" data-tauri-drag-region={i === 0 || undefined}>
+                    <Icon name={PANEL_ICON[x]} size={15} />
+                    <span className="pane__title">{tabLabel(x)}</span>
+                    <span className="grow" data-tauri-drag-region={i === 0 || undefined} />
+                    <IconButton icon={maxed === x ? "minimize" : "expand"} size="sm" label={maxed === x ? t("panel.restore") : t("panel.maximize")} onClick={() => app.setUi({ panelMaxed: maxed === x ? null : x })} />
+                    <IconButton icon="x" size="sm" label={t("panel.closeTab", { name: tabLabel(x) })} onClick={() => closePane(app, x)} />
+                  </div>
+                )}
+                <div className="pane__body">{body(x)}</div>
+              </section>
+            </Fragment>
+          ))}
+        </div>
+      )}
     </aside>
   );
 }

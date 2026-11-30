@@ -11,7 +11,7 @@
 // opened after the panel), so the panel never has to restart it.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BrowserControl, BrowserStatus, FindResult, HitResult, InputEvent, InspectResult, TabInfo } from "@genie/protocol";
-import { Badge, Banner, Button, EmptyState, IconButton, Input, Menu, type MenuItem } from "@genie/ui";
+import { Banner, Button, EmptyState, Icon, IconButton, Input, Menu, type MenuItem } from "@genie/ui";
 import { plural, t } from "../../i18n";
 import { useEmitter } from "../../state/emitter";
 import { isBusy } from "../../state/sessionModel";
@@ -156,7 +156,7 @@ export function addressText(url: string | undefined): string {
 /** Streams this window stopped: their frames (still in the session model) are not shown or acked. */
 const deadStreams = new Set<string>();
 
-export function BrowserPanel({ sessionId }: { sessionId: string }) {
+export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In the panel stack: maximize and close the pane. */ pane?: { maximized: boolean; onMaximize: () => void; onClose: () => void } }) {
   const app = useApp();
   const store = useSession(sessionId);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -597,7 +597,6 @@ export function BrowserPanel({ sessionId }: { sessionId: string }) {
   if (status && !status.installed.length) return <EmptyState icon="globe" title={t("browser.noneTitle")} hint={t("browser.noneHint")} />;
 
   const pill = { idle: t("browser.idle"), agent: t("browser.agent"), user: t("browser.user"), handoff: t("browser.handoff"), waiting: t("browser.waiting") }[state];
-  const tone = state === "user" || state === "handoff" ? "warning" : state === "agent" || state === "waiting" ? "accent" : "neutral";
   return (
     <div
       className="browser"
@@ -608,41 +607,49 @@ export function BrowserPanel({ sessionId }: { sessionId: string }) {
         onChord(c);
       }}
     >
-      <div className="browser__bar">
-        <Badge tone={tone}>{pill}</Badge>
+      <div className="browser__head">
+        <div className="browser__tabs" role="tablist" aria-label={t("browser.tabsLabel")}>
+          {tabs.map((tb) => (
+            <div key={tb.tab_id} className="browser__tab" data-active={tb.active}>
+              <button
+                role="tab"
+                aria-selected={tb.active}
+                className="browser__tab-btn"
+                title={tb.url}
+                onClick={() =>
+                  void app.client.browser.tab
+                    .activate({ session_id: sessionId, tab_id: tb.tab_id })
+                    .then(() => setTabs((x) => x.map((y) => ({ ...y, active: y.tab_id === tb.tab_id }))))
+                    .catch(fail)
+                }
+              >
+                <Icon name="globe" size={14} />
+                <span className="browser__tab-title">{tb.title || addressText(tb.url) || t("browser.newTab")}</span>
+              </button>
+              <IconButton className="browser__tab-close" icon="x" size="sm" label={t("browser.closeTab")} tooltip={false} onClick={() => closeTab(tb.tab_id)} />
+            </div>
+          ))}
+          {!tabs.length && (
+            <div className="browser__tab" data-active="true">
+              <span className="browser__tab-btn">
+                <span className="browser__tab-title">{t("browser.newTab")}</span>
+              </span>
+            </div>
+          )}
+          <IconButton icon="plus" size="sm" label={t("browser.newTabButton")} onClick={newTab} />
+        </div>
         <span className="grow" />
-        {inControl ? (
-          <Button size="sm" onClick={handBack}>
-            {t("browser.handBack")}
-          </Button>
-        ) : (
-          <Button size="sm" icon="hand" disabled={!hasTab} onClick={takeOver}>
-            {t("browser.takeOver")}
-          </Button>
-        )}
-        <Button size="sm" variant="ghost" icon="stop" disabled={!busy} onClick={() => void app.client.browser.stop({ session_id: sessionId }).catch(fail)}>
-          {t("browser.stop")}
-        </Button>
-        <Button size="sm" variant="ghost" icon="external" disabled={popping} onClick={popOut}>
-          {popping ? t("browser.popOutBusy") : t("browser.popOut")}
-        </Button>
-        <IconButton
-          icon="search"
-          size="sm"
-          className={app.selectingElement ? "is-on" : ""}
-          aria-pressed={app.selectingElement}
-          disabled={!frame}
-          label={t("browser.selectElement")}
-          shortcut={/Mac/i.test(navigator.platform) ? "⌘⇧S" : "Ctrl+Shift+S"}
-          onClick={() => app.setSelectingElement(!app.selectingElement)}
-        />
-        {app.ui.mode === "code" && <DevServersMenu sessionId={sessionId} />}
         <Menu
           label={t("browser.more")}
           align="right"
           trigger={(p) => <IconButton {...p} icon="more" size="sm" label={t("browser.more")} />}
           items={[
-            { id: "find", icon: "search", label: t("browser.findInPage"), shortcut: `${cmdKey}F`, disabled: !frame || !interactive, keepFocus: true, onSelect: openFind },
+            inControl
+              ? { id: "handback", icon: "hand", label: t("browser.handBack"), onSelect: handBack }
+              : { id: "takeover", icon: "hand", label: t("browser.takeOver"), disabled: !hasTab, onSelect: takeOver },
+            { id: "stop", icon: "stop", label: t("browser.stop"), disabled: !busy, onSelect: () => void app.client.browser.stop({ session_id: sessionId }).catch(fail) },
+            ...(app.ui.mode === "code" ? devServerItems(app, sessionId, fail) : []),
+            { id: "find", icon: "search", label: t("browser.findInPage"), shortcut: `${cmdKey}F`, separatorBefore: true, disabled: !frame || !interactive, keepFocus: true, onSelect: openFind },
             { id: "zoom-in", label: t("browser.zoomIn"), shortcut: `${cmdKey}+`, disabled: !hasTab, onSelect: () => zoomBy(1) },
             { id: "zoom-out", label: t("browser.zoomOut"), shortcut: `${cmdKey}−`, disabled: !hasTab, onSelect: () => zoomBy(-1) },
             {
@@ -689,7 +696,20 @@ export function BrowserPanel({ sessionId }: { sessionId: string }) {
             },
           ]}
         />
+        <IconButton icon="pip" size="sm" disabled={popping || !hasTab} label={popping ? t("browser.popOutBusy") : t("browser.popOut")} onClick={popOut} />
+        {pane && <IconButton icon={pane.maximized ? "minimize" : "expand"} size="sm" label={pane.maximized ? t("panel.restore") : t("panel.maximize")} onClick={pane.onMaximize} />}
+        <IconButton icon="x" size="sm" label={t("browser.closePane")} onClick={pane ? pane.onClose : () => app.setUi({ panelOpen: false })} />
       </div>
+      {inControl && (
+        <div className="browser__paused" role="status">
+          <span>{t("browser.user")}</span>
+          <span className="muted">{t("browser.controlHint")}</span>
+          <span className="grow" />
+          <Button size="sm" onClick={handBack}>
+            {t("browser.handBack")}
+          </Button>
+        </div>
+      )}
       {selecting && (
         <Banner tone="info" icon="search">
           {t("browser.selecting")}
@@ -700,30 +720,6 @@ export function BrowserPanel({ sessionId }: { sessionId: string }) {
           {control?.reason ? t("browser.handoffReason", { reason: control.reason }) : t("browser.handoff")}
         </Banner>
       )}
-      {tabs.length > 0 && (
-        <div className="browser__tabs" role="tablist" aria-label={t("browser.tabsLabel")}>
-          {tabs.map((tb) => (
-            <div key={tb.tab_id} className="browser__tab" data-active={tb.active}>
-              <button
-                role="tab"
-                aria-selected={tb.active}
-                className="g-tab"
-                title={tb.url}
-                onClick={() =>
-                  void app.client.browser.tab
-                    .activate({ session_id: sessionId, tab_id: tb.tab_id })
-                    .then(() => setTabs((x) => x.map((y) => ({ ...y, active: y.tab_id === tb.tab_id }))))
-                    .catch(fail)
-                }
-              >
-                {tb.title || addressText(tb.url) || t("browser.newTab")}
-              </button>
-              <IconButton className="browser__tab-close" icon="x" size="sm" label={t("browser.closeTab")} tooltip={false} onClick={() => closeTab(tb.tab_id)} />
-            </div>
-          ))}
-          <IconButton icon="plus" size="sm" label={t("browser.newTabButton")} onClick={newTab} />
-        </div>
-      )}
       <form
         className="browser__nav"
         onSubmit={(e) => {
@@ -731,8 +727,8 @@ export function BrowserPanel({ sessionId }: { sessionId: string }) {
           go(addr);
         }}
       >
-        <IconButton icon="chevronLeft" size="sm" label={t("browser.back")} disabled={!activeTab} onClick={() => step("back")} />
-        <IconButton icon="chevronRight" size="sm" label={t("browser.forward")} disabled={!activeTab} onClick={() => step("forward")} />
+        <IconButton icon="arrowLeft" size="sm" label={t("browser.back")} disabled={!activeTab} onClick={() => step("back")} />
+        <IconButton icon="arrowRight" size="sm" label={t("browser.forward")} disabled={!activeTab} onClick={() => step("forward")} />
         <IconButton icon="refresh" size="sm" label={t("browser.reload")} disabled={!activeTab} onClick={() => step("reload")} />
         <Input
           ref={address}
@@ -761,6 +757,16 @@ export function BrowserPanel({ sessionId }: { sessionId: string }) {
             {Math.round(zoom * 100)}%
           </Button>
         )}
+        <IconButton
+          icon="pointer"
+          size="sm"
+          className={app.selectingElement ? "is-on" : ""}
+          aria-pressed={app.selectingElement}
+          disabled={!frame}
+          label={t("browser.selectElement")}
+          shortcut={/Mac/i.test(navigator.platform) ? "⌘⇧S" : "Ctrl+Shift+S"}
+          onClick={() => app.setSelectingElement(!app.selectingElement)}
+        />
       </form>
       {finding && (
         <div className="browser__find" role="search">
@@ -824,7 +830,7 @@ export function BrowserPanel({ sessionId }: { sessionId: string }) {
             }}
           />
         ) : (
-          <EmptyState icon="globe" title={t("browser.idleTitle")} hint={stream && hasTab ? t("browser.loading") : t("browser.idleHint")} />
+          <RunList sessionId={sessionId} fallback={<EmptyState icon="globe" title={t("browser.idleTitle")} hint={stream && hasTab ? t("browser.loading") : t("browser.idleHint")} />} />
         )}
         {linkHover && !ctx && interactive && !selecting && <div className="browser__status">{linkHover}</div>}
         {ctx && (
@@ -891,7 +897,6 @@ export function BrowserPanel({ sessionId }: { sessionId: string }) {
           />
         )}
       </div>
-      {inControl && <p className="browser__hint">{t("browser.controlHint")}</p>}
       {actions.length > 0 && (
         <details className="browser__steps">
           <summary>
@@ -910,62 +915,81 @@ export function BrowserPanel({ sessionId }: { sessionId: string }) {
   );
 }
 
+/** ⋯ menu rows for the session's dev servers: Open / Stop or Start, then Stop all. */
+function devServerItems(app: ReturnType<typeof useApp>, sessionId: string, fail: (e: unknown) => void): MenuItem[] {
+  const list = app.devServers.get(sessionId);
+  const names = [...new Set([...list.configs, ...list.servers.map((s) => s.name)])];
+  const live = list.servers.filter((s) => s.state === "running" || s.state === "starting");
+  const items: MenuItem[] = [];
+  names.forEach((name, i) => {
+    const s = list.servers.find((x) => x.name === name);
+    const up = s?.state === "running" || s?.state === "starting";
+    const group = i === 0 ? t("preview.menu") : undefined;
+    if (up && s?.url) items.push({ id: `open:${name}`, group, icon: "globe", label: `${t("common.open")} ${name}`, separatorBefore: i === 0, disabled: s.state !== "running", onSelect: () => app.openInBrowser(sessionId, s.url!) });
+    else if (!up) items.push({ id: `start:${name}`, group, icon: "play", label: `${t("preview.start")} ${name}`, separatorBefore: i === 0, title: s?.error ?? undefined, onSelect: () => void app.devServers.start(sessionId, name).catch(fail) });
+    if (up) items.push({ id: `stop:${name}`, icon: "stop", label: `${t("preview.stop")} ${name}`, onSelect: () => void app.devServers.stop(sessionId, name).catch(fail) });
+  });
+  if (live.length > 1) items.push({ id: "stop-all", icon: "stop", label: t("preview.stopAll"), danger: true, onSelect: () => void app.devServers.stop(sessionId).catch(fail) });
+  return items;
+}
+
 /**
- * **Dev servers** (ticket 47): each `.genie/launch.json` entry and started server with
- * Open / Stop or Start, then Stop all. Starting one opens it in this tab once it listens
- * (`preview.changed`, handled in the app state).
+ * The pane with no page yet (ticket 48, Claude Desktop): the project's servers from
+ * `launch.json`, or scripts found in `package.json` ("Dev server found…"), each with its
+ * live state — Run, a spinner with "No answer on :port" and a red stop while it boots, or
+ * Open — and where to edit the list. `fallback` when the project has nothing to run.
  */
-function DevServersMenu({ sessionId }: { sessionId: string }) {
+function RunList({ sessionId, fallback }: { sessionId: string; fallback: React.ReactNode }) {
   const app = useApp();
   useEmitter(app.devServers);
   useEffect(() => app.devServers.ensure(sessionId), [app, sessionId]);
   const list = app.devServers.get(sessionId);
   const fail = (e: unknown) => app.toast({ title: app.describeError(e), tone: "danger" });
-  const names = [...new Set([...list.configs, ...list.servers.map((s) => s.name)])];
-  const live = list.servers.filter((s) => s.state === "running" || s.state === "starting");
-  const items: MenuItem[] = [];
-  for (const name of names) {
-    const s = list.servers.find((x) => x.name === name);
-    const up = s?.state === "running" || s?.state === "starting";
-    const where = s?.url?.replace(/^https?:\/\//, "");
-    const state = s?.state === "running" ? t("preview.running") : s?.state === "starting" ? t("preview.starting") : s?.state === "failed" ? t("preview.failed") : t("preview.stopped");
-    const group = `${name} · ${state}${up && where ? ` · ${where}` : ""}`;
-    if (up) {
-      if (s?.url) items.push({ id: `open:${name}`, group, icon: "globe", label: t("common.open"), disabled: s.state !== "running", onSelect: () => app.openInBrowser(sessionId, s.url!) });
-      items.push({ id: `stop:${name}`, group, icon: "stop", label: t("preview.stop"), onSelect: () => void app.devServers.stop(sessionId, name).catch(fail) });
-    } else {
-      items.push({
-        id: `start:${name}`,
-        group,
-        icon: "play",
-        label: t("preview.start"),
-        title: s?.error ?? undefined,
-        onSelect: () => void app.devServers.start(sessionId, name).catch(fail),
-      });
-    }
-  }
-  if (!names.length) items.push({ id: "none", label: t("preview.none"), hint: t("preview.noneHint"), disabled: true, onSelect: () => {} });
-  if (list.config_error) items.push({ id: "error", label: t("preview.configError"), hint: list.config_error, disabled: true, danger: true, onSelect: () => {} });
-  items.push({
-    id: "stop-all",
-    icon: "stop",
-    label: t("preview.stopAll"),
-    danger: true,
-    separatorBefore: names.length > 0,
-    disabled: !live.length,
-    onSelect: () => void app.devServers.stop(sessionId).catch(fail),
-  });
+  const saved = list.entries ?? [];
+  const found = saved.length ? [] : (list.suggestions ?? []);
+  const rows = saved.length ? saved : found;
+  // Servers started without an entry (the agent's inline ones) still show.
+  const extra = list.servers.filter((s) => !rows.some((r) => r.name === s.name)).map((s) => ({ name: s.name, command: s.command ?? null, port: s.port ?? null, framework: null as string | null }));
+  const all = [...rows.map((r) => ({ name: r.name, command: r.command ?? null, port: r.port ?? null, framework: r.framework ?? null })), ...extra];
+  if (!all.length) return <>{fallback}</>;
+  const file = list.launch_file ?? ".genie/launch.json";
   return (
-    <Menu
-      label={t("preview.menu")}
-      align="right"
-      trigger={(p) => (
-        <Button {...p} size="sm" variant="ghost" icon="play" onClick={() => void app.devServers.refresh(sessionId)}>
-          {t("preview.menu")}
-          {live.length > 0 && <span className="devservers__count">{live.length}</span>}
-        </Button>
-      )}
-      items={items}
-    />
+    <div className="runlist">
+      <div className="runlist__middle">
+      {found.length > 0 && <p className="runlist__lede">{t("preview.found", { file })}</p>}
+      <div className="runlist__card">
+        {all.map((r) => {
+          const s = list.servers.find((x) => x.name === r.name);
+          const state = s?.state;
+          const port = s?.port ?? r.port;
+          return (
+            <div key={r.name} className={`runlist__row is-${state ?? "idle"}`}>
+              {state === "starting" ? <span className="runlist__spin" aria-hidden /> : <Icon name="server" size={16} />}
+              <span className="runlist__cmd" title={r.command ?? r.name}>
+                {state === "starting" ? r.name : (r.command ?? r.name)}
+              </span>
+              <span className="runlist__meta">
+                {state === "starting" ? (port ? t("preview.noAnswer", { port }) : t("preview.starting")) : [r.framework, port ? `:${port}` : null].filter(Boolean).join(" ")}
+              </span>
+              {state === "starting" ? (
+                <button type="button" className="runlist__stop" aria-label={t("preview.stop")} title={t("preview.stop")} onClick={() => void app.devServers.stop(sessionId, r.name).catch(fail)}>
+                  <span />
+                </button>
+              ) : state === "running" && s?.url ? (
+                <Button size="sm" onClick={() => app.openInBrowser(sessionId, s.url!)}>
+                  {t("common.open")}
+                </Button>
+              ) : (
+                <Button size="sm" title={s?.error ?? undefined} onClick={() => void app.devServers.start(sessionId, r.name).catch(fail)}>
+                  {t("preview.run")}
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      </div>
+      <p className="runlist__foot">{t("preview.listHint", { file })}</p>
+    </div>
   );
 }

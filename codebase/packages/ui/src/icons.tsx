@@ -3,6 +3,11 @@
 
 import {
   ArrowLeft,
+  ArrowRight,
+  MousePointer2,
+  Minimize2,
+  PictureInPicture2,
+  Server,
   ArrowUpRight,
   BookOpen,
   Box,
@@ -108,6 +113,11 @@ const ICONS = {
   refresh: RefreshCw,
   lock: Lock,
   globe: Globe,
+  pointer: MousePointer2,
+  server: Server,
+  arrowRight: ArrowRight,
+  pip: PictureInPicture2,
+  minimize: Minimize2,
   terminal: SquareTerminal,
   folder: Folder,
   /** A Code project (a git folder); Chat projects use `folder`. */

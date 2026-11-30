@@ -47,6 +47,10 @@ export interface UiState {
   panelTab: PanelTab;
   /** Tabs open in the right panel, in strip order; none open shows the launcher. */
   panelTabsOpen: PanelTab[];
+  /** Stacked panes (ticket 48): each open pane's share of the panel height (default 1). */
+  panelWeights: Partial<Record<PanelTab, number>>;
+  /** The pane filling the panel (maximize), or null. */
+  panelMaxed: PanelTab | null;
   /** The session details column (environment, context, connectors) at the window's right edge. */
   detailsOpen: boolean;
   /** Side chat per Code session (panel tab): main session id → its side chat's session id. */
@@ -120,6 +124,8 @@ const DEFAULT_UI: UiState = {
   panelOpen: false,
   panelTab: "artifact",
   panelTabsOpen: [],
+  panelWeights: {},
+  panelMaxed: null,
   detailsOpen: false,
   sideChats: {},
   panelWidth: 600,

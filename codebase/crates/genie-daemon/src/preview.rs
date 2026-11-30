@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use genie_protocol::api::browser::{PreviewListResult, PreviewLogsResult};
+use genie_protocol::api::browser::{PreviewEntry, PreviewListResult, PreviewLogsResult};
 use genie_protocol::common::Empty;
 use genie_protocol::methods::{self as m, Method};
 use genie_protocol::{ErrorKind, Request, Response, RpcError};
@@ -58,19 +58,63 @@ pub(crate) fn dispatch(
     let res = match name {
         n if n == m::PreviewList::NAME => params::<m::PreviewList>(r).and_then(|p| {
             known_session(state, &p.session_id)?;
-            let (configs, auto_verify, config_error) = match dev.launch_file(&p.session_id) {
-                Ok(f) => (
-                    f.configurations.iter().map(|c| c.name.clone()).collect(),
-                    f.auto_verify(),
-                    None,
-                ),
+            let root = dev.root(&p.session_id).ok();
+            let (file, auto_verify, config_error) = match dev.launch_file(&p.session_id) {
+                Ok(f) => {
+                    let av = f.auto_verify();
+                    (Some(f), av, None)
+                }
                 // No folder (Chat session): an empty menu, not an error.
-                Err(_) if dev.root(&p.session_id).is_err() => (vec![], true, None),
-                Err(e) => (vec![], true, Some(e)),
+                Err(_) if root.is_none() => (None, true, None),
+                Err(e) => (None, true, Some(e)),
+            };
+            let configs: Vec<String> = file
+                .as_ref()
+                .map(|f| f.configurations.iter().map(|c| c.name.clone()).collect())
+                .unwrap_or_default();
+            let fw = |c: &genie_tools::preview::ServerConfig| {
+                let dir = root.as_ref().map(|r| match c.cwd.as_deref() {
+                    Some(sub) if !sub.is_empty() => r.join(sub),
+                    _ => r.clone(),
+                });
+                let line = c.command_line().unwrap_or_default();
+                dir.and_then(|d| genie_tools::preview::detect::framework_of(&d, &line))
+            };
+            let entries = file
+                .as_ref()
+                .map(|f| {
+                    f.configurations
+                        .iter()
+                        .map(|c| PreviewEntry {
+                            name: c.name.clone(),
+                            command: c.command_line(),
+                            port: c.port,
+                            framework: fw(c),
+                            cwd: c.cwd.clone(),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            // Detected scripts only while the file has no entries (Claude's "Dev server found").
+            let suggestions = match &root {
+                Some(r) if configs.is_empty() => genie_tools::preview::detect::detect(r)
+                    .into_iter()
+                    .map(|d| PreviewEntry {
+                        name: d.config.name.clone(),
+                        command: d.config.command_line(),
+                        port: d.config.port,
+                        framework: d.framework,
+                        cwd: d.config.cwd.clone(),
+                    })
+                    .collect(),
+                _ => vec![],
             };
             to_result(&PreviewListResult {
                 servers: dev.list(&p.session_id),
                 configs,
+                entries,
+                suggestions,
+                launch_file: root.as_deref().map(|r| genie_tools::preview::LaunchFile::relative(r).to_string()),
                 auto_verify,
                 config_error,
             })

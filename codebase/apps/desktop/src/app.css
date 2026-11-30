@@ -532,6 +532,23 @@ code { font-size: 0.92em; }
 .panel__head > .g-btn { color: var(--text-muted); }
 .panel__title { margin: 0 0 0 var(--space-2); font-size: var(--text-sm); font-weight: 500; white-space: nowrap; }
 .panel__body { flex: 1; overflow: auto; min-height: 0; }
+/* Stacked panes (ticket 48, Claude Desktop): each open pane with its own header, dividers between. */
+.panel__stack { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: calc(var(--panel-w) - 1px); }
+.shell--narrow .panel__stack { min-width: 0; }
+.pane { display: flex; flex-direction: column; min-height: 90px; overflow: hidden; }
+.pane.is-hidden { display: none; }
+.pane__head { display: flex; align-items: center; gap: 6px; height: var(--titlebar-h); flex: none; padding: 0 var(--space-2) 0 var(--space-3); border-bottom: 1px solid var(--border-subtle); -webkit-user-select: none; user-select: none; }
+.pane__head > .g-icon { color: var(--text-muted); }
+.pane__head > .g-btn { color: var(--text-muted); }
+.pane__title { font-size: var(--text-sm); font-weight: 500; }
+.pane__body { position: relative; flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.pane__body > * { flex: 1; min-height: 0; }
+.pane-divider { flex: none; height: 6px; margin: -3px 0; position: relative; z-index: 1; cursor: row-resize; }
+.pane-divider::after { content: ""; position: absolute; left: 0; right: 0; top: 2px; height: 1px; background: var(--border-subtle); transition: background-color var(--dur-fast) var(--ease), height var(--dur-fast) var(--ease); }
+.pane-divider:hover::after { height: 2px; top: 2px; background: var(--accent); }
+.pane { animation: pane-in var(--dur-base) var(--ease-out); }
+@keyframes pane-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pane { animation: none; } }
 .panel-pad { padding: var(--space-3); }
 .artifact { display: flex; flex-direction: column; height: 100%; }
 .artifact--full { position: fixed; inset: 0; z-index: 80; background: var(--surface); }
@@ -541,14 +558,40 @@ code { font-size: 0.92em; }
 .artifact__frame { width: 100%; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: white; }
 .artifact__svg { max-width: 100%; }
 .browser { display: flex; flex-direction: column; height: 100%; }
-.browser__bar { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2); border-bottom: 1px solid var(--border-subtle); flex-wrap: wrap; }
-.browser__tabs { display: flex; align-items: stretch; overflow-x: auto; border-bottom: 1px solid var(--border-subtle); }
-.browser__tab { display: flex; align-items: center; min-width: 0; max-width: 200px; border-right: 1px solid var(--border-subtle); }
-.browser__tab .g-tab { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: var(--space-1); }
-.browser__tab-close { opacity: 0.6; }
+/* One header row, as in Claude Desktop: page tabs + "+" on the left, ⋯ / pop-out / close. */
+.browser__head { display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 var(--space-2); border-bottom: 1px solid var(--border-subtle); }
+.browser__tabs { display: flex; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.browser__tab { display: flex; align-items: center; min-width: 0; max-width: 220px; height: 30px; padding: 0 2px 0 4px; border-radius: var(--radius-md); }
+.browser__tab[data-active="true"] { background: var(--surface-hover); }
+.browser__tab-btn { display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0 6px; border: none; background: none; color: var(--text); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.browser__tab-btn .g-icon { color: var(--text-muted); flex: none; }
+.browser__tab-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.browser__tab-close { opacity: 0; }
 .browser__tab:hover .browser__tab-close, .browser__tab[data-active="true"] .browser__tab-close { opacity: 1; }
+/* Only while the user drives the page (take over / asked to): what it means and Hand back. */
+.browser__paused { display: flex; align-items: center; gap: var(--space-2); padding: 6px var(--space-2) 6px var(--space-3); border-bottom: 1px solid var(--border-subtle); background: var(--warning-subtle); font-size: var(--text-sm); }
+.browser__paused > span:first-child { color: var(--warning); font-weight: 500; flex: none; }
+.browser__paused .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .browser__nav { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border-subtle); }
-.browser__address { flex: 1; min-width: 0; font-size: var(--text-sm); }
+.browser__address { flex: 1; min-width: 0; font-size: var(--text-sm); text-align: center; border-radius: var(--radius-md); }
+.browser__address:focus { text-align: left; }
+/* The pane with no page yet: servers to run (ticket 48, Claude Desktop). */
+.runlist { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-6) var(--space-4) var(--space-4); text-align: center; overflow: auto; }
+.runlist__middle { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); width: 100%; margin: auto 0; }
+.runlist__lede { max-width: 380px; margin: 0; font-size: var(--text-sm); color: var(--text-muted); line-height: var(--line-normal); }
+.runlist__card { width: min(500px, 100%); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; text-align: left; animation: row-in var(--dur-slow) var(--ease-out) both; }
+.runlist__row { display: flex; align-items: center; gap: var(--space-3); min-height: 52px; padding: 8px var(--space-2) 8px var(--space-4); }
+.runlist__row + .runlist__row { border-top: 1px solid var(--border-subtle); }
+.runlist__row > .g-icon { color: var(--text-muted); flex: none; }
+.runlist__cmd { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runlist__row.is-starting .runlist__cmd { font-family: inherit; font-size: var(--text-base); }
+.runlist__meta { flex: none; font-size: var(--text-sm); color: var(--text-muted); }
+.runlist__spin { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 1.5px solid var(--border); border-top-color: var(--text-muted); animation: plan-spin 0.9s linear infinite; }
+.runlist__stop { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border: none; border-radius: var(--radius-md); background: var(--danger-subtle); cursor: pointer; }
+.runlist__stop span { width: 11px; height: 11px; border-radius: 2px; background: var(--danger); }
+.runlist__stop:hover { filter: brightness(1.15); }
+.runlist__foot { max-width: 380px; margin: 0; font-size: var(--text-sm); color: var(--text-muted); }
+@media (prefers-reduced-motion: reduce) { .runlist__card { animation: none; } .runlist__spin { animation: none; } }
 .browser__view { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .browser__find { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border-subtle); }
 .browser__find-input { flex: 1; min-width: 0; font-size: var(--text-sm); }

@@ -941,7 +941,12 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
     "doctor.run": () => ({ checks: [{ id: "daemon", status: "ok", detail: "mock engine" }] }),
     "diagnostics.collect": () => ({ text: "mock diagnostics" }),
     "artifact.list": () => ({ artifacts: [] }),
-    "browser.status": () => ({ installed: [], running: false, profile_path: "" }),
+    // `?mockBrowser` in the browser preview pretends Chrome is installed (pane screenshots).
+    "browser.status": () => ({
+      installed: typeof location !== "undefined" && /[?&]mockBrowser\b/.test(location.search) ? [{ kind: "chrome", path: "chrome", version: "130" }] : [],
+      running: false,
+      profile_path: "",
+    }),
     "import.scan": () => ({ report: { items: [] } }),
     // No real disk here: paths with a "missing" segment stand for a moved or deleted folder.
     "workspace.check": (p) => ({ path: p.path, exists: !/[\\/]missing([\\/]|$)/.test(p.path) }),
@@ -988,7 +993,14 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
       return {};
     },
     // Dev servers (ticket 47): one `web` entry per Code session; starting takes ~0.6 s.
-    "preview.list": (p) => ({ servers: devList(p.session_id), configs: ["web"], auto_verify: !noVerify.has(String(p.session_id)) }),
+    "preview.list": (p) => ({
+      servers: devList(p.session_id),
+      configs: ["web"],
+      entries: [{ name: "web", command: "npm run dev", port: 5173, framework: "Vite" }],
+      suggestions: [],
+      launch_file: ".genie/launch.json",
+      auto_verify: !noVerify.has(String(p.session_id)),
+    }),
     "preview.auto_verify": (p) => {
       if (p.enabled) noVerify.delete(String(p.session_id));
       else noVerify.add(String(p.session_id));

@@ -367,11 +367,39 @@ pub struct PreviewListResult {
     pub servers: Vec<PreviewServer>,
     /// Entry names in the session's `.genie/launch.json`.
     pub configs: Vec<String>,
+    /// The entries with what they run (the Browser pane's Run list).
+    #[serde(default)]
+    pub entries: Vec<PreviewEntry>,
+    /// Scripts found in `package.json` that aren't entries yet; starting one by `name`
+    /// saves it to `launch.json` first (ticket 48).
+    #[serde(default)]
+    pub suggestions: Vec<PreviewEntry>,
+    /// The launch file in use, relative to the project (`.genie/launch.json` or
+    /// `.claude/launch.json`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch_file: Option<String>,
     /// The project's `autoVerify` (default on).
     pub auto_verify: bool,
     /// `launch.json` exists but couldn't be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config_error: Option<String>,
+}
+
+/// A `launch.json` entry or a detected script, as the Browser pane lists it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PreviewEntry {
+    pub name: String,
+    /// The command line (`npm run dev`); `None` for a `url`-only entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+    /// "Next.js", "Vite" … when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub framework: Option<String>,
+    /// The subfolder it runs in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
 }
 
 /// `preview.start`: start a `launch.json` entry (no prompt: the user asked).

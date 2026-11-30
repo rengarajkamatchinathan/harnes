@@ -19,6 +19,7 @@
 //!   kill the whole tree.
 
 pub mod config;
+pub mod detect;
 pub mod tools;
 
 use std::net::{SocketAddr, TcpListener};
@@ -311,6 +312,14 @@ impl DevServers {
         cancel: &CancellationToken,
     ) -> Result<PreviewServer, String> {
         let f = self.launch_file(session_id)?;
+        // A detected script (the Browser pane's Run list) is saved to launch.json first,
+        // as Claude Desktop does.
+        if f.get(name).is_none()
+            && let Some(d) = detect::detect(&self.root(session_id)?).into_iter().find(|d| d.config.name == name)
+        {
+            self.save_config(session_id, d.config.clone())?;
+            return self.start_config(session_id, d.config, cancel).await;
+        }
         let cfg = f.get(name).cloned().ok_or_else(|| {
             let names: Vec<&str> = f.configurations.iter().map(|c| c.name.as_str()).collect();
             if names.is_empty() {

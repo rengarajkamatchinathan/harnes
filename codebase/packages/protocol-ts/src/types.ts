@@ -1373,6 +1373,18 @@ export interface PreviewChanged {
   session_id: string;
 }
 
+/** A `launch.json` entry or a detected script, as the Browser pane lists it. */
+export interface PreviewEntry {
+  /** The command line (`npm run dev`); `None` for a `url`-only entry. */
+  command?: string | null;
+  /** The subfolder it runs in. */
+  cwd?: string | null;
+  /** "Next.js", "Vite" … when known. */
+  framework?: string | null;
+  name: string;
+  port?: number | null;
+}
+
 /** `preview.list`. */
 export interface PreviewListResult {
   /** The project's `autoVerify` (default on). */
@@ -1381,8 +1393,20 @@ export interface PreviewListResult {
   config_error?: string | null;
   /** Entry names in the session's `.genie/launch.json`. */
   configs: string[];
+  /** The entries with what they run (the Browser pane's Run list). */
+  entries?: PreviewEntry[];
+  /**
+   * The launch file in use, relative to the project (`.genie/launch.json` or
+   * `.claude/launch.json`).
+   */
+  launch_file?: string | null;
   /** Servers started in this session (running or ended), in start order. */
   servers: PreviewServer[];
+  /**
+   * Scripts found in `package.json` that aren't entries yet; starting one by `name`
+   * saves it to `launch.json` first (ticket 48).
+   */
+  suggestions?: PreviewEntry[];
 }
 
 /** `preview.logs`: the last `lines` of a server's output (default 200). */

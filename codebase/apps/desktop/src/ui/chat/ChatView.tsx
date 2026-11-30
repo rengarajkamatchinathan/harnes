@@ -44,16 +44,15 @@ export function greeting(name: string, now: Date = new Date()): string {
 function Header({ children, right, panels = true }: { children?: ReactNode; right?: ReactNode; panels?: boolean }) {
   const app = useApp();
   const shell = useShell();
-  const { panelShown, detailsShown } = dockState(app.ui);
+  const { detailsShown } = dockState(app.ui);
   return (
     <header className={`chat__header ${shell.sidebarHidden ? "chat__header--collapsed" : ""}`} data-tauri-drag-region>
       {shell.sidebarHidden && <TitlebarControls />}
       {children}
       <span className="grow" data-tauri-drag-region />
       {right}
-      {/* The toggles sit in the rightmost column: here only while the details column is closed;
-          the panel toggle moves to the panel's head while the panel is open. */}
-      {panels && !detailsShown && <DockToggles panel={!panelShown} />}
+      {/* The top bar's toggles (details, panes) sit here unless the details column is open. */}
+      {panels && !detailsShown && <DockToggles />}
     </header>
   );
 }

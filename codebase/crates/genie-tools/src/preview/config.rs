@@ -138,17 +138,30 @@ pub struct LaunchFile {
 }
 
 impl LaunchFile {
+    /// `.genie/launch.json`, or Claude's `.claude/launch.json` when only that one exists
+    /// (same format; ticket 48), so a project keeps one file for both apps.
     pub fn path(root: &Path) -> PathBuf {
-        root.join(LAUNCH_FILE)
+        root.join(LaunchFile::relative(root))
+    }
+
+    /// The file in use, relative to the project folder (shown in the Browser pane).
+    pub fn relative(root: &Path) -> &'static str {
+        const CLAUDE: &str = ".claude/launch.json";
+        if !root.join(LAUNCH_FILE).exists() && root.join(CLAUDE).exists() {
+            CLAUDE
+        } else {
+            LAUNCH_FILE
+        }
     }
 
     /// Read the file; a missing file is an empty one.
     pub fn load(root: &Path) -> Result<LaunchFile, String> {
         let path = LaunchFile::path(root);
+        let rel = LaunchFile::relative(root);
         match std::fs::read_to_string(&path) {
-            Ok(s) => parse(&s).map_err(|e| format!("{LAUNCH_FILE}: {e}")),
+            Ok(s) => parse(&s).map_err(|e| format!("{rel}: {e}")),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(LaunchFile::default()),
-            Err(e) => Err(format!("{LAUNCH_FILE}: {e}")),
+            Err(e) => Err(format!("{rel}: {e}")),
         }
     }
 

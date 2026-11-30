@@ -5152,6 +5152,48 @@
       ],
       "type": "object"
     },
+    "PreviewEntry": {
+      "description": "A `launch.json` entry or a detected script, as the Browser pane lists it.",
+      "properties": {
+        "command": {
+          "description": "The command line (`npm run dev`); `None` for a `url`-only entry.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cwd": {
+          "description": "The subfolder it runs in.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "framework": {
+          "description": "\"Next.js\", \"Vite\" … when known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
     "PreviewListResult": {
       "description": "`preview.list`.",
       "properties": {
@@ -5173,10 +5215,33 @@
           },
           "type": "array"
         },
+        "entries": {
+          "default": [],
+          "description": "The entries with what they run (the Browser pane's Run list).",
+          "items": {
+            "$ref": "#/$defs/PreviewEntry"
+          },
+          "type": "array"
+        },
+        "launch_file": {
+          "description": "The launch file in use, relative to the project (`.genie/launch.json` or\n`.claude/launch.json`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "servers": {
           "description": "Servers started in this session (running or ended), in start order.",
           "items": {
             "$ref": "#/$defs/PreviewServer"
+          },
+          "type": "array"
+        },
+        "suggestions": {
+          "default": [],
+          "description": "Scripts found in `package.json` that aren't entries yet; starting one by `name`\nsaves it to `launch.json` first (ticket 48).",
+          "items": {
+            "$ref": "#/$defs/PreviewEntry"
           },
           "type": "array"
         }
