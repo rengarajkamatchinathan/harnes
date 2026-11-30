@@ -22,6 +22,19 @@ import yaml from "highlight.js/lib/languages/yaml";
 import diff from "highlight.js/lib/languages/diff";
 import powershell from "highlight.js/lib/languages/powershell";
 
+const SHELL_LANGS = new Set(["sh", "bash", "shell", "zsh", "console", "powershell", "pwsh", "ps1", "cmd", "bat"]);
+const COMMAND_START = /^(npm|npx|pnpm|yarn|bun|bunx|node|deno|cargo|python3?|pip3?|uv|poetry|go|dotnet|make|rails|php|flutter|mvn|gradle|\.\/gradlew|docker|git|genie)\b/;
+
+/** A single-line shell command (fenced as shell, or unlabelled but clearly a command). */
+export function isRunnable(text: string, lang: string): boolean {
+  const t = text.trim();
+  if (!t || t.includes("\n") || t.length > 200) return false;
+  return SHELL_LANGS.has(lang.toLowerCase()) || (!lang && COMMAND_START.test(t));
+}
+
+const PLAY_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M7 4.5v15l12-7.5z"/></svg>';
+const COPY_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
+
 for (const [name, lang] of Object.entries({ bash, css, go, java, javascript, json, python, rust, sql, typescript, xml, yaml, diff, powershell })) hljs.registerLanguage(name, lang);
 hljs.registerAliases(["sh", "shell", "zsh"], { languageName: "bash" });
 hljs.registerAliases(["ts", "tsx"], { languageName: "typescript" });
@@ -110,6 +123,12 @@ function make(settled: boolean) {
         // Structured questions are answered in the stepper under the reply, not shown as JSON.
         if (l === "questions") return "";
         if (l === "mermaid" && settled) return `<div class="mermaid-block" data-mermaid="${encodeURIComponent(text)}"><pre><code>${escapeHtml(text)}</code></pre></div>`;
+        // A one-line command the user can run: a compact box with ▶ (runs it in the
+        // Terminal pane) and copy, as Claude Desktop shows "npm run dev" (ticket 48).
+        if (isRunnable(text, l)) {
+          const cmd = encodeURIComponent(text.trim());
+          return `<div class="cmd-block"><code>${escapeHtml(text.trim())}</code><button type="button" class="code-run" data-run="${cmd}" title="Run in terminal" aria-label="Run in terminal">${PLAY_SVG}</button><button type="button" class="code-copy code-copy--icon" data-copy="${cmd}" title="Copy" aria-label="Copy">${COPY_SVG}</button></div>`;
+        }
         return `<div class="code-block"><div class="code-block__bar"><span>${escapeHtml(l)}</span><button type="button" class="code-copy" data-copy="${encodeURIComponent(text)}">Copy</button></div><pre><code class="hljs">${highlight(text, l)}</code></pre></div>`;
       },
     },

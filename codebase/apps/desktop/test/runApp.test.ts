@@ -20,3 +20,21 @@ describe("folded tool rows", () => {
     expect(summarizeTool("list", { path: "src" }, "ok").title).toBe("Listed `src`");
   });
 });
+
+describe("command blocks and the status timer", () => {
+  it("offers ▶ only for one-line commands", async () => {
+    const { isRunnable } = await import("../src/markdown/markdown");
+    expect(isRunnable("npm run dev", "")).toBe(true);
+    expect(isRunnable("npm run dev", "bash")).toBe(true);
+    expect(isRunnable("Get-ChildItem", "powershell")).toBe(true);
+    expect(isRunnable("npm install\nnpm run dev", "bash")).toBe(false);
+    expect(isRunnable("const x = 1", "")).toBe(false);
+    expect(isRunnable("print('x')", "python")).toBe(false);
+  });
+
+  it("formats the time on the current step", async () => {
+    const { elapsed } = await import("../src/ui/chat/Transcript");
+    expect(elapsed(9_400)).toBe("9s");
+    expect(elapsed(69_000)).toBe("1m 9s");
+  });
+});

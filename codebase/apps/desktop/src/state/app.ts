@@ -272,6 +272,20 @@ export class App extends Emitter {
     void this.client.browser.open_file({ session_id: sessionId, path }).catch((e) => this.toast({ title: this.describeError(e), tone: "danger" }));
   }
 
+  /** ▶ on a command block: show the Terminal pane and type `command` into its terminal
+   * (the pane opens one if none is running yet). */
+  async runInTerminal(sessionId: string, command: string) {
+    this.setUi({ panelOpen: true, panelTab: "terminal" });
+    const live = () => this.terminals.list(sessionId).find((x) => !x.exited);
+    let term = live();
+    for (let i = 0; !term && i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      term = live();
+    }
+    term ??= await this.terminals.open(sessionId, 100, 30);
+    await this.terminals.input(term.id, `${command}\r`);
+  }
+
   /** Show `url` in the session's Browser tab (a dev server, a server card's Open). */
   openInBrowser(sessionId: string, url: string, quiet = false) {
     this.setUi({ panelOpen: true, panelTab: "browser" });

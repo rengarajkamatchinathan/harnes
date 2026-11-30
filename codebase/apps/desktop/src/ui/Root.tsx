@@ -95,9 +95,21 @@ export function Root() {
         } else external();
         return;
       }
+      const run = el.closest<HTMLElement>(".code-run");
+      if (run) {
+        const sid = app.ui.activeSession;
+        if (sid) void app.runInTerminal(sid, decodeURIComponent(run.dataset.run ?? "")).catch((err: unknown) => app.toast({ title: app.describeError(err), tone: "danger" }));
+        return;
+      }
       const copy = el.closest<HTMLElement>(".code-copy");
       if (copy) {
         void navigator.clipboard?.writeText(decodeURIComponent(copy.dataset.copy ?? "")).then(() => {
+          // Icon buttons flash a check; text buttons say "Copied".
+          if (copy.classList.contains("code-copy--icon")) {
+            copy.classList.add("is-copied");
+            setTimeout(() => copy.classList.remove("is-copied"), 1200);
+            return;
+          }
           copy.textContent = t("chat.copied");
           setTimeout(() => (copy.textContent = t("chat.copy")), 1200);
         });

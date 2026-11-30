@@ -298,7 +298,7 @@ code { font-size: 0.92em; }
 .assistant { display: grid; gap: var(--space-2); font-size: var(--chat-font-size); font-family: var(--chat-font, var(--font-ui)); }
 .msg__actions { display: flex; align-items: center; gap: 2px; min-height: 28px; margin-top: var(--space-1); opacity: 0; transition: opacity var(--dur-fast); color: var(--text-muted); font-size: var(--text-xs); }
 .msg__usage { margin-left: var(--space-2); cursor: default; }
-.msg:hover .msg__actions, .msg:focus-within .msg__actions, .is-last .msg__actions { opacity: 1; }
+.msg:hover .msg__actions, .msg:focus-within .msg__actions { opacity: 1; }
 .branch { display: inline-flex; align-items: center; gap: 2px; font-size: var(--text-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 /* Turn indicator: animated Genie mark + shimmering status while a turn runs. */
 .turn { display: flex; align-items: center; gap: 10px; max-width: calc(var(--content-max) + 2 * var(--chat-gutter)); margin: 0 auto; padding: var(--space-1) var(--chat-gutter) var(--space-6); position: relative; min-height: 40px; font-size: var(--text-sm); }
@@ -351,6 +351,13 @@ code { font-size: 0.92em; }
 .code-block__bar { display: flex; justify-content: space-between; align-items: center; padding: 2px var(--space-2); font-size: var(--text-xs); color: var(--text-muted); border-bottom: 1px solid var(--border-subtle); }
 .code-block pre { margin: 0; padding: var(--space-3); overflow: auto; font-size: var(--text-sm); }
 .code-copy { background: none; border: none; color: inherit; cursor: pointer; font: inherit; }
+/* One-line command box with ▶ and copy (ticket 48, Claude Desktop's "npm run dev"). */
+.cmd-block { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; margin: 0 0 0.85em; padding: 6px 6px 6px var(--space-4); border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--code-bg); }
+.cmd-block code { flex: 1; min-width: 0; margin-right: var(--space-6); font-size: var(--text-sm); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.cmd-block .code-run, .cmd-block .code-copy--icon { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: var(--radius-md); color: var(--text-muted); transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.cmd-block .code-run { border: none; background: none; cursor: pointer; }
+.cmd-block .code-run:hover, .cmd-block .code-copy--icon:hover { background: var(--surface-hover); color: var(--text); }
+.cmd-block .code-copy--icon.is-copied { color: var(--success); }
 .mermaid-block svg { max-width: 100%; height: auto; }
 .mermaid-error { color: var(--danger); font-size: var(--text-xs); }
 .cite { color: var(--accent-text); cursor: pointer; font-size: 0.75em; }
@@ -939,6 +946,15 @@ code { font-size: 0.92em; }
 .sidebar__hint { flex: none; max-width: 40%; margin-left: auto; padding-left: 8px; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Dev servers (ticket 47): chat server card and the Browser tab menu's count. */
+/* "Your app is running" callout under the reply that started it (ticket 48). */
+.app-running { display: flex; align-items: center; gap: var(--space-4); width: 100%; max-width: var(--content-max); margin: var(--space-2) 0 var(--space-3); padding: var(--space-4) var(--space-5); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; animation: row-in var(--dur-slow) var(--ease-out) both; transition: background-color var(--dur-fast) var(--ease); }
+.app-running:hover { background: var(--surface-hover); }
+.app-running__text { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.app-running__text strong { font-weight: 600; }
+.app-running__text span { font-size: var(--text-sm); color: var(--text-muted); }
+.app-running__icon { color: var(--accent); flex: none; }
+@media (prefers-reduced-motion: reduce) { .app-running { animation: none; } }
+.turn__time { color: var(--text-faint); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 /* A folded tool row's failures: plain text, as in Claude Desktop ("… 4 failed"). */
 .tool__failed { flex: none; color: var(--text-muted); font-size: var(--text-sm); }
 /* Dev-server preview card in chat (ticket 48, Claude Desktop): page frame, then title row. */
@@ -1023,8 +1039,8 @@ a.preview-path { color: var(--accent-text); }
 
 /* Reply stats (tokens · time · cost): always visible, while the action buttons still appear on hover. */
 .msg__actions { opacity: 1; }
-.msg__actions > :not(.msg__usage) { opacity: 0; transition: opacity var(--dur-fast); }
-.msg:hover .msg__actions > *, .msg:focus-within .msg__actions > *, .is-last .msg__actions > * { opacity: 1; }
+.msg__actions > * { opacity: 0; transition: opacity var(--dur-fast); }
+.msg:hover .msg__actions > *, .msg:focus-within .msg__actions > * { opacity: 1; }
 .msg__usage { display: inline-flex; align-items: center; gap: 12px; margin-left: auto; padding-left: var(--space-2); color: var(--text-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .msg__actions > .msg__usage:first-child { margin-left: 0; padding-left: 0; }
 .msg__stat { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }

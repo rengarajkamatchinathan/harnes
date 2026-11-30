@@ -628,6 +628,8 @@ const en = {
   "preview.starting": "Starting…",
   "preview.stopped": "Stopped",
   "preview.openedIn": "{host}, opened in browser pane",
+  "preview.appRunning": "Your app is running",
+  "preview.appRunningHint": "Try it out in the browser pane.",
   "preview.restart": "Restart",
   "preview.copyUrl": "Copy URL",
   "preview.openSystem": "Open in system browser",

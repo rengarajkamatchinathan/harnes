@@ -185,6 +185,7 @@ export function Transcript({ store, compact, onRewind, lead }: { store: SessionS
                 </div>
               )}
               {code && !busy && !store.loading && vi.index === items.length - 1 && <ReadyToCommit store={store} />}
+              {!busy && !store.loading && vi.index === items.length - 1 && <AppRunning model={model} />}
             </div>
           );
         })}
@@ -544,6 +545,44 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 const serverNameFrom = (text: string) => /^`([^`]+)`/.exec(text)?.[1] ?? "";
 const urlFrom = (text: string) => / at (https?:\/\/[^\s,)]+)/.exec(text)?.[1] ?? null;
 
+/**
+ * "Your app is running · Try it out in the browser pane." under the last reply when that
+ * turn started a dev server that is up (ticket 48, as in Claude Desktop). Opens the pane.
+ */
+function AppRunning({ model }: { model: SessionModel }) {
+  const app = useAppStatic();
+  useEmitter(app.devServers);
+  const names = useMemo(() => {
+    const lastUser = model.messages.map((m) => m.role).lastIndexOf("user");
+    const out: string[] = [];
+    for (const m of model.messages.slice(lastUser + 1))
+      for (const p of m.parts) {
+        if (p.final?.type !== "tool_call" || p.final.name !== "preview_start") continue;
+        const tool = model.tools.get(p.final.call_id);
+        if (tool?.outcome !== "ok") continue;
+        const res = findResult(model, tool);
+        const n = str((p.final.input as Record<string, unknown> | undefined)?.name) || serverNameFrom(resultText(res?.type === "tool_result" ? res.content : undefined));
+        if (n) out.push(n);
+      }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model, model.messages.length]);
+  const server = names.map((n) => app.devServers.server(model.sessionId, n)).find((s) => s?.state === "running" && s.url);
+  if (!server?.url) return null;
+  const url = server.url;
+  return (
+    <button className="app-running" onClick={() => app.openInBrowser(model.sessionId, url)}>
+      <span className="app-running__text">
+        <strong>{t("preview.appRunning")}</strong>
+        <span>{t("preview.appRunningHint")}</span>
+      </span>
+      <span className="app-running__icon" aria-hidden>
+        <Icon name="monitor" size={26} />
+      </span>
+    </button>
+  );
+}
+
 /** When to capture the page after the server answers (ms): early, then once it has loaded. */
 const CAPTURE_AT = [1200, 4000, 10000];
 
@@ -718,10 +757,35 @@ function SaveBlob({ blobId, mime }: { blobId: string; mime: string }) {
  * shimmering label ("Thinking", "Running a command", "Working on it"). While reply text is
  * streaming only the mark shows. Hidden when idle or waiting on an approval card.
  */
+/** When each running tool call was first seen (the status line's timer). */
+const toolSince = new Map<string, number>();
+
+/** "12s", "1m 9s" (the status line's timer). */
+export function elapsed(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+}
+
 export function TurnIndicator({ store }: { store: SessionStore }) {
   const m = store.model;
-  if (!store.busy || m.status === "awaiting_ask" || m.status === "paused") return null;
+  const active = store.busy && m.status !== "awaiting_ask" && m.status !== "paused";
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    const h = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(h);
+  }, [active]);
+  if (!active) return null;
   const label = turnLabel(m);
+  // Like Claude Desktop's "Checking the home page responds 1m 9s": time on the current step.
+  const running = [...m.tools.values()].filter((x) => !x.outcome);
+  const cur = running[running.length - 1];
+  let since: number | undefined;
+  if (cur) {
+    since = toolSince.get(cur.callId);
+    if (since === undefined) toolSince.set(cur.callId, (since = Date.now()));
+  }
+  const took = since !== undefined ? Date.now() - since : 0;
   return (
     // While reply text streams, tuck the mark into the reply's reserved action row.
     <div className={`turn ${label ? "" : "turn--tuck"}`} role="status" aria-label={label || t("chat.statusRunning")}>
@@ -729,6 +793,7 @@ export function TurnIndicator({ store }: { store: SessionStore }) {
         <GenieMark size={20} state="thinking" />
       </span>
       {label && <span className="turn__label">{label}</span>}
+      {label && took >= 3000 && <span className="turn__time">{elapsed(took)}</span>}
     </div>
   );
 }
@@ -737,7 +802,11 @@ export function TurnIndicator({ store }: { store: SessionStore }) {
 export function turnLabel(m: SessionModel): string {
   if (m.status === "compacting") return t("chat.statusCompacting");
   const running = [...m.tools.values()].filter((x) => !x.outcome);
-  if (running.length) return toolActivity(running[running.length - 1].name);
+  if (running.length) {
+    const cur = running[running.length - 1];
+    // The tool's own words when it has them ("Starting desktop", "Waiting for :1420").
+    return cur.progress?.message?.trim() || toolActivity(cur.name);
+  }
   const last = m.messages[m.messages.length - 1];
   const live = last?.role === "assistant" ? last.parts.find((p) => p.streaming) : undefined;
   if (live?.kind === "reasoning") return t("chat.thinkingShort");
