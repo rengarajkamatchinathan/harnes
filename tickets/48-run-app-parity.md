@@ -152,4 +152,19 @@ The screenshots are stills, so these are taken from Claude Desktop's visible sta
 
 ## Status
 
-- 2026-11-30: written from the screenshot comparison. Root cause A confirmed in code (`preview/mod.rs` readiness loop, `choose_port`). Nothing changed yet.
+- 2026-11-30: written from the screenshot comparison. Root cause A confirmed in code (`preview/mod.rs` readiness loop, `choose_port`).
+- 2026-11-30: on `feat/run-app-parity` (not pushed):
+  - **Done:** A1–A5, B2–B8, B10–B13, C2–C4, C6, C7, C10, D1–D3, E1.
+  - **Decisions taken without an answer** (easy to change):
+    - Q1: read `.claude/launch.json` when it is the only file, and write to the file in use.
+    - Q2: take-over controls are in ⋯, with a paused-only banner.
+    - Q3: chat font unchanged.
+  - **Left:**
+    - C5: page-loading spinner in the URL field.
+    - C8: the blank page at `:1420`, which needs a live repro.
+    - C9: the annotation toolbar.
+    - C11: favicons.
+    - B9: the reply wording, prompt only, verified live.
+    - B14: the font.
+    - B15 and F1–F9: polish, to check against a screen recording.
+  - **Tests:** 4 new engine tests (ports), 1 new detection test, and new desktop tests (folded wording, `list` label, command blocks, timer). Not run against a real provider yet.
