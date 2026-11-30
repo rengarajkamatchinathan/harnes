@@ -60,6 +60,9 @@ export interface UiState {
   model: string | null;
   effort: string | null;
   recentWorkspaces: string[];
+  /** Folders removed from Code's Projects list (their sessions stay under All sessions).
+   * Opening one again brings it back. */
+  hiddenWorkspaces: string[];
   /** Code mode's current project folder: the sidebar lists its sessions and new sessions open in it ("" = No project). */
   codeWorkspace: string;
   /** Permission mode new Code sessions start in (picked on the empty Code page). */
@@ -127,6 +130,7 @@ const DEFAULT_UI: UiState = {
   model: null,
   effort: null,
   recentWorkspaces: [],
+  hiddenWorkspaces: [],
   codeWorkspace: "",
   codeMode: "default",
   terminals: {},
@@ -322,6 +326,11 @@ export class App extends Emitter {
     if (patch.panelOpen === true && patch.panelMinimized === undefined) patch = { ...patch, panelMinimized: false };
     // Picking a panel tab (header button, shortcut, a link opening the browser…) opens it in the strip.
     if (patch.panelTab && !patch.panelTabsOpen && !this.ui.panelTabsOpen.includes(patch.panelTab)) patch = { ...patch, panelTabsOpen: [...this.ui.panelTabsOpen, patch.panelTab] };
+    // A folder opened again (it lands in the recent list) comes back to Projects.
+    if (patch.recentWorkspaces && !patch.hiddenWorkspaces && this.ui.hiddenWorkspaces.length) {
+      const back = patch.recentWorkspaces;
+      patch = { ...patch, hiddenWorkspaces: this.ui.hiddenWorkspaces.filter((h) => !back.some((w) => sameWorkspace(w, h))) };
+    }
     const before = locOf(this.ui);
     this.ui = { ...this.ui, ...patch };
     const after = locOf(this.ui);
@@ -376,8 +385,9 @@ export class App extends Emitter {
   /** Project folders known to Code mode: recently used ones plus every folder that has sessions. */
   get codeWorkspaces(): string[] {
     const out: string[] = [];
+    const hidden = this.ui.hiddenWorkspaces ?? [];
     const add = (w: string | null | undefined) => {
-      if (w && !out.some((x) => sameWorkspace(x, w))) out.push(w);
+      if (w && !out.some((x) => sameWorkspace(x, w)) && !hidden.some((h) => sameWorkspace(h, w))) out.push(w);
     };
     this.ui.recentWorkspaces.forEach(add);
     [...this.sessions.values()]
@@ -385,6 +395,16 @@ export class App extends Emitter {
       .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
       .forEach((s) => add(s.workspace_id));
     return out;
+  }
+
+  /** Take a folder off Code's Projects list (and the recent folders); its sessions stay. */
+  removeWorkspace(w: string) {
+    const here = sameWorkspace(this.ui.codeWorkspace, w);
+    this.setUi({
+      hiddenWorkspaces: [...this.ui.hiddenWorkspaces.filter((h) => !sameWorkspace(h, w)), w],
+      recentWorkspaces: this.ui.recentWorkspaces.filter((r) => !sameWorkspace(r, w)),
+      ...(here ? { codeWorkspace: "", ...(this.ui.view === "folder" ? { view: "main" as const } : {}) } : {}),
+    });
   }
 
   // ---------- host messages ----------

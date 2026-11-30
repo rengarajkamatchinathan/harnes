@@ -65,6 +65,14 @@ pub struct PathParams {
     pub path: String,
 }
 
+/// `workspace.check`: whether a Code folder is there, before a session is started in it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkspaceCheckResult {
+    pub path: String,
+    /// An existing folder (not a file).
+    pub exists: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TrustDecision {

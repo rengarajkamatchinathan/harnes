@@ -225,6 +225,12 @@ impl Services {
             n if n == m::PolicyEffective::NAME => {
                 hub().and_then(|h| to_result(&h.policy_effective()))
             }
+            n if n == m::WorkspaceCheck::NAME => params::<m::WorkspaceCheck>(r).and_then(|p| {
+                to_result(&genie_protocol::api::config::WorkspaceCheckResult {
+                    exists: crate::server::workspace_exists(&p.path).is_ok(),
+                    path: p.path,
+                })
+            }),
             n if n == m::TrustGet::NAME => params::<m::TrustGet>(r).and_then(|p| {
                 let path = canonical(&p.path);
                 to_result(&TrustGetResult {

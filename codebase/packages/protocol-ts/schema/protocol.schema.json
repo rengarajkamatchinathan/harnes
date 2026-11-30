@@ -8242,6 +8242,23 @@
       ],
       "type": "object"
     },
+    "WorkspaceCheckResult": {
+      "description": "`workspace.check`: whether a Code folder is there, before a session is started in it.",
+      "properties": {
+        "exists": {
+          "description": "An existing folder (not a file).",
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "exists"
+      ],
+      "type": "object"
+    },
     "WorkspaceSnapshot": {
       "description": "`workspace.snapshot`.",
       "properties": {

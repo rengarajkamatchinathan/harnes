@@ -494,6 +494,18 @@
     },
     {
       "direction": "request",
+      "ident": "WorkspaceCheck",
+      "name": "workspace.check",
+      "needs_lease": false,
+      "params": {
+        "$ref": "#/$defs/PathParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceCheckResult"
+      }
+    },
+    {
+      "direction": "request",
       "ident": "TrustSet",
       "name": "trust.set",
       "needs_lease": false,

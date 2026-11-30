@@ -943,6 +943,8 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
     "artifact.list": () => ({ artifacts: [] }),
     "browser.status": () => ({ installed: [], running: false, profile_path: "" }),
     "import.scan": () => ({ report: { items: [] } }),
+    // No real disk here: paths with a "missing" segment stand for a moved or deleted folder.
+    "workspace.check": (p) => ({ path: p.path, exists: !/[\\/]missing([\\/]|$)/.test(p.path) }),
     "trust.get": (p) => ({ path: p.path, state: trusted.has(p.path) ? "trusted" : "unknown" }),
     "trust.set": (p) => {
       if (p.decision === "revoke") trusted.delete(p.path);

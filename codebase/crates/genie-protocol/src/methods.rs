@@ -155,6 +155,8 @@ methods! {
     ConfigDiagnostics = "config.diagnostics", Request, false, config::CwdParams => config::ConfigDiagnosticsResult;
     PolicyEffective = "policy.effective", Request, false, Empty => config::PolicyEffectiveResult;
     TrustGet = "trust.get", Request, false, config::PathParams => config::TrustGetResult;
+    /// Is this Code folder there? (the start screen warns before a prompt is typed)
+    WorkspaceCheck = "workspace.check", Request, false, config::PathParams => config::WorkspaceCheckResult;
     TrustSet = "trust.set", Request, false, config::TrustSetParams => Empty;
     TrustPendingDefinitions = "trust.pending_definitions", Request, false, config::PathParams => config::PendingDefinitionsResult;
     TrustApproveDefinition = "trust.approve_definition", Request, false, config::ApproveDefinitionParams => Empty;
