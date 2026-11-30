@@ -91,7 +91,11 @@ export function summarizeTool(name: string, input: unknown, outcome: ToolOutcome
     return { icon: "edit", title: `Edited ${path} +${add} −${del}` };
   }
   if (name === "read" || name === "read_file") return { icon: "file", title: `Read ${short(str(inp.path) || str(inp.file_path))}` };
-  if (name === "grep" || name === "glob" || name === "list") return { icon: "search", title: `${name} ${short(str(inp.pattern) || str(inp.path))}` };
+  if (name === "list") return { icon: "search", title: str(inp.path) && str(inp.path) !== "." ? `Listed \`${short(str(inp.path))}\`` : "Listed files" };
+  if (name === "grep" || name === "glob") {
+    const what = short(str(inp.pattern) || str(inp.path));
+    return { icon: "search", title: what ? `${name} ${what}` : name === "grep" ? "Searched the code" : "Found files" };
+  }
   if (name === "todo_write") return { icon: "check", title: "Updated the plan" };
   if (name === "task" || name === "subagent") return { icon: "sparkle", title: `Subagent · ${short(str(inp.description))}` };
   return { icon: "tool", title: name };
@@ -151,23 +155,60 @@ export function toolActivity(name: string): string {
   return `Using ${name.replace(/_/g, " ")}`;
 }
 
-/** "Read 4 files, searched the code 2 times, ran a command" for a folded group of tool calls. */
-export function toolGroupSummary(names: string[]): string {
+/** A folded group of tool calls as one sentence, as Claude Desktop writes it: "Created
+ * launch.json, started preview, captured the page 3 times, and 2 more actions". `inputs`
+ * (same order as `names`) lets a new file read as "created ‹name›". */
+export function toolGroupSummary(names: string[], inputs: unknown[] = []): string {
+  const order: string[] = [];
   const counts = new Map<string, number>();
-  const kind = (n: string) =>
-    n === "read" || n === "read_file" ? "read" : n === "grep" || n === "glob" || n === "list" ? "search" : n === "shell" || n === "bash" ? "run" : ["edit", "write", "apply_patch", "multi_edit"].includes(n) ? "edit" : n === "web_search" ? "web" : n === "web_fetch" ? "fetch" : n.startsWith("browser_") ? "browse" : "other";
-  for (const n of names) counts.set(kind(n), (counts.get(kind(n)) ?? 0) + 1);
+  const created: string[] = [];
+  const kind = (n: string, i: number) => {
+    if (n === "write") {
+      const p = String((inputs[i] as { path?: unknown; file_path?: unknown } | undefined)?.path ?? (inputs[i] as { file_path?: unknown } | undefined)?.file_path ?? "");
+      if (p) {
+        created.push(p.split(/[\\/]/).pop() ?? p);
+        return "create";
+      }
+    }
+    if (n === "read" || n === "read_file") return "read";
+    if (n === "grep" || n === "glob" || n === "list") return "search";
+    if (n === "shell" || n === "bash") return "run";
+    if (["edit", "write", "apply_patch", "multi_edit"].includes(n)) return "edit";
+    if (n === "preview_start") return "preview";
+    if (n === "preview_stop") return "previewStop";
+    if (n === "preview_logs") return "previewLogs";
+    if (n === "browser_screenshot") return "capture";
+    if (n === "web_search") return "web";
+    if (n === "web_fetch") return "fetch";
+    if (n.startsWith("browser_")) return "browse";
+    if (/skill/i.test(n)) return "skill";
+    return "other";
+  };
+  names.forEach((n, i) => {
+    const k = kind(n, i);
+    if (!counts.has(k)) order.push(k);
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  });
   const plural = (k: number, one: string, many: string) => (k === 1 ? one : many.replace("#", String(k)));
   const phrase: Record<string, (k: number) => string> = {
+    create: (k) => (k === 1 ? `created ${created[0]}` : `created ${k} files`),
     read: (k) => plural(k, "read a file", "read # files"),
     search: (k) => plural(k, "searched the code", "searched the code # times"),
     run: (k) => plural(k, "ran a command", "ran # commands"),
     edit: (k) => plural(k, "edited a file", "edited # files"),
+    preview: (k) => plural(k, "started preview", "started # previews"),
+    previewStop: (k) => plural(k, "stopped preview", "stopped # previews"),
+    previewLogs: (k) => plural(k, "read the server log", "read the server log # times"),
+    capture: (k) => plural(k, "captured the page", "captured the page # times"),
     web: (k) => plural(k, "searched the web", "searched the web # times"),
     fetch: (k) => plural(k, "read a web page", "read # web pages"),
     browse: (k) => plural(k, "used the browser", "used the browser # times"),
+    skill: (k) => plural(k, "ran skill", "ran # skills"),
     other: (k) => plural(k, "used a tool", "used # tools"),
   };
-  const out = [...counts.entries()].map(([k, n]) => phrase[k](n)).join(", ");
+  // At most three phrases; the rest is "and N more actions".
+  const shown = order.slice(0, 3).map((k) => phrase[k](counts.get(k) ?? 0));
+  const rest = order.slice(3).reduce((a, k) => a + (counts.get(k) ?? 0), 0);
+  const out = rest > 0 ? `${shown.join(", ")}, and ${plural(rest, "1 more action", "# more actions")}` : shown.join(", ");
   return out ? out[0].toUpperCase() + out.slice(1) : "";
 }

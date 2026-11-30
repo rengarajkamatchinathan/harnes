@@ -532,6 +532,11 @@ impl Services {
                                 .await
                                 .map_err(berr)?,
                         ),
+                        n if n == m::BrowserCapture::NAME => to_result(
+                            &b.capture(&params::<m::BrowserCapture>(&r)?)
+                                .await
+                                .map_err(berr)?,
+                        ),
                         n if n == m::BrowserInspect::NAME => to_result(
                             &b.inspect(&params::<m::BrowserInspect>(&r)?)
                                 .await

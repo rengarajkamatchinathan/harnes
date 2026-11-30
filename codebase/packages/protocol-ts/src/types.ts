@@ -269,6 +269,28 @@ export interface CancelRequest {
   id: Id;
 }
 
+/**
+ * `browser.inspect`: the element at a point of the screencast (Element select, ticket 47).
+ * `x`/`y` are viewport CSS pixels like `browser.input`. `capture` adds a JPEG crop.
+ */
+export interface CaptureParams {
+  session_id: string;
+  /**
+   * The tab showing this page (prefix match, trailing `/` ignored); the active tab when
+   * omitted.
+   */
+  url?: string | null;
+}
+
+/** `browser.capture` (ticket 48): the tab's viewport for chat's dev-server preview card. */
+export interface CaptureResult {
+  /** JPEG, base64. */
+  image_b64: string;
+  tab_id: string;
+  title: string;
+  url: string;
+}
+
 export type CatalogSource = "bundled" | "cached" | "fresh" | "unknown";
 
 export interface CatalogStatus {
@@ -867,10 +889,6 @@ export type InputEvent = ({ action: string; button?: string | null; click_count?
 /** What a client sends in `session.prompt` (02 §6.2). */
 export type InputPart = { text: string; type: "text" } | { blob_id: string; mime: string; name: string; type: "attachment" } | { server: string; type: "resource"; uri: string } | { id: string; type: "skill" } | { path: string; type: "file_ref" } | { args?: string; name: string; type: "command" };
 
-/**
- * `browser.inspect`: the element at a point of the screencast (Element select, ticket 47).
- * `x`/`y` are viewport CSS pixels like `browser.input`. `capture` adds a JPEG crop.
- */
 export interface InspectParams {
   capture?: boolean;
   session_id: string;

@@ -939,16 +939,25 @@ code { font-size: 0.92em; }
 .sidebar__hint { flex: none; max-width: 40%; margin-left: auto; padding-left: 8px; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Dev servers (ticket 47): chat server card and the Browser tab menu's count. */
-.server-card { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-1) 0 var(--space-2) 22px; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); max-width: 520px; }
-.server-card__dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--text-faint); }
-.server-card.is-running .server-card__dot { background: var(--success); box-shadow: 0 0 0 3px var(--success-subtle); }
-.server-card.is-starting .server-card__dot { background: var(--warning); animation: server-pulse 1.2s var(--ease-out) infinite; }
-.server-card.is-failed .server-card__dot { background: var(--danger); }
-.server-card__main { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: var(--line-tight); }
-.server-card__name { font-weight: 500; font-size: var(--text-sm); font-family: var(--font-mono); }
-.server-card__meta { font-size: var(--text-xs); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@keyframes server-pulse { 50% { opacity: 0.35; } }
-@media (prefers-reduced-motion: reduce) { .server-card.is-starting .server-card__dot { animation: none; } }
+/* A folded tool row's failures: plain text, as in Claude Desktop ("… 4 failed"). */
+.tool__failed { flex: none; color: var(--text-muted); font-size: var(--text-sm); }
+/* Dev-server preview card in chat (ticket 48, Claude Desktop): page frame, then title row. */
+.preview-card { width: min(600px, 100%); margin: var(--space-2) 0 var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; animation: row-in var(--dur-slow) var(--ease-out) both; }
+.preview-card__frame { position: relative; display: block; width: 100%; aspect-ratio: 8 / 3; padding: 0; border: none; border-bottom: 1px solid var(--border-subtle); background: var(--surface-hover); cursor: pointer; overflow: hidden; }
+.preview-card__frame:disabled { cursor: default; }
+.preview-card__placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-muted); }
+.preview-card.is-starting .preview-card__placeholder .g-icon { animation: preview-breathe 1.6s var(--ease-in-out) infinite; }
+.preview-card__shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; animation: preview-fade var(--dur-base) var(--ease-out) both; }
+.preview-card__frame:not(:disabled):hover .preview-card__shot { filter: brightness(1.06); }
+.preview-card.is-exited .preview-card__frame, .preview-card.is-failed .preview-card__frame { opacity: 0.7; }
+.preview-card__foot { display: flex; align-items: center; gap: var(--space-2); padding: 10px var(--space-2) 10px var(--space-4); }
+.preview-card__text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.preview-card__title { font-weight: 600; font-size: var(--text-base); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview-card__sub { font-size: var(--text-sm); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview-card.is-failed .preview-card__sub { color: var(--danger); }
+@keyframes preview-fade { from { opacity: 0; } }
+@keyframes preview-breathe { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .preview-card, .preview-card__shot, .preview-card.is-starting .preview-card__placeholder .g-icon { animation: none; } }
 .devservers__count { display: inline-grid; place-items: center; min-width: 16px; height: 16px; margin-left: 4px; padding: 0 4px; border-radius: 8px; background: var(--success-subtle); color: var(--success); font-size: 11px; font-weight: 600; }
 
 /* Element select (ticket 47). */

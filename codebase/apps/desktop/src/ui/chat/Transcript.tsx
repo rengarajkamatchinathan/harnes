@@ -3,7 +3,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Citation, Part } from "@genie/protocol";
-import { Badge, Button, Icon, IconButton, Textarea } from "@genie/ui";
+import { Badge, Button, Icon, IconButton, Menu, Textarea } from "@genie/ui";
 import { t } from "../../i18n";
 import type { TurnUsage } from "../../state/sessionModel";
 import { readBlob } from "../../state/attachments";
@@ -544,53 +544,101 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 const serverNameFrom = (text: string) => /^`([^`]+)`/.exec(text)?.[1] ?? "";
 const urlFrom = (text: string) => / at (https?:\/\/[^\s,)]+)/.exec(text)?.[1] ?? null;
 
+/** When to capture the page after the server answers (ms): early, then once it has loaded. */
+const CAPTURE_AT = [1200, 4000, 10000];
+
 /**
- * The card under a `preview_start` row (ticket 47): the server's live state from
- * `preview.list` / `preview.changed`, with Open (Browser tab) and Stop, or Start again
- * once it has stopped.
+ * The preview card under a `preview_start` row (ticket 48, as in Claude Desktop): a frame
+ * that shows "Loading…" while the server starts, then a capture of the page (cross-fade),
+ * with the page title, where it runs, **Open** (Browser pane) and **⋯** (stop/start,
+ * restart, copy URL, system browser). Live state from `preview.list` / `preview.changed`.
  */
 function ServerCard({ sessionId, name, urlHint }: { sessionId: string; name: string; urlHint: string | null }) {
   const app = useAppStatic();
   useEmitter(app.devServers);
   useEffect(() => app.devServers.ensure(sessionId), [app, sessionId]);
   const [busy, setBusy] = useState(false);
-  if (!name) return null;
-  const s = app.devServers.server(sessionId, name);
+  const [shot, setShot] = useState<{ src: string; title: string } | null>(null);
+  const s = name ? app.devServers.server(sessionId, name) : undefined;
   const url = s?.url ?? urlHint;
   const state = s?.state ?? "exited";
-  const label = { starting: t("preview.starting"), running: t("preview.running"), exited: t("preview.stopped"), failed: t("preview.failed"), unknown: t("preview.stopped") }[state];
+  const running = state === "running";
+
+  // Capture the page a few times once it answers (the first paint is often a spinner).
+  useEffect(() => {
+    if (!running || !url) return;
+    let live = true;
+    const timers = CAPTURE_AT.map((ms) =>
+      setTimeout(() => {
+        void app.client.browser
+          .capture({ session_id: sessionId, url })
+          .then((r) => live && setShot({ src: `data:image/jpeg;base64,${r.image_b64}`, title: r.title }))
+          .catch(() => {});
+      }, ms),
+    );
+    return () => {
+      live = false;
+      timers.forEach(clearTimeout);
+    };
+  }, [app, sessionId, url, running]);
+
+  if (!name) return null;
   const act = (f: () => Promise<unknown>) => {
     setBusy(true);
     f()
       .catch((e) => app.toast({ title: app.describeError(e), tone: "danger" }))
       .finally(() => setBusy(false));
   };
+  const host = url?.replace(/^https?:\/\//, "").replace(/\/$/, "") ?? "";
+  const title = (running && shot?.title) || name;
+  const sub =
+    state === "starting"
+      ? t("common.loading")
+      : running
+        ? host
+          ? t("preview.openedIn", { host })
+          : t("preview.running")
+        : state === "failed"
+          ? (s?.error?.split("\n")[0] ?? t("preview.failed"))
+          : t("preview.stopped");
+  const items = [
+    ...(running || state === "starting"
+      ? [{ id: "stop", label: t("preview.stop"), icon: "stop" as const, onSelect: () => act(() => app.devServers.stop(sessionId, name)) }]
+      : [{ id: "start", label: t("preview.start"), icon: "play" as const, onSelect: () => act(() => app.devServers.start(sessionId, name)) }]),
+    ...(running
+      ? [{ id: "restart", label: t("preview.restart"), icon: "refresh" as const, onSelect: () => act(async () => (await app.devServers.stop(sessionId, name), await app.devServers.start(sessionId, name))) }]
+      : []),
+    ...(url
+      ? [
+          { id: "copy", label: t("preview.copyUrl"), icon: "copy" as const, separatorBefore: true, onSelect: () => void navigator.clipboard?.writeText(url) },
+          { id: "system", label: t("preview.openSystem"), icon: "external" as const, onSelect: () => void app.platform.openExternal(url).catch(() => {}) },
+        ]
+      : []),
+  ];
   return (
-    <div className={`server-card is-${state}`}>
-      <span className="server-card__dot" aria-hidden />
-      <span className="server-card__main">
-        <span className="server-card__name">{name}</span>
-        <span className="server-card__meta">
-          {label}
-          {url && state !== "exited" && state !== "failed" && <> · {url.replace(/^https?:\/\//, "")}</>}
+    <div className={`preview-card is-${state}`}>
+      <button className="preview-card__frame" disabled={!running || !url} onClick={() => url && app.openInBrowser(sessionId, url)} aria-label={t("common.open")}>
+        <span className="preview-card__placeholder" aria-hidden>
+          <Icon name="globe" size={22} />
         </span>
-      </span>
-      {state === "running" || state === "starting" ? (
-        <>
-          {url && (
-            <Button size="sm" icon="globe" disabled={state !== "running"} onClick={() => app.openInBrowser(sessionId, url)}>
-              {t("common.open")}
-            </Button>
-          )}
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => app.devServers.stop(sessionId, name))}>
-            {t("preview.stop")}
+        {running && shot && <img className="preview-card__shot" src={shot.src} alt="" />}
+      </button>
+      <div className="preview-card__foot">
+        <span className="preview-card__text">
+          <span className="preview-card__title">{title}</span>
+          <span className="preview-card__sub">{sub}</span>
+        </span>
+        {running && url ? (
+          <Button size="sm" onClick={() => app.openInBrowser(sessionId, url)}>
+            {t("common.open")}
           </Button>
-        </>
-      ) : (
-        <Button size="sm" icon="play" disabled={busy} onClick={() => act(() => app.devServers.start(sessionId, name))}>
-          {t("preview.start")}
-        </Button>
-      )}
+        ) : state !== "starting" ? (
+          <Button size="sm" icon="play" disabled={busy} onClick={() => act(() => app.devServers.start(sessionId, name))}>
+            {t("preview.start")}
+          </Button>
+        ) : null}
+        <Menu label={t("row.actions")} align="right" items={items} trigger={(p) => <IconButton icon="more" size="sm" label={t("row.actions")} disabled={busy} {...p} />} />
+      </div>
     </div>
   );
 }
@@ -716,7 +764,7 @@ function visiblePart(p: PartView): boolean {
 function groupable(p: PartView): boolean {
   if (p.kind !== "tool_call") return false;
   const name = p.final?.type === "tool_call" ? p.final.name : "";
-  return !name.startsWith("memory_") && !name.startsWith("artifact_") && name !== "preview_start";
+  return !name.startsWith("memory_") && !name.startsWith("artifact_");
 }
 
 /**
@@ -773,15 +821,27 @@ function ToolGroup({ parts, model, busy, compact }: { parts: PartView[]; model: 
   const [open, setOpen] = useState(false);
   if (parts.length === 1) return <ToolRow part={parts[0]} model={model} busy={busy} compact={compact} />;
   const names = parts.map((p) => (p.final?.type === "tool_call" ? p.final.name : "tool"));
+  const inputs = parts.map((p) => (p.final?.type === "tool_call" ? p.final.input : undefined));
   const outcomes = parts.map((p) => (p.final?.type === "tool_call" ? model.tools.get(p.final.call_id)?.outcome : null));
   const running = busy && outcomes.some((o) => !o);
   const failed = outcomes.filter((o) => o === "error").length;
+  // Dev-server cards stay visible under the folded row (Claude Desktop shows the preview
+  // between the summary rows, not inside them).
+  const cards = parts.flatMap((p) => {
+    if (p.final?.type !== "tool_call" || p.final.name !== "preview_start") return [];
+    const tool = model.tools.get(p.final.call_id);
+    if (tool?.outcome !== "ok") return [];
+    const res = findResult(model, tool);
+    const text = resultText(res?.type === "tool_result" ? res.content : undefined);
+    const name = str((p.final.input as Record<string, unknown> | undefined)?.name) || serverNameFrom(text);
+    return [{ key: p.id, name, url: urlFrom(text) }];
+  });
   return (
     <div className={`toolgroup ${open ? "is-open" : ""}`}>
       <button className="tool__head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <Icon name="layers" size={14} />
-        <span className={`tool__title ${running ? "is-running" : ""}`}>{toolGroupSummary(names)}</span>
-        {failed > 0 && <Badge tone="danger">{t("tool.failedCount", { n: failed })}</Badge>}
+        <span className={`tool__title ${running ? "is-running" : ""}`}>{toolGroupSummary(names, inputs)}</span>
+        {failed > 0 && <span className="tool__failed">{t("tool.failedCount", { n: failed })}</span>}
         <span className="tool__chev" aria-hidden>
           <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
         </span>
@@ -793,6 +853,7 @@ function ToolGroup({ parts, model, busy, compact }: { parts: PartView[]; model: 
           ))}
         </div>
       )}
+      {!open && cards.map((c) => <ServerCard key={c.key} sessionId={model.sessionId} name={c.name} urlHint={c.url} />)}
     </div>
   );
 }

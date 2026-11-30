@@ -422,6 +422,25 @@ pub struct OpenFileParams {
 /// `browser.inspect`: the element at a point of the screencast (Element select, ticket 47).
 /// `x`/`y` are viewport CSS pixels like `browser.input`. `capture` adds a JPEG crop.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CaptureParams {
+    pub session_id: String,
+    /// The tab showing this page (prefix match, trailing `/` ignored); the active tab when
+    /// omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+/// `browser.capture` (ticket 48): the tab's viewport for chat's dev-server preview card.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CaptureResult {
+    pub tab_id: String,
+    pub url: String,
+    pub title: String,
+    /// JPEG, base64.
+    pub image_b64: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct InspectParams {
     pub session_id: String,
     pub tab_id: String,

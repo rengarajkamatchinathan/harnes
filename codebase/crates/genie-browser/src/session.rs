@@ -9,9 +9,9 @@ use std::sync::{Arc, Mutex as StdMutex, Weak};
 use std::time::{Duration, Instant};
 
 use genie_protocol::api::browser::{
-    BrowserStatus, BrowserTabParams, ClearWhat, FileChooserAnswerParams, InspectParams,
-    InspectResult, NavAction as UserNav, NavigateParams, SiteState, TabActivateParams, TabIdResult,
-    TabInfo, TabNewParams, TabsResult,
+    BrowserStatus, BrowserTabParams, CaptureParams, CaptureResult, ClearWhat,
+    FileChooserAnswerParams, InspectParams, InspectResult, NavAction as UserNav, NavigateParams,
+    SiteState, TabActivateParams, TabIdResult, TabInfo, TabNewParams, TabsResult,
 };
 use genie_protocol::ask::{BrowserConfirm, Preview, SaveSuggestion};
 use genie_protocol::common::{Mode, RuleScope, SessionKind};
@@ -822,6 +822,51 @@ impl Browser {
     /// `browser.inspect` (Element select, ticket 47): the element under a screencast point,
     /// with a selector, its text and HTML, its box and optionally a JPEG crop. Read-only:
     /// it works whoever is in control.
+    /// `browser.capture` (ticket 48): a JPEG of the viewport of the tab showing `p.url`
+    /// (or the active tab), with its title, for chat's preview card. Never launches a
+    /// browser or opens a tab.
+    pub async fn capture(&self, p: &CaptureParams) -> Result<CaptureResult, BrowserError> {
+        if self.existing(&p.session_id).is_none() {
+            return Err(BrowserError::Invalid(
+                "no browser is open for this session".into(),
+            ));
+        }
+        let tabs = self.tabs(&p.session_id).await.tabs;
+        let want = p
+            .url
+            .as_deref()
+            .map(|u| u.trim_end_matches('/').to_string());
+        let info = match &want {
+            Some(w) => tabs
+                .iter()
+                .find(|t| t.url.trim_end_matches('/').starts_with(w.as_str())),
+            None => tabs.iter().find(|t| t.active),
+        }
+        .cloned()
+        .ok_or_else(|| BrowserError::Invalid("no tab shows that page".into()))?;
+        let s = self.session(&p.session_id);
+        let (Some(t), Some(c)) = (s.tab(&info.tab_id), s.client()) else {
+            return Err(BrowserError::Invalid(format!("no tab {}", info.tab_id)));
+        };
+        let shot = c
+            .call_in(
+                Some(t.cdp_session.as_str()),
+                "Page.captureScreenshot",
+                json!({"format": "jpeg", "quality": 70}),
+            )
+            .await?;
+        let image_b64 = shot["data"]
+            .as_str()
+            .ok_or_else(|| BrowserError::Invalid("the page could not be captured".into()))?
+            .to_string();
+        Ok(CaptureResult {
+            tab_id: info.tab_id,
+            url: info.url,
+            title: info.title,
+            image_b64,
+        })
+    }
+
     pub async fn inspect(&self, p: &InspectParams) -> Result<InspectResult, BrowserError> {
         let s = self.session(&p.session_id);
         let (Some(t), Some(c)) = (s.tab(&p.tab_id), s.client()) else {

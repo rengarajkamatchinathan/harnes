@@ -205,6 +205,8 @@ methods! {
     BrowserTabClose = "browser.tab.close", Request, true, browser::BrowserTabParams => Empty;
     BrowserOpenFile = "browser.open_file", Request, true, browser::OpenFileParams => browser::TabIdResult;
     BrowserInspect = "browser.inspect", Request, false, browser::InspectParams => browser::InspectResult;
+    /// A JPEG of the tab showing a page (chat's dev-server preview card, ticket 48).
+    BrowserCapture = "browser.capture", Request, false, browser::CaptureParams => browser::CaptureResult;
     BrowserPopout = "browser.popout", Request, false, session::SessionIdParams => Empty;
     BrowserCopy = "browser.copy", Request, true, browser::BrowserTabParams => browser::CopyResult;
     BrowserFileChooserAnswer = "browser.file_chooser.answer", Request, true, browser::FileChooserAnswerParams => Empty;

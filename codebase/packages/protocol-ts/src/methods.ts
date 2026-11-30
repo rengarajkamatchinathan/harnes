@@ -82,6 +82,7 @@ export interface Requests {
   "browser.tab.close": { params: T.BrowserTabParams; result: T.Empty };
   "browser.open_file": { params: T.OpenFileParams; result: T.TabIdResult };
   "browser.inspect": { params: T.InspectParams; result: T.InspectResult };
+  "browser.capture": { params: T.CaptureParams; result: T.CaptureResult };
   "browser.popout": { params: T.SessionIdParams; result: T.Empty };
   "browser.copy": { params: T.BrowserTabParams; result: T.CopyResult };
   "browser.file_chooser.answer": { params: T.FileChooserAnswerParams; result: T.Empty };
@@ -264,6 +265,7 @@ export const METHODS: readonly { name: string; direction: MethodDirection; needs
   { name: "browser.tab.close", direction: "request", needsLease: true },
   { name: "browser.open_file", direction: "request", needsLease: true },
   { name: "browser.inspect", direction: "request", needsLease: false },
+  { name: "browser.capture", direction: "request", needsLease: false },
   { name: "browser.popout", direction: "request", needsLease: false },
   { name: "browser.copy", direction: "request", needsLease: true },
   { name: "browser.file_chooser.answer", direction: "request", needsLease: true },
@@ -379,6 +381,7 @@ export class GenieClient {
     },
   };
   readonly browser = {
+    capture: (params: T.CaptureParams): Promise<T.CaptureResult> => this.t.request("browser.capture", params) as Promise<T.CaptureResult>,
     copy: (params: T.BrowserTabParams): Promise<T.CopyResult> => this.t.request("browser.copy", params) as Promise<T.CopyResult>,
     data: {
       clear: (params: T.DataClearParams): Promise<T.Empty> => this.t.request("browser.data.clear", params) as Promise<T.Empty>,

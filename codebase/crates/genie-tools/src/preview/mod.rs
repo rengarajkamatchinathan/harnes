@@ -220,7 +220,12 @@ impl DevServers {
     }
 
     /// A server of the session already running (or starting) `command` in `cwd`.
-    fn same_command(&self, session_id: &str, cwd: &Path, command: Option<&str>) -> Option<Arc<Server>> {
+    fn same_command(
+        &self,
+        session_id: &str,
+        cwd: &Path,
+        command: Option<&str>,
+    ) -> Option<Arc<Server>> {
         let command = command?;
         lock(&self.servers)
             .iter()
@@ -454,10 +459,11 @@ impl DevServers {
                     // expected port, once a second otherwise.
                     if found.is_none() && (known.is_none() || tick.is_multiple_of(4)) {
                         let probe = probe.clone();
-                        if let Some(p) = tokio::task::spawn_blocking(move || probe.listening_ports())
-                            .await
-                            .ok()
-                            .and_then(|v| v.first().copied())
+                        if let Some(p) =
+                            tokio::task::spawn_blocking(move || probe.listening_ports())
+                                .await
+                                .ok()
+                                .and_then(|v| v.first().copied())
                         {
                             found = Some((p, None));
                         }
@@ -471,7 +477,9 @@ impl DevServers {
                                 i.state = PreviewState::Running;
                                 i.port = Some(p);
                                 if !pinned {
-                                    i.url = Some(printed.unwrap_or_else(|| format!("http://localhost:{p}")));
+                                    i.url = Some(
+                                        printed.unwrap_or_else(|| format!("http://localhost:{p}")),
+                                    );
                                 }
                                 flipped = true;
                             }
@@ -686,8 +694,17 @@ fn choose_port(cfg: &ServerConfig, cwd: &Path) -> Result<Option<u16>, String> {
 /// The dev-server port a project pins in its own config: Vite's `server.port` (Tauri's
 /// templates use 1420 with `strictPort`). Such servers ignore `PORT`.
 pub fn pinned_port(cwd: &Path) -> Option<u16> {
-    const VITE: [&str; 6] = ["vite.config.ts", "vite.config.js", "vite.config.mts", "vite.config.mjs", "vite.config.cts", "vite.config.cjs"];
-    let text = VITE.iter().find_map(|f| std::fs::read_to_string(cwd.join(f)).ok())?;
+    const VITE: [&str; 6] = [
+        "vite.config.ts",
+        "vite.config.js",
+        "vite.config.mts",
+        "vite.config.mjs",
+        "vite.config.cts",
+        "vite.config.cjs",
+    ];
+    let text = VITE
+        .iter()
+        .find_map(|f| std::fs::read_to_string(cwd.join(f)).ok())?;
     // `server: { port: 1420, … }`; the first `port:` with a number literal.
     let re = regex::Regex::new(r"(?m)\bport\s*:\s*(\d{2,5})\b").ok()?;
     re.captures(&text)?.get(1)?.as_str().parse().ok()
@@ -696,7 +713,10 @@ pub fn pinned_port(cwd: &Path) -> Option<u16> {
 /// The first local URL a server printed (`Local:   http://localhost:5173/`,
 /// `ready - started server on 0.0.0.0:3000, url: http://localhost:3000`), with its port.
 pub fn printed_url(output: &str) -> Option<(String, u16)> {
-    let re = regex::Regex::new(r#"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d{2,5}[^\s'"<>)]*"#).ok()?;
+    let re = regex::Regex::new(
+        r#"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d{2,5}[^\s'"<>)]*"#,
+    )
+    .ok()?;
     let m = re.find(output)?;
     let url = m
         .as_str()

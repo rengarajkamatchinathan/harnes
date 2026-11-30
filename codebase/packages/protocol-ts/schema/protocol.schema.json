@@ -885,6 +885,50 @@
       ],
       "type": "object"
     },
+    "CaptureParams": {
+      "description": "`browser.inspect`: the element at a point of the screencast (Element select, ticket 47).\n`x`/`y` are viewport CSS pixels like `browser.input`. `capture` adds a JPEG crop.",
+      "properties": {
+        "session_id": {
+          "type": "string"
+        },
+        "url": {
+          "description": "The tab showing this page (prefix match, trailing `/` ignored); the active tab when\nomitted.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "CaptureResult": {
+      "description": "`browser.capture` (ticket 48): the tab's viewport for chat's dev-server preview card.",
+      "properties": {
+        "image_b64": {
+          "description": "JPEG, base64.",
+          "type": "string"
+        },
+        "tab_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tab_id",
+        "url",
+        "title",
+        "image_b64"
+      ],
+      "type": "object"
+    },
     "CatalogSource": {
       "enum": [
         "bundled",
@@ -3166,7 +3210,6 @@
       ]
     },
     "InspectParams": {
-      "description": "`browser.inspect`: the element at a point of the screencast (Element select, ticket 47).\n`x`/`y` are viewport CSS pixels like `browser.input`. `capture` adds a JPEG crop.",
       "properties": {
         "capture": {
           "default": false,
