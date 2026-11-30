@@ -21,7 +21,7 @@ import { DockToggles, dockState } from "../panel/RightPanel";
 import { sameWorkspace } from "../../state/app";
 import { Transcript } from "./Transcript";
 import { RewindDialog, WorktreeFooter } from "../code/CodeExtras";
-import { NewCodeSession } from "../code/NewCodeSession";
+import { TrustFlow, trustStep, workspaceMissing, type TrustStep } from "../code/NewCodeSession";
 
 const MODES: Mode[] = ["default", "accept_edits", "plan", "bypass"];
 
@@ -159,7 +159,23 @@ function EmptyCode({ noProvider }: { noProvider: boolean }) {
   const app = useApp();
   // Shared with the sidebar's project switcher.
   const path = app.ui.codeWorkspace;
-  const [dialog, setDialog] = useState(false);
+  // Sending with a folder already picked only asks what is still open for it (trust on
+  // first open, definition approvals), then starts the session and sends the message.
+  const [ask, setAsk] = useState<{ path: string; step: Exclude<TrustStep, { step: "none" }>; done: (go: boolean) => void } | null>(null);
+  // A folder that was moved or deleted is flagged as soon as it is picked or shown (and
+  // again when the window regains focus, in case it was put back), not after a prompt.
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    let live = true;
+    if (!path) return setMissing(false);
+    const check = () => void workspaceMissing(app, path).then((m) => live && setMissing(m));
+    check();
+    window.addEventListener("focus", check);
+    return () => {
+      live = false;
+      window.removeEventListener("focus", check);
+    };
+  }, [app, path]);
   const pick = () =>
     void app.platform.pickFolder(t("code.folder")).then(
       (p) => {
@@ -181,6 +197,25 @@ function EmptyCode({ noProvider }: { noProvider: boolean }) {
           <div className="folder-card__box folder-card__box--picker">
             <CodeProjectPicker app={app} variant="card" />
           </div>
+          {missing && (
+            <div className="folder-card__box folder-card__missing" role="alert">
+              <div className="folder-card__missing-head">
+                <Icon name="warning" size={15} />
+                <span>{t("code.folderMissing", { name: folderName(path) })}</span>
+              </div>
+              <div className="folder-card__missing-path" title={path}>
+                {path}
+              </div>
+              <div className="folder-card__missing-actions">
+                <Button size="sm" icon="folder" onClick={pick}>
+                  {t("code.folderMissingPick")}
+                </Button>
+                <Button size="sm" variant="ghost" icon="x" onClick={() => app.removeWorkspace(path)}>
+                  {t("code.removeProject")}
+                </Button>
+              </div>
+            </div>
+          )}
           <div className="folder-card__box">
             {noProvider && (
               <button className="folder-card__row" onClick={() => app.openDeepLink("genie://settings/providers")}>
@@ -206,12 +241,17 @@ function EmptyCode({ noProvider }: { noProvider: boolean }) {
           store={null}
           placeholder={t("code.placeholder")}
           onCreate={async () => {
+            if (path && (await workspaceMissing(app, path))) {
+              setMissing(true);
+              throw new Error(t("code.folderMissingSend", { path }));
+            }
             if (path) {
-              // Untrusted or unknown folders go through the trust dialog first (D43).
-              const trust = await app.client.trust.get({ path }).catch(() => ({ state: "trusted" as const }));
-              if (trust.state !== "trusted") {
-                setDialog(true);
-                return null;
+              // First open of a folder: the trust question (D43). Closing it keeps the draft.
+              const step = await trustStep(app, path);
+              if (step.step !== "none") {
+                const go = await new Promise<boolean>((done) => setAsk({ path, step, done }));
+                setAsk(null);
+                if (!go) return null;
               }
             }
             const id = await app.createSession({ kind: "code", workspacePath: path || undefined });
@@ -250,7 +290,7 @@ function EmptyCode({ noProvider }: { noProvider: boolean }) {
           />
         </div>
       </div>
-      {dialog && <NewCodeSession initialPath={path} onClose={() => setDialog(false)} />}
+      {ask && <TrustFlow path={ask.path} initial={ask.step} onDone={ask.done} />}
     </div>
   );
 }

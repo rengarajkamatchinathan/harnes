@@ -8,7 +8,7 @@ import { Badge, Button, Dialog, Icon, IconButton, Input, Menu, Switch, Tooltip, 
 import { t } from "../i18n";
 import { sameWorkspace, type App } from "../state/app";
 import { useApp } from "./context";
-import { NewCodeSession } from "./code/NewCodeSession";
+import { NewCodeSession, workspaceMissing } from "./code/NewCodeSession";
 import { CommandPalette, modKey } from "./CommandPalette";
 import { SIDEBAR_DEFAULT, SIDEBAR_MIN, useShell } from "./shell";
 import { ResizeHandle } from "./ResizeHandle";
@@ -115,16 +115,17 @@ function NavRow({ icon, label, onClick, active, badge }: { icon: Parameters<type
  * folding slides closed rather than snapping. `persistentAction` keeps the heading buttons
  * visible; otherwise they appear on hover.
  */
-function Section({ id, title, children, action, persistentAction }: { id: string; title: string; children: React.ReactNode; action?: React.ReactNode; persistentAction?: boolean }) {
+function Section({ id, title, children, action, persistentAction, className, titleAddon }: { id: string; title: string; children: React.ReactNode; action?: React.ReactNode; persistentAction?: boolean; className?: string; /** After the title, inside the fold button (e.g. a warning mark). */ titleAddon?: React.ReactNode }) {
   const app = useApp();
   const bodyId = useId();
   const folded = app.ui.foldedSections.includes(id);
   const toggle = () => app.setUi({ foldedSections: folded ? app.ui.foldedSections.filter((x) => x !== id) : [...app.ui.foldedSections, id] });
   return (
-    <section className={`sidebar__section ${folded ? "is-folded" : ""}`}>
+    <section className={`sidebar__section ${folded ? "is-folded" : ""} ${className ?? ""}`}>
       <div className="sidebar__heading">
         <button className="sidebar__fold" aria-expanded={!folded} aria-controls={bodyId} onClick={toggle}>
           <span className="sidebar__heading-text">{title}</span>
+          {titleAddon}
           <Icon name="chevronDown" size={12} />
         </button>
         {action && <div className={`sidebar__heading-actions ${persistentAction ? "is-persistent" : ""}`}>{action}</div>}
@@ -396,56 +397,97 @@ export function CodeProjectPicker({ app, variant = "sidebar" }: { app: App; vari
   );
 }
 
+/** Which of `paths` the engine says are gone (moved, deleted); re-checked on window focus. */
+function useMissingFolders(app: App, paths: string[]): (w: string) => boolean {
+  const [missing, setMissing] = useState<string[]>([]);
+  const key = paths.join("\n");
+  useEffect(() => {
+    let live = true;
+    const check = () =>
+      void Promise.all(paths.map(async (w) => ((await workspaceMissing(app, w)) ? w : null))).then((r) => live && setMissing(r.filter((w): w is string => !!w)));
+    check();
+    window.addEventListener("focus", check);
+    return () => {
+      live = false;
+      window.removeEventListener("focus", check);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [app, key]);
+  return (w) => missing.some((m) => sameWorkspace(m, w));
+}
+
 function CodeList({ items, app }: { items: SessionSummary[]; app: App }) {
-  // Projects: one row per folder; clicking a project opens its page (its sessions, New session).
-  // All sessions: every Code session, whatever its project.
+  // As in Claude Desktop's Code sidebar: one foldable section per project folder (name, "+"),
+  // its sessions as plain rows underneath. Sessions without a folder come last.
   const sorted = [...items].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   const projects = app.codeWorkspaces;
   const fresh = useFreshIds(sorted.map((s) => s.session_id));
-  const newIn = (w: string) => app.setUi({ codeWorkspace: w, activeSession: null, view: "main", activeProject: null });
-  const openPage = (w: string) => app.setUi({ view: "folder", codeWorkspace: w, activeSession: null, activeProject: null });
-  const onPage = (w: string) => app.ui.view === "folder" && sameWorkspace(app.ui.codeWorkspace, w);
-  const openFolder = () =>
-    void app.platform.pickFolder(t("code.folder")).then(
-      (p) => {
-        if (!p) return;
-        app.setUi({ recentWorkspaces: [p, ...app.ui.recentWorkspaces.filter((w) => !sameWorkspace(w, p))].slice(0, 8) });
-        openPage(p);
-      },
-      () => {},
+  const missing = useMissingFolders(app, projects);
+  const loose = sorted.filter((s) => !s.workspace_id || !projects.some((w) => sameWorkspace(s.workspace_id, w)));
+  if (!projects.length && !sorted.length)
+    return (
+      <div className="sidebar__blank">
+        <span className="muted">{t("code.sessionsEmpty")}</span>
+        <PixelSparkles />
+      </div>
     );
   return (
     <>
-      {projects.length > 0 && (
-      <Section id="code:projects" title={t("code.projects")} action={<IconButton icon="plus" size="sm" label={t("code.openFolder")} onClick={openFolder} />} persistentAction>
-        {projects.map((w) => {
-          const name = folderName(w);
-          const count = sorted.filter((s) => sameWorkspace(s.workspace_id, w)).length;
-          const active = onPage(w);
-          return (
-            <div key={w} className={`sidebar__row ${active ? "is-active" : ""}`}>
-              <button className="sidebar__link" title={w} aria-current={active ? "page" : undefined} onClick={() => openPage(w)}>
-                <Icon name="repo" />
-                <span className="sidebar__title">{name}</span>
-                <span className="codeproj-row__count muted">{count}</span>
-              </button>
-              <IconButton icon="plus" size="sm" label={t("sidebar.newInFolder", { folder: name })} className="sidebar__more" onClick={() => newIn(w)} />
-            </div>
-          );
-        })}
-      </Section>
-      )}
-      {sorted.length === 0 ? (
-        <div className="sidebar__blank">
-          <span className="muted">{t("code.sessionsEmpty")}</span>
-          <PixelSparkles />
-        </div>
-      ) : (
-        <Section id="code:all" title={t("code.allSessions")}>
-          {sorted.map((s) => <SessionRow key={s.session_id} s={s} app={app} code fresh={fresh(s.session_id)} tip={s.workspace_id ? folderName(s.workspace_id) : t("code.noProject")} />)}
+      {projects.map((w) => (
+        <ProjectSection key={w} w={w} app={app} missing={missing(w)} fresh={fresh} sessions={sorted.filter((s) => sameWorkspace(s.workspace_id, w))} />
+      ))}
+      {loose.length > 0 && (
+        <Section id="code:no-project" title={t("code.noProject")} className="sidebar__section--project">
+          {loose.map((s) => <SessionRow key={s.session_id} s={s} app={app} code fresh={fresh(s.session_id)} />)}
         </Section>
       )}
     </>
+  );
+}
+
+function ProjectSection({ w, app, sessions, missing, fresh }: { w: string; app: App; sessions: SessionSummary[]; missing: boolean; fresh: (id: string) => boolean }) {
+  const name = folderName(w);
+  const newIn = () => app.setUi({ codeWorkspace: w, activeSession: null, view: "main", activeProject: null });
+  const fail = (e: unknown) => app.toast({ title: app.describeError(e), tone: "danger" });
+  return (
+    <Section
+      id={`code:project:${w}`}
+      title={name}
+      className="sidebar__section--project"
+      persistentAction
+      titleAddon={
+        missing ? (
+          <span className="sidebar__heading-warn" title={t("code.folderMissingTip", { path: w })} aria-label={t("code.folderMissingShort")}>
+            <Icon name="warning" size={12} />
+          </span>
+        ) : undefined
+      }
+      action={
+        <>
+          <Menu
+            label={t("row.actions")}
+            align="right"
+            items={[
+              { id: "reveal", label: t("code.showInFolder"), icon: "folder", disabled: missing, onSelect: () => void app.platform.openPath(w).catch(fail) },
+              { id: "remove", label: t("code.removeNamed", { name }), icon: "x", separatorBefore: true, onSelect: () => app.removeWorkspace(w) },
+            ]}
+            trigger={(p) => <IconButton icon="more" size="sm" label={t("row.actions")} className="sidebar__heading-more" {...p} />}
+          />
+          {!missing && <IconButton icon="plus" size="sm" label={t("sidebar.newInFolder", { folder: name })} onClick={newIn} />}
+        </>
+      }
+    >
+      {missing ? (
+        <div className="sidebar__empty sidebar__missing">
+          <span>{t("code.folderMissingShort")}</span>
+          <Button size="sm" variant="ghost" onClick={() => app.removeWorkspace(w)}>
+            {t("code.removeProject")}
+          </Button>
+        </div>
+      ) : (
+        sessions.map((s) => <SessionRow key={s.session_id} s={s} app={app} code fresh={fresh(s.session_id)} />)
+      )}
+    </Section>
   );
 }
 

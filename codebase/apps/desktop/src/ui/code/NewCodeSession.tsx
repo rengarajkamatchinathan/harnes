@@ -1,90 +1,67 @@
 // New Code session (05 §3.1): folder (recent workspaces), agent, worktree option; the trust
 // dialog on first open of a folder (D43) and pending definition-hash approvals.
+//
+// The trust part is its own `TrustFlow`, so a session started from the composer with a
+// folder already picked asks only about trust, never for the folder again.
 import { useState } from "react";
 import type { PendingDefinition } from "@genie/protocol";
 import { Button, Dialog, Input, Select, Switch } from "@genie/ui";
 import { t } from "../../i18n";
+import type { App } from "../../state/app";
 import { useApp } from "../context";
 
-export function NewCodeSession({ onClose, initialPath }: { onClose: () => void; initialPath?: string }) {
+/** What has to be settled before a Code session opens `path`: nothing, the trust question
+ * (first open, D43), or project definitions waiting for approval. */
+export type TrustStep = { step: "none" } | { step: "trust" } | { step: "definitions"; items: PendingDefinition[] };
+
+/** The engine says `path` is not an existing folder (moved, deleted, mistyped). Engines
+ * without `workspace.check` answer "there": session.create still refuses a missing folder. */
+export async function workspaceMissing(app: App, path: string): Promise<boolean> {
+  if (!path.trim()) return false;
+  try {
+    return !(await app.client.workspace.check({ path })).exists;
+  } catch {
+    return false;
+  }
+}
+
+export async function trustStep(app: App, path: string): Promise<TrustStep> {
+  try {
+    const trust = await app.client.trust.get({ path });
+    if (trust.state === "unknown") return { step: "trust" };
+    if (trust.state === "trusted") {
+      const pending = await app.client.trust.pending_definitions({ path }).catch(() => ({ items: [] }));
+      if (pending.items.length) return { step: "definitions", items: pending.items };
+    }
+  } catch {
+    /* engines without trust.* still start sessions */
+  }
+  return { step: "none" };
+}
+
+/** The trust question and/or definition approvals for `path`. `onDone(true)`: go ahead and
+ * start; `onDone(false)`: the user closed it, start nothing. */
+export function TrustFlow({ path, initial, onDone }: { path: string; initial: Exclude<TrustStep, { step: "none" }>; onDone: (go: boolean) => void }) {
   const app = useApp();
-  const [path, setPath] = useState(initialPath ?? app.ui.recentWorkspaces[0] ?? "");
-  const [worktree, setWorktree] = useState(false);
-  const [agent, setAgent] = useState("");
-  const [step, setStep] = useState<"form" | "trust" | "definitions">("form");
-  const [defs, setDefs] = useState<PendingDefinition[]>([]);
+  const [defs, setDefs] = useState<PendingDefinition[] | null>(initial.step === "definitions" ? initial.items : null);
   const [err, setErr] = useState<string | null>(null);
-
-  const start = async () => {
-    try {
-      await app.createSession({ kind: "code", workspacePath: path, worktree, agent: agent || null });
-      onClose();
-    } catch (e) {
-      setErr(e instanceof Error && e.message === "no_provider_configured" ? t("chat.emptyNoProvider") : app.describeError(e));
-    }
-  };
-
-  const next = async () => {
-    setErr(null);
-    try {
-      const trust = await app.client.trust.get({ path });
-      if (trust.state === "unknown") return setStep("trust");
-      if (trust.state === "trusted") {
-        const pending = await app.client.trust.pending_definitions({ path }).catch(() => ({ items: [] }));
-        if (pending.items.length) {
-          setDefs(pending.items);
-          return setStep("definitions");
-        }
-      }
-    } catch {
-      /* engines without trust.* still start sessions */
-    }
-    await start();
-  };
 
   const decide = async (decision: "trust" | "once" | "deny") => {
     try {
       await app.client.trust.set({ path, decision });
       if (decision === "trust") {
         const pending = await app.client.trust.pending_definitions({ path }).catch(() => ({ items: [] }));
-        if (pending.items.length) {
-          setDefs(pending.items);
-          return setStep("definitions");
-        }
+        if (pending.items.length) return setDefs(pending.items);
       }
-      await start();
+      onDone(true);
     } catch (e) {
       setErr(app.describeError(e));
     }
   };
 
-  if (step === "trust")
+  if (defs)
     return (
-      <Dialog
-        open
-        title={t("trust.title")}
-        onClose={onClose}
-        footer={
-          <>
-            <Button onClick={() => void decide("deny")}>{t("trust.deny")}</Button>
-            <Button onClick={() => void decide("once")}>{t("trust.once")}</Button>
-            <Button variant="primary" onClick={() => void decide("trust")}>
-              {t("trust.trust")}
-            </Button>
-          </>
-        }
-      >
-        <p>
-          <code>{path}</code>
-        </p>
-        <p className="muted">{t("trust.body")}</p>
-        {err && <div className="error-text">{err}</div>}
-      </Dialog>
-    );
-
-  if (step === "definitions")
-    return (
-      <Dialog open title="Project definitions" onClose={onClose} width={720} footer={<Button variant="primary" onClick={() => void start()}>{t("code.start")}</Button>}>
+      <Dialog open title="Project definitions" onClose={() => onDone(false)} width={720} footer={<Button variant="primary" onClick={() => onDone(true)}>{t("code.start")}</Button>}>
         {defs.map((d) => (
           <div key={`${d.kind}:${d.name}`} className="stack" style={{ marginBottom: 12 }}>
             <strong>
@@ -92,10 +69,10 @@ export function NewCodeSession({ onClose, initialPath }: { onClose: () => void; 
             </strong>
             <pre className="code diff">{d.diff}</pre>
             <div className="row">
-              <Button size="sm" variant="primary" onClick={() => void app.client.trust.approve_definition({ path, kind: d.kind, name: d.name, hash: d.hash, decision: "approve" }).then(() => setDefs((x) => x.filter((y) => y !== d)))}>
+              <Button size="sm" variant="primary" onClick={() => void app.client.trust.approve_definition({ path, kind: d.kind, name: d.name, hash: d.hash, decision: "approve" }).then(() => setDefs((x) => (x ?? []).filter((y) => y !== d)))}>
                 {t("ask.approve")}
               </Button>
-              <Button size="sm" onClick={() => void app.client.trust.approve_definition({ path, kind: d.kind, name: d.name, hash: d.hash, decision: "skip" }).then(() => setDefs((x) => x.filter((y) => y !== d)))}>
+              <Button size="sm" onClick={() => void app.client.trust.approve_definition({ path, kind: d.kind, name: d.name, hash: d.hash, decision: "skip" }).then(() => setDefs((x) => (x ?? []).filter((y) => y !== d)))}>
                 {t("ask.skip")}
               </Button>
             </div>
@@ -103,6 +80,58 @@ export function NewCodeSession({ onClose, initialPath }: { onClose: () => void; 
         ))}
       </Dialog>
     );
+
+  return (
+    <Dialog
+      open
+      title={t("trust.title")}
+      onClose={() => onDone(false)}
+      footer={
+        <>
+          <Button onClick={() => void decide("deny")}>{t("trust.deny")}</Button>
+          <Button onClick={() => void decide("once")}>{t("trust.once")}</Button>
+          <Button variant="primary" onClick={() => void decide("trust")}>
+            {t("trust.trust")}
+          </Button>
+        </>
+      }
+    >
+      <p>
+        <code>{path}</code>
+      </p>
+      <p className="muted">{t("trust.body")}</p>
+      {err && <div className="error-text">{err}</div>}
+    </Dialog>
+  );
+}
+
+export function NewCodeSession({ onClose, initialPath }: { onClose: () => void; initialPath?: string }) {
+  const app = useApp();
+  const [path, setPath] = useState(initialPath ?? app.ui.recentWorkspaces[0] ?? "");
+  const [worktree, setWorktree] = useState(false);
+  const [agent, setAgent] = useState("");
+  const [flow, setFlow] = useState<Exclude<TrustStep, { step: "none" }> | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  const start = async () => {
+    try {
+      await app.createSession({ kind: "code", workspacePath: path, worktree, agent: agent || null });
+      onClose();
+    } catch (e) {
+      setFlow(null);
+      setErr(e instanceof Error && e.message === "no_provider_configured" ? t("chat.emptyNoProvider") : app.describeError(e));
+    }
+  };
+
+  const next = async () => {
+    setErr(null);
+    if (await workspaceMissing(app, path)) return setErr(t("code.folderMissingSend", { path }));
+    const s = await trustStep(app, path);
+    if (s.step === "none") return start();
+    setFlow(s);
+  };
+
+  if (flow) return <TrustFlow path={path} initial={flow} onDone={(go) => (go ? void start() : onClose())} />;
 
   return (
     <Dialog

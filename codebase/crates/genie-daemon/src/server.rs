@@ -1195,6 +1195,18 @@ fn take_over(state: &Arc<DaemonState>, conn: &Arc<Conn>, session: &str) -> Resul
     empty()
 }
 
+/// `Err(not_found, reason: workspace_missing)` unless `path` is an existing folder.
+pub(crate) fn workspace_exists(path: &str) -> Result<(), RpcError> {
+    if std::path::Path::new(path).is_dir() {
+        return Ok(());
+    }
+    Err(RpcError::new(
+        genie_protocol::ErrorKind::NotFound,
+        format!("The folder {path} doesn't exist. It may have been moved or deleted."),
+    )
+    .with_data(serde_json::json!({ "reason": "workspace_missing", "path": path })))
+}
+
 pub(crate) fn session_create(
     state: &Arc<DaemonState>,
     p: &sp::CreateParams,
@@ -1203,6 +1215,11 @@ pub(crate) fn session_create(
 ) -> Result<Value, RpcError> {
     if p.model.trim().is_empty() {
         return Err(RpcError::invalid_params("model is required"));
+    }
+    // A Code session runs every tool in its folder: one that was moved or deleted would
+    // only show up later as failing tools, so refuse it here with a clear reason.
+    if let Some(w) = p.workspace_path.as_deref().filter(|w| !w.trim().is_empty()) {
+        workspace_exists(w)?;
     }
     let overlay = match &p.settings {
         Some(o) => Some(overlay(o, p.workspace_path.as_deref())?),

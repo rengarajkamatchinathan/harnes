@@ -2081,6 +2081,13 @@ export interface ViewportParams {
   width: number;
 }
 
+/** `workspace.check`: whether a Code folder is there, before a session is started in it. */
+export interface WorkspaceCheckResult {
+  /** An existing folder (not a file). */
+  exists: boolean;
+  path: string;
+}
+
 /** `workspace.snapshot`. */
 export interface WorkspaceSnapshot {
   clients: ClientRef[];

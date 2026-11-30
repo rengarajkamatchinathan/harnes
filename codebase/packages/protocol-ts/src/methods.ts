@@ -43,6 +43,7 @@ export interface Requests {
   "config.diagnostics": { params: T.CwdParams; result: T.ConfigDiagnosticsResult };
   "policy.effective": { params: T.Empty; result: T.PolicyEffectiveResult };
   "trust.get": { params: T.PathParams; result: T.TrustGetResult };
+  "workspace.check": { params: T.PathParams; result: T.WorkspaceCheckResult };
   "trust.set": { params: T.TrustSetParams; result: T.Empty };
   "trust.pending_definitions": { params: T.PathParams; result: T.PendingDefinitionsResult };
   "trust.approve_definition": { params: T.ApproveDefinitionParams; result: T.Empty };
@@ -221,6 +222,7 @@ export const METHODS: readonly { name: string; direction: MethodDirection; needs
   { name: "config.diagnostics", direction: "request", needsLease: false },
   { name: "policy.effective", direction: "request", needsLease: false },
   { name: "trust.get", direction: "request", needsLease: false },
+  { name: "workspace.check", direction: "request", needsLease: false },
   { name: "trust.set", direction: "request", needsLease: false },
   { name: "trust.pending_definitions", direction: "request", needsLease: false },
   { name: "trust.approve_definition", direction: "request", needsLease: false },
@@ -597,6 +599,7 @@ export class GenieClient {
     query: (params: T.UsageQueryParams): Promise<T.UsageQueryResult> => this.t.request("usage.query", params) as Promise<T.UsageQueryResult>,
   };
   readonly workspace = {
+    check: (params: T.PathParams): Promise<T.WorkspaceCheckResult> => this.t.request("workspace.check", params) as Promise<T.WorkspaceCheckResult>,
     subscribe: (params: T.Empty = {}): Promise<T.Empty> => this.t.request("workspace.subscribe", params) as Promise<T.Empty>,
   };
   readonly worktree = {

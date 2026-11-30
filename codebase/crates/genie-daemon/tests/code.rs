@@ -292,3 +292,44 @@ async fn new_worktree_needs_git() {
     let e = conn.call::<m::GitStatus>(sp(&sid, None)).await.unwrap_err();
     assert_eq!(kind(&e), ErrorKind::InvalidState.code());
 }
+
+#[tokio::test]
+async fn code_session_in_a_missing_folder_is_refused() {
+    let d = tempfile::tempdir().unwrap();
+    let base = std::fs::canonicalize(d.path()).unwrap();
+    let conn = setup(&base.join("daemon")).await;
+    let gone = base.join("moved-away");
+    let e = conn
+        .call::<m::SessionCreate>(code_session(&gone, None, None))
+        .await
+        .unwrap_err();
+    assert_eq!(kind(&e), -32004, "not_found");
+    // An existing folder still works.
+    std::fs::create_dir(&gone).unwrap();
+    conn.call::<m::SessionCreate>(code_session(&gone, None, None))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn workspace_check_says_whether_the_folder_is_there() {
+    let d = tempfile::tempdir().unwrap();
+    let base = std::fs::canonicalize(d.path()).unwrap();
+    let conn = setup(&base.join("daemon")).await;
+    let check = |p: &Path| genie_protocol::api::config::PathParams {
+        path: p.display().to_string(),
+    };
+    assert!(
+        !conn
+            .call::<m::WorkspaceCheck>(check(&base.join("gone")))
+            .await
+            .unwrap()
+            .exists
+    );
+    assert!(
+        conn.call::<m::WorkspaceCheck>(check(&base))
+            .await
+            .unwrap()
+            .exists
+    );
+}

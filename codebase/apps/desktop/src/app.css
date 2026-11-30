@@ -847,6 +847,14 @@ code { font-size: 0.92em; }
 .codeproj .g-icon:last-child { color: var(--text-muted); transition: transform var(--dur-fast) var(--ease); }
 .codeproj[aria-expanded="true"] .g-icon:last-child { transform: rotate(180deg); }
 .codeproj__list { min-width: 240px; max-width: 360px; }
+/* Code sidebar: one section per project folder (Claude Desktop): the folder name reads as a
+   heading, "+" stays visible, "..." shows on hover. */
+.sidebar__section--project .sidebar__fold { color: var(--text); font-weight: 600; }
+.sidebar__section--project + .sidebar__section--project { margin-top: var(--space-2); }
+.sidebar__heading-more { opacity: 0; color: var(--text-muted); transition: opacity var(--dur-fast) var(--ease); }
+.sidebar__heading:hover .sidebar__heading-more, .sidebar__heading:focus-within .sidebar__heading-more, .sidebar__heading-more[aria-expanded="true"] { opacity: 1; }
+.sidebar__heading-warn { display: inline-flex; color: var(--warning); }
+.sidebar__missing { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding-top: 2px; padding-bottom: 2px; color: var(--text-muted); }
 
 /* Code sidebar: project rows expand to show their sessions; "All sessions" rows carry the project name. */
 .codeproj-row__count { font-size: var(--text-xs); margin-left: auto; padding-left: 6px; }
@@ -1219,6 +1227,11 @@ a.preview-path { color: var(--accent-text); }
 .folder-card__row .g-icon { flex: none; color: var(--text); }
 .folder-card__label { flex: none; white-space: nowrap; }
 .folder-card__hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+.folder-card__missing { display: grid; gap: 6px; padding: var(--space-3); background: var(--warning-subtle); border-color: var(--border-subtle); }
+.folder-card__missing-head { display: flex; align-items: center; gap: var(--space-2); font-weight: 500; }
+.folder-card__missing-head .g-icon { color: var(--warning); flex: none; }
+.folder-card__missing-path { font-size: var(--text-sm); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-card__missing-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: 2px; }
 
 /* Composer footer: everything is quiet text, like the reference ("This computer ⌄  admin ⌄ … Opus 5.5 High  Auto"). */
 .composer-foot { gap: var(--space-1); }
