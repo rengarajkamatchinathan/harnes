@@ -25,10 +25,11 @@ print('listening', os.environ['PORT'], flush=True)\n\
 http.server.HTTPServer(('127.0.0.1', int(os.environ['PORT'])), H).serve_forever()\n";
 
 fn python() -> bool {
+    // A successful run, not just a launch: Windows' Store alias `python3` starts and fails.
     let ok = std::process::Command::new("python3")
         .arg("--version")
         .output()
-        .is_ok();
+        .is_ok_and(|o| o.status.success());
     if !ok {
         eprintln!("skipped: no python3");
     }

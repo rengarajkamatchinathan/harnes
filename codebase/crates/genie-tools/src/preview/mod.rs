@@ -5,10 +5,15 @@
 //! * One [`DevServers`] per daemon, shared by the agent tools ([`tools`]) and the daemon's
 //!   `preview.*` methods (the Browser tab's **Dev servers** menu).
 //! * A server is keyed by session and `name`. Starting a running one returns it as is.
-//! * Readiness: TCP connect to `port` (or, without one, the first port the process tree
-//!   listens on). A server that comes up after [`DevServers::start`] stopped waiting still
-//!   turns `running`.
-//! * `PORT` is set to the chosen port; `autoPort: true` picks a free one.
+//! * Readiness (ticket 48): the expected `port` answering, a local URL the server printed
+//!   (`Local: http://localhost:1420/`), or any port its process tree listens on, whichever
+//!   comes first; the server's `port`/`url` become the real ones. Many servers ignore `PORT`
+//!   (Vite, Tauri), so the expected port alone is not trusted. A server that comes up after
+//!   [`DevServers::start`] stopped waiting still turns `running`.
+//! * `PORT` is set to the chosen port; `autoPort: true` picks a free one, except for
+//!   projects whose config pins the port (Vite `server.port`), which keep that port.
+//! * One command per folder: starting a command that already runs (or starts) in the same
+//!   folder under another name returns that server instead of a second copy.
 //! * Every change goes to the [`OnChange`] hook (the daemon's `preview.changed`).
 //! * Servers outlive turns. `preview_stop`, `preview.stop`, session delete and daemon exit
 //!   kill the whole tree.
@@ -44,6 +49,10 @@ const LOG_CAP: usize = 512 * 1024;
 struct Server {
     session_id: String,
     name: String,
+    /// Where the command runs (`None` for `url`-only entries).
+    cwd: Option<PathBuf>,
+    /// The entry set `url`: keep it when the real port is found.
+    url_pinned: bool,
     info: Mutex<PreviewServer>,
     logs: Mutex<TailBuffer>,
     cancel: CancellationToken,
@@ -76,6 +85,13 @@ impl Server {
         let raw = lock(&self.logs).to_vec();
         let text = String::from_utf8_lossy(&raw);
         crate::output::strip_ansi(&text).replace("\r\n", "\n")
+    }
+
+    /// The last `max` bytes of output, ANSI stripped (readiness scans this every poll).
+    fn recent_text(&self, max: usize) -> String {
+        let raw = lock(&self.logs).to_vec();
+        let from = raw.len().saturating_sub(max);
+        crate::output::strip_ansi(&String::from_utf8_lossy(&raw[from..])).into_owned()
     }
 }
 
@@ -203,6 +219,21 @@ impl DevServers {
             .collect()
     }
 
+    /// A server of the session already running (or starting) `command` in `cwd`.
+    fn same_command(&self, session_id: &str, cwd: &Path, command: Option<&str>) -> Option<Arc<Server>> {
+        let command = command?;
+        lock(&self.servers)
+            .iter()
+            .find(|s| {
+                let i = s.snapshot();
+                s.session_id == session_id
+                    && s.cwd.as_deref() == Some(cwd)
+                    && i.command.as_deref() == Some(command)
+                    && matches!(i.state, PreviewState::Running | PreviewState::Starting)
+            })
+            .cloned()
+    }
+
     fn find(&self, session_id: &str, name: &str) -> Option<Arc<Server>> {
         lock(&self.servers)
             .iter()
@@ -316,7 +347,13 @@ impl DevServers {
             return Err("the entry has no command".into());
         };
         let program = resolve_program(prog, &cwd)?;
-        let port = choose_port(&cfg)?;
+        if let Some(same) = self.same_command(session_id, &cwd, cfg.command_line().as_deref()) {
+            return match same.snapshot().state {
+                PreviewState::Starting => self.wait_ready(&same, cancel).await,
+                _ => Ok(same.snapshot()),
+            };
+        }
+        let port = choose_port(&cfg, &cwd)?;
 
         let mut env = Env::inherit()
             .with("BROWSER", "none")
@@ -352,6 +389,8 @@ impl DevServers {
         let server = Arc::new(Server {
             session_id: session_id.to_string(),
             name: cfg.name.clone(),
+            cwd: Some(cwd.clone()),
+            url_pinned: cfg.url.is_some(),
             info: Mutex::new(info),
             logs: Mutex::new(TailBuffer::new(LOG_CAP)),
             cancel: self.shutdown.child_token(),
@@ -385,35 +424,54 @@ impl DevServers {
             });
         }
 
-        // Readiness: the port accepts connections (or the tree starts listening).
+        // Readiness (ticket 48): the expected port, a local URL the server printed, or a port
+        // its process tree listens on. The expected port is not trusted alone: Vite and
+        // Tauri ignore `PORT`, and a server stuck on a port nobody listens on never shows up.
         let probe = child.probe();
         {
             let s = server.clone();
             let this = self.notifier();
             self.tasks.spawn(async move {
+                let mut tick: u32 = 0;
                 loop {
                     if s.cancel.is_cancelled() || s.snapshot().state != PreviewState::Starting {
                         return;
                     }
                     let known = s.snapshot().port;
-                    let found = match known {
-                        Some(p) => port_open(p).await.then_some(p),
-                        None => {
-                            let probe = probe.clone();
-                            tokio::task::spawn_blocking(move || probe.listening_ports())
-                                .await
-                                .ok()
-                                .and_then(|v| v.first().copied())
+                    let mut found: Option<(u16, Option<String>)> = None;
+                    if let Some(p) = known
+                        && port_open(p).await
+                    {
+                        found = Some((p, None));
+                    }
+                    if found.is_none()
+                        && let Some((url, p)) = printed_url(&s.recent_text(16 * 1024))
+                        && port_open(p).await
+                    {
+                        found = Some((p, Some(url)));
+                    }
+                    // The process table scan is the slow one: every poll without an
+                    // expected port, once a second otherwise.
+                    if found.is_none() && (known.is_none() || tick.is_multiple_of(4)) {
+                        let probe = probe.clone();
+                        if let Some(p) = tokio::task::spawn_blocking(move || probe.listening_ports())
+                            .await
+                            .ok()
+                            .and_then(|v| v.first().copied())
+                        {
+                            found = Some((p, None));
                         }
-                    };
-                    if let Some(p) = found {
+                    }
+                    tick = tick.wrapping_add(1);
+                    if let Some((p, printed)) = found {
                         let mut flipped = false;
+                        let pinned = s.url_pinned;
                         s.set(|i| {
                             if i.state == PreviewState::Starting {
                                 i.state = PreviewState::Running;
                                 i.port = Some(p);
-                                if i.url.is_none() {
-                                    i.url = Some(format!("http://localhost:{p}"));
+                                if !pinned {
+                                    i.url = Some(printed.unwrap_or_else(|| format!("http://localhost:{p}")));
                                 }
                                 flipped = true;
                             }
@@ -531,6 +589,8 @@ impl DevServers {
         let server = Arc::new(Server {
             session_id: session_id.to_string(),
             name: cfg.name.clone(),
+            cwd: None,
+            url_pinned: true,
             info: Mutex::new(info.clone()),
             logs: Mutex::new(TailBuffer::new(0)),
             cancel: self.shutdown.child_token(),
@@ -593,7 +653,22 @@ fn resolve_program(prog: &str, cwd: &Path) -> Result<PathBuf, String> {
 }
 
 /// The port to pass as `PORT`, or `None` to detect it.
-fn choose_port(cfg: &ServerConfig) -> Result<Option<u16>, String> {
+///
+/// A port pinned by the project's own config (Vite `server.port`) wins over `port` and
+/// `autoPort`: the server listens there whatever `PORT` says (ticket 48).
+fn choose_port(cfg: &ServerConfig, cwd: &Path) -> Result<Option<u16>, String> {
+    if let Some(p) = pinned_port(cwd) {
+        return if port_free(p) {
+            Ok(Some(p))
+        } else {
+            Err(format!(
+                "port {p} is already in use, and this project's config pins its dev server to \
+                 {p}, so another copy can't start. The app is probably already running: add \
+                 \"url\": \"http://localhost:{p}\" to its entry instead of starting it again, \
+                 or stop what holds the port"
+            ))
+        };
+    }
     let auto = cfg.auto_port == Some(true);
     match cfg.port {
         Some(p) if port_free(p) => Ok(Some(p)),
@@ -606,6 +681,30 @@ fn choose_port(cfg: &ServerConfig) -> Result<Option<u16>, String> {
         None if auto => free_port().map(Some),
         None => Ok(None),
     }
+}
+
+/// The dev-server port a project pins in its own config: Vite's `server.port` (Tauri's
+/// templates use 1420 with `strictPort`). Such servers ignore `PORT`.
+pub fn pinned_port(cwd: &Path) -> Option<u16> {
+    const VITE: [&str; 6] = ["vite.config.ts", "vite.config.js", "vite.config.mts", "vite.config.mjs", "vite.config.cts", "vite.config.cjs"];
+    let text = VITE.iter().find_map(|f| std::fs::read_to_string(cwd.join(f)).ok())?;
+    // `server: { port: 1420, … }`; the first `port:` with a number literal.
+    let re = regex::Regex::new(r"(?m)\bport\s*:\s*(\d{2,5})\b").ok()?;
+    re.captures(&text)?.get(1)?.as_str().parse().ok()
+}
+
+/// The first local URL a server printed (`Local:   http://localhost:5173/`,
+/// `ready - started server on 0.0.0.0:3000, url: http://localhost:3000`), with its port.
+pub fn printed_url(output: &str) -> Option<(String, u16)> {
+    let re = regex::Regex::new(r#"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d{2,5}[^\s'"<>)]*"#).ok()?;
+    let m = re.find(output)?;
+    let url = m
+        .as_str()
+        .trim_end_matches(['.', ',', ';'])
+        .replace("0.0.0.0", "localhost")
+        .replace("127.0.0.1", "localhost");
+    let port = url_port(&url)?;
+    Some((url, port))
 }
 
 fn port_free(p: u16) -> bool {

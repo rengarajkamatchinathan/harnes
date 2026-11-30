@@ -147,8 +147,20 @@ impl Tool for PreviewStart {
              first. Read `package.json` scripts (or the framework config) to find the command \
              and port. `url` alone attaches to a server that is already running.\n\
              \n\
-             After it starts, check the page with the `browser_*` tools and read \
-             `preview_logs` when something looks wrong.",
+             When the user asks to run or open their app:\n\
+             - Start an existing `launch.json` entry if there is one. Otherwise pick the app \
+             yourself: the project's main web app (the root `package.json`, or the one app in a \
+             subfolder). Ask only when two apps are equally likely; never ask after it runs.\n\
+             - Use the port the project sets (Vite `server.port`, Tauri's 1420, Next.js 3000). \
+             Don't set `autoPort` for Vite or Tauri: they ignore `PORT`.\n\
+             - Start one server per app. If a start is still waiting, call `preview_start` \
+             with the same `name` again rather than starting another copy.\n\
+             \n\
+             After it starts, check the page with the `browser_*` tools (a screenshot, and the \
+             data it shows) and read `preview_logs` when something looks wrong. Then reply \
+             briefly: where it runs (the URL as a link), what you saw on the page, any file you \
+             wrote (e.g. `launch.json`, not committed, as a link), and the command to run it \
+             yourself in a code block.",
         )
     }
 
@@ -288,8 +300,10 @@ impl Tool for PreviewStart {
                  Browser tab. Check the page with the `browser_*` tools.",
             ),
             _ => out.push_str(&format!(
-                " It hasn't opened its port within {}s. It is still running: read \
-                 `preview_logs`, or pass `port` if it listens somewhere else.",
+                " Nothing answered within {}s; it is still starting and turns running on its \
+                 own once it listens (on whatever port it picks). Don't start another server \
+                 with the same command: read `preview_logs` to see what it printed, and call \
+                 `preview_start` with this `name` again to keep waiting.",
                 self.servers.ready_timeout.as_secs()
             )),
         }
