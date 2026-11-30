@@ -717,9 +717,28 @@ impl Run {
         let names = specs.iter().map(|s| s.name.clone()).collect();
         let baseline = self.meta.baseline.clone().unwrap_or_default();
         let mut req = LlmRequest::new(self.model.route.model.clone(), messages);
+        let base = self.base_prompt(names);
+        // Model logs: how system block 2 was put together (memory, env, files, …).
+        let mut sections = vec![genie_providers::PromptSection {
+            key: "system".into(),
+            text: base.clone(),
+        }];
+        sections.extend(
+            baseline
+                .sources
+                .iter()
+                .map(|s| genie_providers::PromptSection {
+                    key: s.key.clone(),
+                    text: s.text.clone(),
+                }),
+        );
+        req.log = Some(genie_providers::CallTag {
+            sections,
+            ..self.call_tag("turn")
+        });
         req.system = vec![
             TextPart {
-                text: self.base_prompt(names),
+                text: base,
                 ..TextPart::default()
             },
             TextPart {
@@ -969,8 +988,11 @@ impl Run {
         &mut self,
         n: u32,
         final_step: bool,
-        req: LlmRequest,
+        mut req: LlmRequest,
     ) -> Result<StepResult, TurnError> {
+        if let Some(tag) = req.log.as_mut() {
+            tag.step = Some(n);
+        }
         let msg_id = new_id("msg");
         *self.serial.get_mut().unwrap_or_else(|e| e.into_inner()) = None;
         let route = &self.model.route;
@@ -1465,6 +1487,17 @@ impl Run {
     }
 
     /// A one-shot call without tools; returns the text and usage.
+    /// Model logs: who is making a call.
+    fn call_tag(&self, purpose: &str) -> genie_providers::CallTag {
+        genie_providers::CallTag {
+            session_id: Some(self.sid.clone()),
+            turn_id: Some(self.turn.turn_id.clone()),
+            step: None,
+            purpose: purpose.into(),
+            sections: vec![],
+        }
+    }
+
     async fn one_shot(
         &self,
         model: &ResolvedModel,
@@ -1600,6 +1633,9 @@ impl Run {
         req.tool_choice = ToolChoice::None;
         req.wire_records = self.rt.conversation.wire_records(&self.sid);
         req.max_output_tokens = None;
+        if let Some(tag) = req.log.as_mut() {
+            tag.purpose = "compact".into();
+        }
 
         let mut summary = None;
         let mut used = Usage::default();
@@ -1706,6 +1742,7 @@ impl Run {
         );
         req.max_output_tokens = Some(64);
         req.tool_choice = ToolChoice::None;
+        req.log = Some(self.call_tag("title"));
         let (text, usage) = match self.one_shot(&model, req).await {
             Ok(r) => r,
             Err(e) => {

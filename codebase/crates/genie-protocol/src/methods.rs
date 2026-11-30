@@ -9,7 +9,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::api::{browser, code, config, daemon, mcp, project, provider, session};
+use crate::api::{browser, code, config, daemon, mcp, model_logs, project, provider, session};
 use crate::ask::AskAnswer;
 use crate::common::{Empty, OkResult};
 use crate::event::{CancelRequest, LeaseLost, ResyncRequired, SessionEventEnvelope, SessionSynced};
@@ -181,6 +181,11 @@ methods! {
     CatalogRefresh = "catalog.refresh", Request, false, Empty => provider::CatalogStatus;
     UsageQuery = "usage.query", Request, false, provider::UsageQueryParams => provider::UsageQueryResult;
     UsageBudgetSet = "usage.budget.set", Request, false, provider::BudgetSetParams => Empty;
+    /// Settings → Models → Model logs: recorded model calls, newest first.
+    ModelLogsList = "model_logs.list", Request, false, model_logs::ModelLogsListParams => model_logs::ModelLogsListResult;
+    ModelLogsGet = "model_logs.get", Request, false, model_logs::ModelLogsGetParams => model_logs::ModelLogsGetResult;
+    /// Delete every stored record.
+    ModelLogsClear = "model_logs.clear", Request, false, Empty => Empty;
 
     // ---- browser (§6.6)
     BrowserStatusMethod = "browser.status", Request, false, Empty => browser::BrowserStatus;

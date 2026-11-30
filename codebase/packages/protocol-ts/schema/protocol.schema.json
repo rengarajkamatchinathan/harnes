@@ -4074,6 +4074,244 @@
       ],
       "type": "object"
     },
+    "ModelLogSummary": {
+      "description": "One row of the list: enough to draw it without loading the record.",
+      "properties": {
+        "bytes": {
+          "description": "Size of the stored record.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cache_read_tokens": {
+          "default": 0,
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cancelled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "finish": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "input_tokens": {
+          "default": 0,
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "model": {
+          "type": "string"
+        },
+        "output_tokens": {
+          "default": 0,
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "protocol": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "retries": {
+          "default": 0,
+          "description": "Attempts after the first.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "started_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "step": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "total_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ttft_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "turn_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "started_ms",
+        "provider",
+        "protocol",
+        "model",
+        "total_ms",
+        "bytes"
+      ],
+      "type": "object"
+    },
+    "ModelLogsGetParams": {
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "ModelLogsGetResult": {
+      "properties": {
+        "record": {
+          "description": "The full call record (`genie_providers::traffic::CallRecord`)."
+        }
+      },
+      "required": [
+        "record"
+      ],
+      "type": "object"
+    },
+    "ModelLogsListParams": {
+      "properties": {
+        "before_ms": {
+          "description": "Only calls that started before this Unix ms (paging).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "issues_only": {
+          "default": false,
+          "description": "Only failed, cancelled or retried calls.",
+          "type": "boolean"
+        },
+        "limit": {
+          "description": "Newest first; default 100.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "query": {
+          "description": "Case-insensitive text over the request body and response.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "session_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ModelLogsListResult": {
+      "properties": {
+        "dir": {
+          "description": "Folder the records are kept in.",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ModelLogSummary"
+          },
+          "type": "array"
+        },
+        "locked": {
+          "default": false,
+          "description": "Policy forces recording off.",
+          "type": "boolean"
+        },
+        "recording": {
+          "description": "`modelLogs.enabled` after policy.",
+          "type": "boolean"
+        },
+        "retention_days": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total_count": {
+          "description": "All stored calls (not just this page).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "total_bytes",
+        "recording",
+        "retention_days",
+        "dir"
+      ],
+      "type": "object"
+    },
     "NameParams": {
       "properties": {
         "name": {

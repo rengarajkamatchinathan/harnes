@@ -56,6 +56,8 @@ pub struct Services {
     pub code: Option<Arc<crate::code::CodeServices>>,
     /// Secrets unlock, providers, credentials, models, catalog, usage (02 §6.1, §6.5).
     pub providers: Option<Arc<crate::providers::ProviderHub>>,
+    /// Settings → Models → Model logs (`model_logs.*`).
+    pub model_logs: Option<Arc<crate::model_logs::ModelLogs>>,
     /// Telemetry (08 §7): consent from settings + policy, local queue, export loop.
     pub telemetry: Option<Arc<genie_audit::Telemetry>>,
     /// OTLP audit export queue and its transport (08 §6).
@@ -170,6 +172,9 @@ impl Services {
                 Some(b) => self.browser_async(b.clone(), state, conn, r),
                 None => Handled::NotMine,
             };
+        }
+        if let Some(res) = crate::model_logs::dispatch(self, r) {
+            return Handled::Now(res);
         }
         // trust.list, permissions.rules.*, data.delete_all.* (Settings → Privacy).
         if let Some(res) = crate::manage::dispatch(self, state, r) {

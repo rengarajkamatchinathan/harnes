@@ -149,6 +149,8 @@ pub struct ProviderHub {
     state: Mutex<Weak<DaemonState>>,
     scope: Mutex<Option<TaskScope>>,
     entra_client_id: Option<String>,
+    /// Model logs: every call the resolver's executor makes is offered here.
+    traffic: Option<Arc<dyn genie_providers::TrafficSink>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -326,6 +328,7 @@ impl ProviderHub {
             state: Mutex::new(Weak::new()),
             scope: Mutex::new(None),
             entra_client_id: ENTRA_CLIENT_ID.map(String::from),
+            traffic: None,
         }
     }
 
@@ -337,6 +340,10 @@ impl ProviderHub {
     pub fn with_config(mut self, hub: Option<Arc<ConfigHub>>) -> Self {
         self.hub = hub;
         self.rebuild_catalog();
+        self
+    }
+    pub fn with_traffic(mut self, sink: Option<Arc<dyn genie_providers::TrafficSink>>) -> Self {
+        self.traffic = sink;
         self
     }
     pub fn with_store(mut self, store: Option<Arc<genie_store::Store>>) -> Self {
@@ -395,10 +402,13 @@ impl ProviderHub {
     /// The engine's model resolver: shared catalog + this hub as binder.
     #[allow(clippy::result_large_err)] // ProviderError is a flat struct (03 §7)
     pub fn resolver(self: &Arc<Self>) -> Result<CatalogResolver, genie_providers::ProviderError> {
-        let exec = genie_providers::Executor::new(
+        let mut exec = genie_providers::Executor::new(
             Arc::new(genie_providers::executor::ReqwestTransport::new()?),
             genie_providers::RetryPolicy::default(),
         );
+        if let Some(sink) = &self.traffic {
+            exec = exec.with_sink(sink.clone());
+        }
         let env = self.env.clone();
         Ok(
             CatalogResolver::new(Catalog::bundled(), self.creds.clone(), Arc::new(exec))

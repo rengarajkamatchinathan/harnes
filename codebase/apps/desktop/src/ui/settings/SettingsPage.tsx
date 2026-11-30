@@ -14,6 +14,7 @@ import { coerce, controlFor, description, keySchema, matches, NAV_SECTIONS, sect
 import { AccountSection, AppearanceSection, CapabilitiesSection, ConnectorsSection, DeveloperSection, GeneralSection, GenieSection, PrivacySection, UsageSection } from "./Sections";
 import { ProvidersSection, providerMeta } from "./ProvidersSection";
 import { ModelsSection } from "./ModelsSection";
+import { ModelLogsCard, ModelLogsPage } from "./ModelLogs";
 import { PermissionsSection } from "./ManageSections";
 
 const sectionName = (s: SectionId) => t(`settings.section.${s}` as MsgKey);
@@ -50,6 +51,7 @@ const HAND_BUILT: { section: SectionId; label: MsgKey; hint?: MsgKey }[] = [
   { section: "appearance", label: "appearance.chatFont", hint: "appearance.chatFontHint" },
   { section: "genie", label: "memory.saved" },
   { section: "models", label: "models.list", hint: "settings.lede.models" },
+  { section: "models", label: "modelLogs.title", hint: "modelLogs.recordHint" },
   { section: "capabilities", label: "capabilities.skills" },
   { section: "capabilities", label: "capabilities.browser" },
   { section: "connectors", label: "connectors.title" },
@@ -108,6 +110,7 @@ export function SettingsPage() {
       <>
         {fields}
         <ModelsSection />
+        <ModelLogsCard />
       </>
     ),
     providers: () => <ProvidersSection advanced={rawProviders.length ? <SchemaFields metas={rawProviders} schema={schema.data?.schema} org={org} onRestart={() => setRestart(true)} bare /> : undefined} />,
@@ -170,6 +173,8 @@ export function SettingsPage() {
   };
 
   const lede = !q && LEDE[section];
+  // Models → Model logs (list / one call): its own breadcrumb header, a wider column.
+  const logsItem = !q && section === "models" && app.ui.settingsItem?.startsWith("logs") ? app.ui.settingsItem : null;
   return (
     <div className="settings" role="region" aria-label={t("settings.title")}>
       <aside className="settings__side">
@@ -199,15 +204,21 @@ export function SettingsPage() {
       </aside>
       <div className="settings__body">
         <div className="settings__drag settings__drag--body" data-tauri-drag-region />
-        <div className="settings__inner">
-          <header className="settings__header">
-            <h1 className="settings__title">{q ? t("settings.search") : sectionName(section)}</h1>
-            {lede && <p className="settings__lede">{t(lede)}</p>}
-          </header>
-          {restart && <Banner tone="warning">{t("settings.restart")}</Banner>}
-          {schema.error ? <Banner tone="danger">{app.describeError(schema.error)}</Banner> : null}
-          <div className="settings__content">{q ? searchResults() : body[section]()}</div>
-        </div>
+        {logsItem ? (
+          <div className={`settings__inner ${logsItem !== "logs" ? "settings__inner--wide" : ""}`}>
+            <ModelLogsPage item={logsItem} />
+          </div>
+        ) : (
+          <div className="settings__inner">
+            <header className="settings__header">
+              <h1 className="settings__title">{q ? t("settings.search") : sectionName(section)}</h1>
+              {lede && <p className="settings__lede">{t(lede)}</p>}
+            </header>
+            {restart && <Banner tone="warning">{t("settings.restart")}</Banner>}
+            {schema.error ? <Banner tone="danger">{app.describeError(schema.error)}</Banner> : null}
+            <div className="settings__content">{q ? searchResults() : body[section]()}</div>
+          </div>
+        )}
       </div>
     </div>
   );

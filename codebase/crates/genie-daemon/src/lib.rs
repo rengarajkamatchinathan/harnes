@@ -16,6 +16,7 @@ mod keystore;
 mod lease;
 mod listener;
 mod manage;
+mod model_logs;
 mod observe;
 mod ops;
 mod preview;
@@ -382,11 +383,20 @@ fn build_engine(
         }
     };
     // Providers, credentials and the catalog (03 §8, §10); the model resolver reads both.
+    // Settings → Models → Model logs: off unless `modelLogs.enabled` (policy can force off).
+    let model_logs = hub.clone().map(|h| {
+        model_logs::ModelLogs::new(
+            ep.data_dir.join("logs").join("model"),
+            model_logs::ModelLogs::hub_settings(h),
+        )
+    });
+    services.model_logs = model_logs.clone();
     let providers = Arc::new(
         ProviderHub::new(secrets.clone(), ep.data_dir.clone())
             .with_config(hub.clone())
             .with_store(store.clone())
-            .with_audit(services.audit.clone()),
+            .with_audit(services.audit.clone())
+            .with_traffic(model_logs.map(|l| l as Arc<dyn genie_providers::TrafficSink>)),
     );
     let models: Arc<dyn ModelResolver> = match providers.resolver() {
         Ok(r) => Arc::new(r),

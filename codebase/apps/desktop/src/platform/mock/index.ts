@@ -172,6 +172,99 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
           .filter(Boolean)
       : []);
   const config: Record<string, unknown> = { model: azureConfig ? azureModelId(azureConfig) : "mock/genie-small", theme: "system", "memory.enabled": true };
+  let logsCleared = false;
+  /** Sample Model logs: one two-call turn (tool loop) and a retried call, Anthropic-shaped. */
+  const mockLogs = () => {
+    if (logsCleared) return [];
+    const sid = [...sessions.keys()][0] ?? "ses_mock";
+    const now = Date.now();
+    const system = "You are Genie, a desktop assistant that helps the user get work done.";
+    const memory = ['<memory scope="global">', "- Prefers concise answers", "- Works on the Genie desktop app", "</memory>"].join("\n");
+    const env = ["<env>", "os: windows", "shell: pwsh", "</env>"].join("\n");
+    const body = (extra: object[]) =>
+      JSON.stringify({
+        model: "claude-sonnet-5-5",
+        max_tokens: 16000,
+        stream: true,
+        system: [
+          { type: "text", text: system },
+          { type: "text", text: `${memory}\n\n${env}`, cache_control: { type: "ephemeral" } },
+        ],
+        tools: [{ name: "shell", description: "Run a command in the user's shell", input_schema: { type: "object", properties: { command: { type: "string" } } } }],
+        messages: [{ role: "user", content: "Why does the login page return 500?" }, ...extra],
+      });
+    const frames = (text: string, tool?: string) => [
+      { t_ms: 410, event: "message_start", data: '{"type":"message_start","message":{"usage":{"input_tokens":120,"cache_read_input_tokens":2400}}}' },
+      { t_ms: 412, event: "content_block_start", data: '{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}' },
+      { t_ms: 413, event: "content_block_delta", data: JSON.stringify({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text } }) },
+      ...(tool
+        ? [
+            { t_ms: 600, event: "content_block_start", data: JSON.stringify({ type: "content_block_start", index: 1, content_block: { type: "tool_use", name: tool } }) },
+            { t_ms: 601, event: "content_block_delta", data: '{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\\"command\\":\\"Get-Content api.log -Tail 50\\"}"}}' },          ]
+        : []),
+      { t_ms: 900, event: "message_stop", data: '{"type":"message_stop"}' },
+    ];
+    const base = {
+      provider: "anthropic",
+      protocol: "anthropic_messages",
+      model: "claude-sonnet-5-5",
+      url: "https://api.anthropic.com/v1/messages",
+      request_headers: [
+        ["content-type", "application/json"],
+        ["anthropic-version", "2023-06-01"],
+        ["x-api-key", "[REDACTED]"],
+      ] as [string, string][],
+      response_headers: [["content-type", "text/event-stream"]] as [string, string][],
+      response_status: 200,
+      usage: { input_total: 2520, non_cached_input: 120, cache_read: 2400, cache_write_5m: 0, cache_write_1h: 0, output_total: 86 },
+      ttft_ms: 412,
+      total_ms: 910,
+      error: null as string | null,
+    };
+    const sections = [
+      { key: "system", text: system },
+      { key: "memory:global", text: memory },
+      { key: "env", text: env },
+    ];
+    return [
+      {
+        ...base,
+        id: "call_mock3",
+        started_ms: now - 20_000,
+        tag: { session_id: sid, turn_id: "turn_mock2", step: 1, purpose: "turn", sections },
+        request_body: body([]),
+        attempts: [
+          { at_ms: 0, ms: 300, status: 529, error: "overloaded: Overloaded", error_body: '{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}' },
+          { at_ms: 1300, ms: 900, status: 200 },
+        ],
+        frames: frames("Let me check the server log."),
+        finish: "stop",
+      },
+      {
+        ...base,
+        id: "call_mock2",
+        started_ms: now - 60_000,
+        tag: { session_id: sid, turn_id: "turn_mock1", step: 2, purpose: "turn", sections },
+        request_body: body([
+          { role: "assistant", content: [{ type: "tool_use", id: "toolu_1", name: "shell", input: { command: "Get-Content api.log -Tail 50" } }] },
+          { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_1", content: "thread 'main' panicked at src/auth.rs:88" }] },
+        ]),
+        attempts: [{ at_ms: 0, ms: 910, status: 200 }],
+        frames: frames("The panic is in auth.rs: an empty cookie is unwrapped."),
+        finish: "stop",
+      },
+      {
+        ...base,
+        id: "call_mock1",
+        started_ms: now - 64_000,
+        tag: { session_id: sid, turn_id: "turn_mock1", step: 1, purpose: "turn", sections },
+        request_body: body([]),
+        attempts: [{ at_ms: 0, ms: 910, status: 200 }],
+        frames: frames("Let me look at the server logs.", "shell"),
+        finish: "tool_calls",
+      },
+    ];
+  };
   const projects = [{ project_id: "prj_demo", name: "Demo project", instructions: "", starred: true }];
   const memory = [{ memory_id: "mem_1", scope: "user", text: "Prefers TypeScript examples.", updated_at: now() }];
   const providers: { id: string; kind: string; status: string; credentials: { credential_id: string; kind: string; label: string; active: boolean; hint: string }[]; endpoint?: string }[] = [
@@ -768,6 +861,56 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
         publish(s, { type: "usage.updated", context_tokens: after, context_window: mockWindow(s.info.model), cost: { usd: 0 }, session: { input_tokens: 0, output_tokens: 0 } }, false);
         setStatus(s, "idle");
       }, tick * 10 + 300);
+      return {};
+    },
+    // Settings → Models → Model logs: a few recorded calls (built on demand so they point
+    // at this preview's sessions), cleared by `model_logs.clear`.
+    "model_logs.list": (p) => {
+      const all = mockLogs();
+      const q = String(p.query ?? "").toLowerCase();
+      const items = all
+        .filter((r) => !p.issues_only || r.error || r.attempts.length > 1)
+        .filter((r) => !q || JSON.stringify(r).toLowerCase().includes(q))
+        .slice(0, p.limit ?? 100)
+        .map((r) => ({
+          id: r.id,
+          started_ms: r.started_ms,
+          session_id: r.tag.session_id,
+          turn_id: r.tag.turn_id,
+          step: r.tag.step,
+          purpose: r.tag.purpose,
+          provider: r.provider,
+          protocol: r.protocol,
+          model: r.model,
+          status: r.response_status,
+          finish: r.finish,
+          error: r.error,
+          cancelled: false,
+          retries: r.attempts.length - 1,
+          input_tokens: r.usage?.input_total ?? 0,
+          cache_read_tokens: r.usage?.cache_read ?? 0,
+          output_tokens: r.usage?.output_total ?? 0,
+          ttft_ms: r.ttft_ms,
+          total_ms: r.total_ms,
+          bytes: JSON.stringify(r).length,
+        }));
+      return {
+        items,
+        total_count: all.length,
+        total_bytes: all.reduce((a, r) => a + JSON.stringify(r).length, 0),
+        recording: config["modelLogs.enabled"] === true && !lockedKeys.includes("modelLogs.enabled"),
+        locked: lockedKeys.includes("modelLogs.enabled"),
+        retention_days: Number(config["modelLogs.retentionDays"] ?? 7),
+        dir: "C:/Users/you/AppData/Roaming/Genie/logs/model",
+      };
+    },
+    "model_logs.get": (p) => {
+      const r = mockLogs().find((x) => x.id === p.id);
+      if (!r) throw err("not_found", `no model log \`${p.id}\``, -32004);
+      return { record: r };
+    },
+    "model_logs.clear": () => {
+      logsCleared = true;
       return {};
     },
     "skill.list": () => ({ skills: [{ id: "pdf", name: "PDF", description: "Read and fill PDFs", enabled: true, source: "builtin" }] }),

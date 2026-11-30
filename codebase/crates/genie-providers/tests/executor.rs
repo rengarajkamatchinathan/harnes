@@ -449,3 +449,93 @@ async fn other_protocols_through_the_executor() {
         assert_eq!(t.recorded()[0].url, url);
     }
 }
+
+// ---- Model logs (traffic sink)
+
+#[derive(Default)]
+struct Sink {
+    on: bool,
+    got: std::sync::Mutex<Vec<genie_providers::CallRecord>>,
+}
+
+impl genie_providers::TrafficSink for Sink {
+    fn enabled(&self) -> bool {
+        self.on
+    }
+    fn record(&self, call: genie_providers::CallRecord) {
+        self.got.lock().unwrap().push(call);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn model_logs_record_request_retries_and_stream_without_secrets() {
+    let t = Arc::new(CassetteTransport::new([
+        RecordedResponse::json(
+            529,
+            r#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#,
+            vec![],
+        ),
+        RecordedResponse::sse(200, &cassette("anthropic_thinking_tool.sse"), 64),
+    ]));
+    let sink = Arc::new(Sink {
+        on: true,
+        ..Default::default()
+    });
+    let mut r = req();
+    r.log = Some(genie_providers::CallTag {
+        session_id: Some("ses_1".into()),
+        turn_id: Some("turn_1".into()),
+        step: Some(2),
+        purpose: "turn".into(),
+        sections: vec![genie_providers::PromptSection {
+            key: "memory:global".into(),
+            text: "<memory/>".into(),
+        }],
+    });
+    let (_, err) = collect(exec(t).with_sink(sink.clone()).stream(
+        &anthropic(key_auth()),
+        r,
+        CancellationToken::new(),
+    ))
+    .await;
+    assert!(err.is_none());
+    let got = sink.got.lock().unwrap();
+    assert_eq!(got.len(), 1);
+    let c = &got[0];
+    assert_eq!(c.tag.as_ref().unwrap().step, Some(2));
+    assert_eq!(c.attempts.len(), 2);
+    assert_eq!(c.attempts[0].status, Some(529));
+    assert!(
+        c.attempts[0]
+            .error_body
+            .as_deref()
+            .unwrap()
+            .contains("Overloaded")
+    );
+    assert_eq!(c.response_status, Some(200));
+    assert!(c.request_body.contains("\"messages\""));
+    assert!(!c.frames.is_empty());
+    assert!(c.usage.is_some() && c.finish.is_some() && c.error.is_none() && !c.cancelled);
+    let all = serde_json::to_string(&*got).unwrap();
+    assert!(
+        !all.contains("sk-ant-test"),
+        "API key leaked into the record"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn model_logs_off_records_nothing() {
+    let t = Arc::new(CassetteTransport::new([RecordedResponse::sse(
+        200,
+        &cassette("anthropic_thinking_tool.sse"),
+        64,
+    )]));
+    let sink = Arc::new(Sink::default());
+    let _ = collect(exec(t).with_sink(sink.clone()).stream(
+        &anthropic(key_auth()),
+        req(),
+        CancellationToken::new(),
+    ))
+    .await;
+    assert!(sink.got.lock().unwrap().is_empty());
+}

@@ -1134,6 +1134,67 @@ export interface ModelListResult {
   models: ModelInfo[];
 }
 
+/** One row of the list: enough to draw it without loading the record. */
+export interface ModelLogSummary {
+  /** Size of the stored record. */
+  bytes: number;
+  cache_read_tokens?: number;
+  cancelled?: boolean;
+  error?: string | null;
+  finish?: string | null;
+  id: string;
+  input_tokens?: number;
+  model: string;
+  output_tokens?: number;
+  protocol: string;
+  provider: string;
+  purpose?: string | null;
+  /** Attempts after the first. */
+  retries?: number;
+  session_id?: string | null;
+  started_ms: number;
+  status?: number | null;
+  step?: number | null;
+  total_ms: number;
+  ttft_ms?: number | null;
+  turn_id?: string | null;
+}
+
+export interface ModelLogsGetParams {
+  id: string;
+}
+
+export interface ModelLogsGetResult {
+  /** The full call record (`genie_providers::traffic::CallRecord`). */
+  record: unknown;
+}
+
+export interface ModelLogsListParams {
+  /** Only calls that started before this Unix ms (paging). */
+  before_ms?: number | null;
+  /** Only failed, cancelled or retried calls. */
+  issues_only?: boolean;
+  /** Newest first; default 100. */
+  limit?: number | null;
+  /** Case-insensitive text over the request body and response. */
+  query?: string | null;
+  session_id?: string | null;
+}
+
+export interface ModelLogsListResult {
+  /** Folder the records are kept in. */
+  dir: string;
+  items: ModelLogSummary[];
+  /** Policy forces recording off. */
+  locked?: boolean;
+  /** `modelLogs.enabled` after policy. */
+  recording: boolean;
+  retention_days: number;
+  total_bytes: number;
+  /** All stored calls (not just this page). */
+  total_count: number;
+}
+
 export interface NameParams {
   name: string;
 }

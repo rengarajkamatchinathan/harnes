@@ -35,6 +35,7 @@ pub mod protocol;
 pub mod retry;
 pub mod route;
 pub mod sse;
+pub mod traffic;
 
 pub use auth::{AccessToken, Auth, AuthKind, TokenSource};
 pub use compat::{Compat, ModelSpec};
@@ -48,3 +49,4 @@ pub use model::*;
 pub use protocol::{ErasedProtocol, Framing, Protocol, RawFrame};
 pub use retry::{RetryDecision, RetryPolicy};
 pub use route::{Endpoint, Provider, Route};
+pub use traffic::{CallRecord, CallTag, PromptSection, TrafficSink};

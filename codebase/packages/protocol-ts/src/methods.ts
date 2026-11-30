@@ -63,6 +63,9 @@ export interface Requests {
   "catalog.refresh": { params: T.Empty; result: T.CatalogStatus };
   "usage.query": { params: T.UsageQueryParams; result: T.UsageQueryResult };
   "usage.budget.set": { params: T.BudgetSetParams; result: T.Empty };
+  "model_logs.list": { params: T.ModelLogsListParams; result: T.ModelLogsListResult };
+  "model_logs.get": { params: T.ModelLogsGetParams; result: T.ModelLogsGetResult };
+  "model_logs.clear": { params: T.Empty; result: T.Empty };
   "browser.status": { params: T.Empty; result: T.BrowserStatus };
   "browser.screencast.start": { params: T.ScreencastStartParams; result: T.StreamIdResult };
   "browser.screencast.ack": { params: T.ScreencastAckParams; result: T.Empty };
@@ -241,6 +244,9 @@ export const METHODS: readonly { name: string; direction: MethodDirection; needs
   { name: "catalog.refresh", direction: "request", needsLease: false },
   { name: "usage.query", direction: "request", needsLease: false },
   { name: "usage.budget.set", direction: "request", needsLease: false },
+  { name: "model_logs.list", direction: "request", needsLease: false },
+  { name: "model_logs.get", direction: "request", needsLease: false },
+  { name: "model_logs.clear", direction: "request", needsLease: false },
   { name: "browser.status", direction: "request", needsLease: false },
   { name: "browser.screencast.start", direction: "request", needsLease: false },
   { name: "browser.screencast.ack", direction: "request", needsLease: false },
@@ -488,6 +494,11 @@ export class GenieClient {
   };
   readonly model = {
     list: (params: T.ModelListParams): Promise<T.ModelListResult> => this.t.request("model.list", params) as Promise<T.ModelListResult>,
+  };
+  readonly model_logs = {
+    clear: (params: T.Empty = {}): Promise<T.Empty> => this.t.request("model_logs.clear", params) as Promise<T.Empty>,
+    get: (params: T.ModelLogsGetParams): Promise<T.ModelLogsGetResult> => this.t.request("model_logs.get", params) as Promise<T.ModelLogsGetResult>,
+    list: (params: T.ModelLogsListParams): Promise<T.ModelLogsListResult> => this.t.request("model_logs.list", params) as Promise<T.ModelLogsListResult>,
   };
   readonly permission = {
     pending: (params: T.PendingParams): Promise<T.PendingResult> => this.t.request("permission.pending", params) as Promise<T.PendingResult>,

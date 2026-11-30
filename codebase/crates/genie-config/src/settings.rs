@@ -85,6 +85,22 @@ pub struct Settings {
     pub updates: Option<UpdateSettings>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagents: Option<SubagentSettings>,
+    /// Settings → Models → Model logs: record every model request and response on this
+    /// device (off by default; policy can force it off).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_logs: Option<ModelLogsSettings>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelLogsSettings {
+    /// Record model traffic (default off).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    /// Days to keep records (default 7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = 90))]
+    pub retention_days: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]

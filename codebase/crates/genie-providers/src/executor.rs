@@ -22,6 +22,7 @@ use crate::protocol::{Framing, RawFrame, StreamContext};
 use crate::retry::{RetryDecision, RetryPolicy, RetryState};
 use crate::route::{Route, VersionPlacement};
 use crate::sse::SseParser;
+use crate::traffic::{CallLog, TrafficSink};
 
 pub struct HttpRequest {
     pub method: http::Method,
@@ -167,6 +168,8 @@ pub struct Executor {
     pub policy: RetryPolicy,
     /// Cap on how much of an error body is read.
     pub max_error_body: usize,
+    /// Model logs: when set and enabled, every call is recorded (`crate::traffic`).
+    sink: Option<Arc<dyn TrafficSink>>,
 }
 
 impl Executor {
@@ -175,7 +178,14 @@ impl Executor {
             transport,
             policy,
             max_error_body: 64 * 1024,
+            sink: None,
         }
+    }
+
+    /// Record calls to `sink` while it is enabled (Settings → Models → Model logs).
+    pub fn with_sink(mut self, sink: Arc<dyn TrafficSink>) -> Self {
+        self.sink = Some(sink);
+        self
     }
 
     /// Stream an already compiled request.
@@ -204,6 +214,13 @@ impl Executor {
         let include_raw = compiled.request.include_raw;
         let url = route.endpoint.url(&route.model.wire_id);
         let body = Bytes::from(built.body);
+        let mut log = CallLog::start(
+            &self.sink,
+            compiled.request.log.clone(),
+            &route,
+            &url,
+            &body,
+        );
         let ctx = StreamContext {
             origin: Origin {
                 provider: route.provider.clone(),
@@ -237,9 +254,11 @@ impl Executor {
                         parts.headers.insert(k, v);
                     }
                 if let Err(e) = route.auth.apply(&mut parts, &body).await {
+                    if let Some(l) = log.take() { l.failed(&e); }
                     yield Err(e);
                     return;
                 }
+                if let Some(l) = log.as_mut() { l.begin_attempt(&parts.headers); }
                 let req = HttpRequest { method: parts.method.clone(), url: url.clone(), headers: parts.headers, body: body.clone() };
 
                 let sent = tokio::select! {
@@ -270,10 +289,12 @@ impl Executor {
                                 _ => break,
                             }
                         }
+                        if let Some(l) = log.as_mut() { l.response(resp.status, &resp.headers, Some(&buf)); }
                         let f = HttpFailure { status: resp.status, headers, body: String::from_utf8_lossy(&buf).into_owned() };
                         route.protocol.classify(&f)
                     }
                     Ok(Ok(resp)) => {
+                        if let Some(l) = log.as_mut() { l.response(resp.status, &resp.headers, None); }
                         let mut body = resp.body;
                         let mut parser = SseParser::new();
                         let mut dec = Some(route.protocol.decoder(&ctx));
@@ -295,12 +316,14 @@ impl Executor {
                             }
                             let mut failed = None;
                             for f in frames.drain(..) {
+                                if let Some(l) = log.as_mut() { l.frame(&f); }
                                 if include_raw {
                                     events.push(StreamEvent::Raw { event: f.event.clone(), data: f.data.clone() });
                                 }
                                 let Some(d) = dec.as_mut() else { break };
                                 if let Err(e) = d.feed(&f, &mut events) { failed = Some(e); break; }
                             }
+                            if let Some(l) = log.as_mut() { for ev in &events { l.event(ev); } }
                             for ev in events.drain(..) {
                                 if output_started {
                                     yield Ok(ev);
@@ -316,6 +339,7 @@ impl Executor {
                             if end {
                                 let mut tail = Vec::new();
                                 let r = match dec.take() { Some(d) => d.finish(&mut tail), None => Ok(()) };
+                                if let Some(l) = log.as_mut() { for ev in &tail { l.event(ev); } }
                                 for ev in tail.into_iter() {
                                     if ev.is_output() || output_started { output_started = true; }
                                     pending.push(ev);
@@ -327,13 +351,14 @@ impl Executor {
                             }
                         };
                         match outcome {
-                            Ok(()) => return,
-                            Err(e) if output_started => { yield Err(e); return; }
+                            Ok(()) => { if let Some(l) = log.take() { l.finished(); } return; }
+                            Err(e) if output_started => { if let Some(l) = log.take() { l.failed(&e); } yield Err(e); return; }
                             Err(e) => e,
                         }
                     }
                 };
 
+                if let Some(l) = log.as_mut() { l.attempt_failed(&err); }
                 // Expired Entra/OAuth token: one forced refresh, then a single retry (D26).
                 if err.kind == ErrorKind::Authentication && !refreshed && route.auth.invalidate() {
                     refreshed = true;
@@ -354,7 +379,7 @@ impl Executor {
                             _ = tokio::time::sleep(after) => {}
                         }
                     }
-                    RetryDecision::GiveUp => { yield Err(err); return; }
+                    RetryDecision::GiveUp => { if let Some(l) = log.take() { l.failed(&err); } yield Err(err); return; }
                 }
             }
         };

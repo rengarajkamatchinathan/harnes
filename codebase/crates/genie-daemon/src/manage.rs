@@ -347,6 +347,12 @@ fn delete_all(
         tracing::error!(error = %e, "delete all data failed");
         RpcError::internal("deleting the data failed; see the daemon log")
     })?;
+    // Model logs hold whole conversations: they go too.
+    if let Some(l) = &svc.model_logs
+        && let Err(e) = l.clear()
+    {
+        tracing::warn!(error = %e, "model logs not cleared");
+    }
     if let Some(m) = &svc.memory_ctl
         && let Err(e) = m.set_on(m.user_state_on())
     {

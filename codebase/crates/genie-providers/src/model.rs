@@ -545,6 +545,8 @@ pub struct LlmRequest {
     pub reasoning_summary: bool,
     pub include_raw: bool,
     pub timeouts: Timeouts,
+    /// Who is calling, for Model logs (`crate::traffic`). Never sent to the provider.
+    pub log: Option<crate::traffic::CallTag>,
 }
 
 impl LlmRequest {
@@ -566,6 +568,7 @@ impl LlmRequest {
             reasoning_summary: false,
             include_raw: false,
             timeouts: Timeouts::default(),
+            log: None,
         }
     }
 }

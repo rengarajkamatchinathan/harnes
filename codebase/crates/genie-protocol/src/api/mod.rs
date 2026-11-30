@@ -6,6 +6,7 @@ pub mod code;
 pub mod config;
 pub mod daemon;
 pub mod mcp;
+pub mod model_logs;
 pub mod project;
 pub mod provider;
 pub mod session;
