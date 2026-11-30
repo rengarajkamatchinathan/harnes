@@ -160,13 +160,19 @@ export function RightPanel() {
     const w = weight(a) + weight(b);
     const start = e.clientY;
     const ha = above.offsetHeight;
+    let wa = weight(a);
+    let wb = weight(b);
     const move = (ev: PointerEvent) => {
       const next = Math.min(h - 90, Math.max(90, ha + ev.clientY - start));
-      app.setUi({ panelWeights: { ...app.ui.panelWeights, [a]: (w * next) / h, [b]: (w * (h - next)) / h } });
+      wa = (w * next) / h;
+      wb = (w * (h - next)) / h;
+      above.style.flexGrow = String(wa);
+      below.style.flexGrow = String(wb);
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      app.setUi({ panelWeights: { ...app.ui.panelWeights, [a]: wa, [b]: wb } });
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);

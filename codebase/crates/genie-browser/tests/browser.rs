@@ -1911,3 +1911,56 @@ async fn real_chrome_inspect_files_and_local_only() {
     browser.end_session(SESSION).await;
     genie_browser::BrowserBackend::shutdown(backend.as_ref()).await;
 }
+
+/// `browser.capture` (ticket 48) against a real browser: the tab showing a dev server's
+/// page is captured as a JPEG for chat's preview card.
+#[tokio::test]
+#[ignore = "needs a local Chrome, Edge or Chromium"]
+async fn real_chrome_capture() {
+    use genie_browser::{SystemChromeBackend, SystemChromeConfig};
+    use genie_protocol::api::browser::CaptureParams;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    if genie_browser::discover::find_installed().await.is_empty() {
+        eprintln!("no browser installed; skipping");
+        return;
+    }
+    let tasks = TaskTracker::new();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tasks.spawn(async move {
+        while let Ok((mut s, _)) = listener.accept().await {
+            let mut buf = [0u8; 2048];
+            let _ = s.read(&mut buf).await;
+            let body = "<html><head><title>App</title></head><body style='background:#0a7'><h1>Hello</h1></body></html>";
+            let resp = format!("HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+            let _ = s.write_all(resp.as_bytes()).await;
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let backend = Arc::new(SystemChromeBackend::new(SystemChromeConfig::new(dir.path()), tasks.clone()));
+    let host = Arc::new(RecordingHost::default());
+    host.idle.store(true, Ordering::SeqCst);
+    let browser = Browser::new(backend.clone(), host.clone(), Arc::new(SitePolicy::new()), BrowserConfig::default(), tasks.clone());
+    let log = Arc::new(FrameLog::default());
+    browser.screencast_start(&cast_params(None), log.clone()).await.unwrap();
+    browser.navigate(&nav(Some(&format!("http://localhost:{port}/")), None)).await.unwrap();
+    for _ in 0..250 {
+        if browser.tabs(SESSION).await.tabs.iter().any(|t| t.title == "App") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let tabs = browser.tabs(SESSION).await.tabs;
+    eprintln!("tabs: {tabs:?}");
+    let r = tokio::time::timeout(
+        Duration::from_secs(15),
+        browser.capture(&CaptureParams { session_id: SESSION.into(), url: Some(format!("http://localhost:{port}")) }),
+    )
+    .await;
+    eprintln!("capture: {:?}", r.as_ref().map(|x| x.as_ref().map(|c| (c.title.clone(), c.image_b64.len()))));
+    let c = r.expect("capture timed out").expect("capture failed");
+    assert_eq!(c.title, "App");
+    assert!(c.image_b64.len() > 1000);
+    drop(browser);
+}

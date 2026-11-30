@@ -999,12 +999,14 @@ code { font-size: 0.92em; }
 @keyframes plan-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .plan-card__item.is-in_progress .plan-card__mark { animation: none; } }
 /* "Your app is running" callout under the reply that started it (ticket 48). */
-.app-running { display: flex; align-items: center; gap: var(--space-4); width: 100%; max-width: var(--content-max); margin: var(--space-2) 0 var(--space-3); padding: var(--space-4) var(--space-5); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; animation: row-in var(--dur-slow) var(--ease-out) both; transition: background-color var(--dur-fast) var(--ease); }
-.app-running:hover { background: var(--surface-hover); }
-.app-running__text { display: grid; gap: 4px; flex: 1; min-width: 0; }
-.app-running__text strong { font-weight: 600; }
+.app-running { display: flex; align-items: center; gap: var(--space-4); width: 100%; margin: var(--space-1) 0 var(--space-2); padding: 18px var(--space-5); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; animation: row-in var(--dur-slow) var(--ease-out) both; transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
+.app-running:hover { background: var(--surface-hover); border-color: var(--border); }
+.app-running__text { display: grid; gap: 6px; flex: 1; min-width: 0; }
+.app-running__text strong { font-weight: 600; font-size: var(--text-md); }
 .app-running__text span { font-size: var(--text-sm); color: var(--text-muted); }
-.app-running__icon { color: var(--accent); flex: none; }
+.app-running__icon { position: relative; display: grid; place-items: center; width: 44px; height: 44px; flex: none; color: var(--accent); }
+.app-running__cursor { position: absolute; right: 4px; bottom: 6px; display: grid; place-items: center; color: var(--accent); background: var(--surface); border-radius: 3px; }
+.app-running:hover .app-running__cursor { background: var(--surface-hover); }
 @media (prefers-reduced-motion: reduce) { .app-running { animation: none; } }
 .turn__time { color: var(--text-faint); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 /* A folded tool row's failures: plain text, as in Claude Desktop ("… 4 failed"). */
@@ -1015,7 +1017,7 @@ code { font-size: 0.92em; }
 .preview-card__frame:disabled { cursor: default; }
 .preview-card__placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-muted); }
 .preview-card.is-starting .preview-card__placeholder .g-icon { animation: preview-breathe 1.6s var(--ease-in-out) infinite; }
-.preview-card__shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; animation: preview-fade var(--dur-base) var(--ease-out) both; }
+.preview-card__shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; animation: preview-fade var(--dur-slow) var(--ease-out) both; }
 .preview-card__frame:not(:disabled):hover .preview-card__shot { filter: brightness(1.06); }
 .preview-card.is-exited .preview-card__frame, .preview-card.is-failed .preview-card__frame { opacity: 0.7; }
 .preview-card__foot { display: flex; align-items: center; gap: var(--space-2); padding: 10px var(--space-2) 10px var(--space-4); }
@@ -1023,9 +1025,12 @@ code { font-size: 0.92em; }
 .preview-card__title { font-weight: 600; font-size: var(--text-base); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preview-card__sub { font-size: var(--text-sm); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preview-card.is-failed .preview-card__sub { color: var(--danger); }
-@keyframes preview-fade { from { opacity: 0; } }
+/* Waiting for the page picture: a soft sweep over the frame. */
+.preview-card.is-running:not(.has-shot) .preview-card__frame::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in oklch, var(--text) 6%, transparent) 50%, transparent 70%); background-size: 200% 100%; animation: preview-sweep 1.6s var(--ease-in-out) infinite; }
+@keyframes preview-sweep { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@keyframes preview-fade { from { opacity: 0; transform: scale(1.01); } }
 @keyframes preview-breathe { 50% { opacity: 0.45; } }
-@media (prefers-reduced-motion: reduce) { .preview-card, .preview-card__shot, .preview-card.is-starting .preview-card__placeholder .g-icon { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .preview-card, .preview-card__shot, .preview-card.is-starting .preview-card__placeholder .g-icon, .preview-card__frame::after { animation: none; } }
 .devservers__count { display: inline-grid; place-items: center; min-width: 16px; height: 16px; margin-left: 4px; padding: 0 4px; border-radius: 8px; background: var(--success-subtle); color: var(--success); font-size: 11px; font-weight: 600; }
 
 /* Element select (ticket 47). */

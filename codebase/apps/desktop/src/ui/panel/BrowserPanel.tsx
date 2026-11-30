@@ -343,6 +343,8 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
           if (c.height !== img.height) c.height = img.height;
           c.getContext("2d")?.drawImage(img, 0, 0);
         }
+        const url = tabs.find((x) => x.tab_id === frame.tab_id)?.url;
+        if (url) app.browserFrames.set(sessionId, { url, jpeg: frame.jpeg_b64 });
         img.close?.();
       })
       .catch(() => {})

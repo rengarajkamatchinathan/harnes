@@ -185,7 +185,11 @@ export function Transcript({ store, compact, onRewind, lead }: { store: SessionS
                 </div>
               )}
               {code && !busy && !store.loading && vi.index === items.length - 1 && <ReadyToCommit store={store} />}
-              {!busy && !store.loading && vi.index === items.length - 1 && <AppRunning model={model} />}
+              {!busy && !store.loading && vi.index === items.length - 1 && (
+                <div className="msg msg--assistant msg--tools">
+                  <AppRunning model={model} />
+                </div>
+              )}
             </div>
           );
         })}
@@ -611,14 +615,20 @@ function AppRunning({ model }: { model: SessionModel }) {
         <span>{t("preview.appRunningHint")}</span>
       </span>
       <span className="app-running__icon" aria-hidden>
-        <Icon name="monitor" size={26} />
+        <Icon name="monitor" size={30} />
+        <span className="app-running__cursor">
+          <Icon name="pointer" size={13} />
+        </span>
       </span>
     </button>
   );
 }
 
 /** When to capture the page after the server answers (ms): early, then once it has loaded. */
-const CAPTURE_AT = [1200, 4000, 10000];
+const CAPTURE_AT = [1200, 4000, 10000, 20000];
+
+/** Same page, ignoring a trailing slash: `http://localhost:3000` ≈ `http://localhost:3000/x`. */
+const samePage = (tabUrl: string, url: string) => tabUrl.replace(/\/$/, "").startsWith(url.replace(/\/$/, ""));
 
 /**
  * The preview card under a `preview_start` row (ticket 48, as in Claude Desktop): a frame
@@ -641,12 +651,18 @@ function ServerCard({ sessionId, name, urlHint }: { sessionId: string; name: str
   useEffect(() => {
     if (!running || !url) return;
     let live = true;
+    // Fallback: the frame the Browser pane last drew for this page (engines without
+    // `browser.capture`, or a capture that failed).
+    const fromPane = () => {
+      const f = app.browserFrames.get(sessionId);
+      if (live && f && samePage(f.url, url)) setShot((s) => s ?? { src: `data:image/jpeg;base64,${f.jpeg}`, title: "" });
+    };
     const timers = CAPTURE_AT.map((ms) =>
       setTimeout(() => {
         void app.client.browser
           .capture({ session_id: sessionId, url })
           .then((r) => live && setShot({ src: `data:image/jpeg;base64,${r.image_b64}`, title: r.title }))
-          .catch(() => {});
+          .catch(fromPane);
       }, ms),
     );
     return () => {
@@ -689,7 +705,7 @@ function ServerCard({ sessionId, name, urlHint }: { sessionId: string; name: str
       : []),
   ];
   return (
-    <div className={`preview-card is-${state}`}>
+    <div className={`preview-card is-${state} ${shot ? "has-shot" : ""}`}>
       <button className="preview-card__frame" disabled={!running || !url} onClick={() => url && app.openInBrowser(sessionId, url)} aria-label={t("common.open")}>
         <span className="preview-card__placeholder" aria-hidden>
           <Icon name="globe" size={22} />

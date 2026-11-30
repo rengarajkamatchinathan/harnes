@@ -190,6 +190,8 @@ export class App extends Emitter {
 
   /** Workspace feed (02 §3.2). */
   sessions = new Map<string, SessionSummary>();
+  /** The Browser pane's latest frame per session (the chat preview card's fallback picture). */
+  browserFrames = new Map<string, { url: string; jpeg: string }>();
   pendingAsks = 0;
   clients: ClientRef[] = [];
   projects: ProjectInfo[] = [];
