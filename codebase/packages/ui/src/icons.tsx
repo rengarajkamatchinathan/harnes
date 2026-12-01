@@ -65,6 +65,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Square,
+  SquareDashedMousePointer,
   SquareStack,
   SquareTerminal,
   Trash2,
@@ -96,6 +97,8 @@ const ICONS = {
   code: Code,
   send: SendHorizontal,
   stop: Square,
+  // Pick an element on the page (distinct from search, which is find-in-page).
+  select: SquareDashedMousePointer,
   paperclip: Paperclip,
   chevronDown: ChevronDown,
   chevronRight: ChevronRight,

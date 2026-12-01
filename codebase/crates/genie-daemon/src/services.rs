@@ -16,7 +16,9 @@ use genie_protocol::api::mcp::{
     AuthUrlResult, BlobMimeResult, LinesResult, McpItemsResult, McpListResult,
 };
 use genie_protocol::api::mcp::{DirectoryKind, IdResult};
+use genie_protocol::api::daemon::{ModelLogEntry, ModelLogListResult, ModelLogSummary};
 use genie_protocol::api::session::ToolsListResult;
+use genie_providers::traffic;
 use genie_protocol::common::{ConfigScope, Empty, SessionKind};
 use genie_protocol::methods::{self as m, Method};
 use genie_protocol::workspace::{ConfigChanged, PolicyChanged};
@@ -80,6 +82,21 @@ pub(crate) enum Handled {
     /// Answered later from a task.
     Later,
     NotMine,
+}
+
+fn log_summary(e: &traffic::Exchange) -> ModelLogSummary {
+    ModelLogSummary {
+        id: e.id,
+        started_at_ms: e.started_at_ms,
+        duration_ms: e.duration_ms,
+        provider: e.provider.clone(),
+        model: e.model.clone(),
+        protocol: e.protocol.clone(),
+        attempt: e.attempt,
+        state: e.state.clone(),
+        status: e.status,
+        error: e.error.clone(),
+    }
 }
 
 fn to_result<T: Serialize>(v: &T) -> Result<Value, RpcError> {
@@ -193,6 +210,30 @@ impl Services {
         let hub = || self.hub.clone().ok_or_else(|| not_implemented(name));
         let mcp = || self.mcp.clone().ok_or_else(|| not_implemented(name));
         let res = match name {
+            // Settings → Logs: model requests and responses, in memory only.
+            n if n == m::LogsList::NAME => to_result(&ModelLogListResult {
+                recording: traffic::enabled(),
+                entries: traffic::list().iter().map(log_summary).collect(),
+            }),
+            n if n == m::LogsGet::NAME => params::<m::LogsGet>(r).and_then(|p| {
+                let e = traffic::get(p.id).ok_or_else(|| {
+                    RpcError::new(ErrorKind::NotFound, "that log entry is no longer kept")
+                })?;
+                to_result(&ModelLogEntry {
+                    summary: log_summary(&e),
+                    request: e.request,
+                    response: e.response,
+                    output: e.summary,
+                })
+            }),
+            n if n == m::LogsClear::NAME => {
+                traffic::clear();
+                to_result(&Empty {})
+            }
+            n if n == m::LogsSetRecording::NAME => params::<m::LogsSetRecording>(r).and_then(|p| {
+                traffic::set_enabled(p.enabled);
+                to_result(&Empty {})
+            }),
             n if n == m::ConfigGet::NAME => params::<m::ConfigGet>(r).and_then(|mut p| {
                 p.cwd = p.cwd.map(|c| canonical(&c));
                 to_result(&hub()?.get(&p))

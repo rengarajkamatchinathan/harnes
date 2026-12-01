@@ -109,6 +109,11 @@ methods! {
     StorageStartFresh = "storage.start_fresh", Request, false, Empty => Empty;
     DoctorRun = "doctor.run", Request, false, Empty => daemon::DoctorResult;
     DiagnosticsCollect = "diagnostics.collect", Request, false, daemon::DiagnosticsParams => daemon::DiagnosticsResult;
+    /// Settings → Logs: the in-memory log of requests sent to models and their responses.
+    LogsList = "logs.list", Request, false, Empty => daemon::ModelLogListResult;
+    LogsGet = "logs.get", Request, false, daemon::ModelLogIdParams => daemon::ModelLogEntry;
+    LogsClear = "logs.clear", Request, false, Empty => Empty;
+    LogsSetRecording = "logs.set_recording", Request, false, daemon::ModelLogRecordingParams => Empty;
 
     // ---- subscriptions (§3)
     SessionSubscribe = "session.subscribe", Request, false, session::SubscribeParams => session::SubscribeResult;

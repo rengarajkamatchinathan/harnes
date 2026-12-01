@@ -534,17 +534,27 @@ code { font-size: 0.92em; }
 .artifact__frame { width: 100%; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: white; }
 .artifact__svg { max-width: 100%; }
 .browser { display: flex; flex-direction: column; height: 100%; }
-.browser__bar { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2); border-bottom: 1px solid var(--border-subtle); flex-wrap: wrap; }
-.browser__tabs { display: flex; align-items: stretch; overflow-x: auto; border-bottom: 1px solid var(--border-subtle); }
-.browser__tab { display: flex; align-items: center; min-width: 0; max-width: 200px; border-right: 1px solid var(--border-subtle); }
-.browser__tab .g-tab { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: var(--space-1); }
-.browser__tab-close { opacity: 0.6; }
-.browser__tab:hover .browser__tab-close, .browser__tab[data-active="true"] .browser__tab-close { opacity: 1; }
-.browser__nav { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border-subtle); }
-.browser__address { flex: 1; min-width: 0; font-size: var(--text-sm); }
+/* Every strip in the browser tab (actions, page tabs, address, find) is the same 36px row as the
+   terminal's bar, with the same muted ghost controls, so the stack reads as one toolbar. */
+.browser__bar, .browser__tabs, .browser__nav, .browser__find { display: flex; align-items: center; gap: var(--space-1); flex: none; min-height: 36px; padding: 0 var(--space-2); border-bottom: 1px solid var(--border-subtle); }
+.browser__bar { flex-wrap: wrap; padding-block: 4px; }
+.browser :is(.browser__bar, .browser__tabs, .browser__nav, .browser__find) .g-btn--ghost:not(.is-on) { color: var(--text-muted); }
+.browser :is(.browser__bar, .browser__tabs, .browser__nav, .browser__find) .g-btn--ghost:hover:not(:disabled) { color: var(--text); }
+/* lucide's Square is an outline, which reads as an unchecked checkbox; a stop is a filled square. */
+.browser__stop .g-icon { fill: currentColor; }
+.browser__tabs { gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.browser__tab { position: relative; display: inline-flex; align-items: center; flex: none; max-width: 200px; height: 26px; border-radius: var(--radius-sm); color: var(--text-muted); transition: background var(--dur-fast), color var(--dur-fast); }
+.browser__tab:hover { background: var(--surface-hover); color: var(--text); }
+.browser__tab[data-active="true"] { background: var(--surface-hover); color: var(--text); }
+.browser__tab-btn { min-width: 0; height: 100%; padding: 0 2px 0 var(--space-2); border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; font-size: var(--text-xs); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.browser__tab-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.browser__tab .browser__tab-close.g-btn { width: 20px; height: 20px; min-width: 20px; margin-right: 3px; color: inherit; opacity: 0; }
+.browser__tab .browser__tab-close.g-btn:hover { background: color-mix(in oklch, var(--text) 10%, transparent); }
+.browser__tab-close svg { width: 12px; height: 12px; }
+.browser__tab:hover .browser__tab-close, .browser__tab[data-active="true"] .browser__tab-close, .browser__tab-close:focus-visible { opacity: 1; }
+/* Inputs match the small buttons beside them instead of standing a size taller. */
+.browser__address, .browser__find-input { flex: 1; min-width: 0; height: calc(var(--control-h) - 4px); font-size: var(--text-sm); }
 .browser__view { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-.browser__find { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border-subtle); }
-.browser__find-input { flex: 1; min-width: 0; font-size: var(--text-sm); }
 .browser__find-count { font-size: var(--text-xs); color: var(--text-muted); white-space: nowrap; min-width: 6ch; text-align: right; }
 .browser__status { position: absolute; left: 0; bottom: 0; max-width: 70%; padding: 2px 8px; border: 1px solid var(--border-subtle); border-left: 0; border-bottom: 0; border-top-right-radius: var(--radius-sm); background: var(--bg); color: var(--text-muted); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
 .browser__ctx { position: absolute; width: 0; height: 0; }
@@ -1254,7 +1264,8 @@ a.preview-path { color: var(--accent-text); }
 .panel__tab-btn { display: inline-flex; align-items: center; gap: 6px; height: 100%; padding: 0 4px 0 10px; border: none; background: none; color: inherit; font: inherit; font-size: var(--text-sm); white-space: nowrap; cursor: pointer; }
 .panel__tab-close { display: grid; place-items: center; width: 20px; height: 20px; margin-right: 4px; border: none; border-radius: 5px; background: none; color: var(--text-muted); cursor: pointer; opacity: 0; transition: opacity var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
 .panel__tab:hover .panel__tab-close, .panel__tab.is-active .panel__tab-close, .panel__tab-close:focus-visible { opacity: 1; }
-.panel__tab-close:hover { background: var(--surface-hover); color: var(--text); }
+/* A translucent tint, not --surface-hover: on the active tab (--surface-active) that is lighter and punched a hole in it. */
+.panel__tab-close:hover { background: color-mix(in oklch, var(--text) 10%, transparent); color: var(--text); }
 .panel__menu { min-width: 220px; }
 
 /* Nothing open: a centred launcher ("Changes ⇧⌘D", "Browser ⇧⌘B", …). */

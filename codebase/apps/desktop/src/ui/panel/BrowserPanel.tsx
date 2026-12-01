@@ -616,18 +616,18 @@ export function BrowserPanel({ sessionId }: { sessionId: string }) {
             {t("browser.handBack")}
           </Button>
         ) : (
-          <Button size="sm" icon="hand" disabled={!hasTab} onClick={takeOver}>
+          <Button size="sm" variant="ghost" icon="hand" disabled={!hasTab} onClick={takeOver}>
             {t("browser.takeOver")}
           </Button>
         )}
-        <Button size="sm" variant="ghost" icon="stop" disabled={!busy} onClick={() => void app.client.browser.stop({ session_id: sessionId }).catch(fail)}>
+        <Button size="sm" variant="ghost" icon="stop" className="browser__stop" disabled={!busy} onClick={() => void app.client.browser.stop({ session_id: sessionId }).catch(fail)}>
           {t("browser.stop")}
         </Button>
         <Button size="sm" variant="ghost" icon="external" disabled={popping} onClick={popOut}>
           {popping ? t("browser.popOutBusy") : t("browser.popOut")}
         </Button>
         <IconButton
-          icon="search"
+          icon="select"
           size="sm"
           className={app.selectingElement ? "is-on" : ""}
           aria-pressed={app.selectingElement}
@@ -691,7 +691,7 @@ export function BrowserPanel({ sessionId }: { sessionId: string }) {
         />
       </div>
       {selecting && (
-        <Banner tone="info" icon="search">
+        <Banner tone="info" icon="select">
           {t("browser.selecting")}
         </Banner>
       )}
@@ -707,7 +707,7 @@ export function BrowserPanel({ sessionId }: { sessionId: string }) {
               <button
                 role="tab"
                 aria-selected={tb.active}
-                className="g-tab"
+                className="browser__tab-btn"
                 title={tb.url}
                 onClick={() =>
                   void app.client.browser.tab

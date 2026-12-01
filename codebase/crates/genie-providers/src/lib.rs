@@ -35,6 +35,7 @@ pub mod protocol;
 pub mod retry;
 pub mod route;
 pub mod sse;
+pub mod traffic;
 
 pub use auth::{AccessToken, Auth, AuthKind, TokenSource};
 pub use compat::{Compat, ModelSpec};

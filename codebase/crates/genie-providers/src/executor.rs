@@ -22,6 +22,7 @@ use crate::protocol::{Framing, RawFrame, StreamContext};
 use crate::retry::{RetryDecision, RetryPolicy, RetryState};
 use crate::route::{Route, VersionPlacement};
 use crate::sse::SseParser;
+use crate::traffic::{Recorder, Start};
 
 pub struct HttpRequest {
     pub method: http::Method,
@@ -240,6 +241,17 @@ impl Executor {
                     yield Err(e);
                     return;
                 }
+                // Settings → Logs: what is sent to the model and what comes back.
+                let mut rec = Recorder::start(Start {
+                    provider: ctx.origin.provider.as_str(),
+                    model: &ctx.origin.model,
+                    protocol: ctx.origin.protocol.as_str(),
+                    attempt: st.retries,
+                    method: parts.method.as_str(),
+                    url: &url,
+                    headers: &parts.headers,
+                    body: &body,
+                });
                 let req = HttpRequest { method: parts.method.clone(), url: url.clone(), headers: parts.headers, body: body.clone() };
 
                 let sent = tokio::select! {
@@ -250,6 +262,7 @@ impl Executor {
                     Err(_) => ProviderError::new(ErrorKind::Timeout { phase: TimeoutPhase::Headers }, "no response headers in time"),
                     Ok(Err(te)) => te.into(),
                     Ok(Ok(resp)) if !(200..300).contains(&resp.status) => {
+                        if let Some(r) = rec.as_mut() { r.headers(resp.status, &resp.headers); }
                         let headers: Vec<(String, String)> = resp
                             .headers
                             .iter()
@@ -271,9 +284,11 @@ impl Executor {
                             }
                         }
                         let f = HttpFailure { status: resp.status, headers, body: String::from_utf8_lossy(&buf).into_owned() };
+                        if let Some(r) = rec.as_mut() { r.error_body(&f.body); }
                         route.protocol.classify(&f)
                     }
                     Ok(Ok(resp)) => {
+                        if let Some(r) = rec.as_mut() { r.headers(resp.status, &resp.headers); }
                         let mut body = resp.body;
                         let mut parser = SseParser::new();
                         let mut dec = Some(route.protocol.decoder(&ctx));
@@ -295,6 +310,7 @@ impl Executor {
                             }
                             let mut failed = None;
                             for f in frames.drain(..) {
+                                if let Some(r) = rec.as_mut() { r.frame(f.event.as_deref(), &f.data); }
                                 if include_raw {
                                     events.push(StreamEvent::Raw { event: f.event.clone(), data: f.data.clone() });
                                 }
@@ -302,6 +318,7 @@ impl Executor {
                                 if let Err(e) = d.feed(&f, &mut events) { failed = Some(e); break; }
                             }
                             for ev in events.drain(..) {
+                                if let Some(r) = rec.as_mut() { r.decoded(&ev); }
                                 if output_started {
                                     yield Ok(ev);
                                 } else if ev.is_output() {
@@ -317,6 +334,7 @@ impl Executor {
                                 let mut tail = Vec::new();
                                 let r = match dec.take() { Some(d) => d.finish(&mut tail), None => Ok(()) };
                                 for ev in tail.into_iter() {
+                                    if let Some(r) = rec.as_mut() { r.decoded(&ev); }
                                     if ev.is_output() || output_started { output_started = true; }
                                     pending.push(ev);
                                 }
@@ -326,6 +344,7 @@ impl Executor {
                                 break r;
                             }
                         };
+                        if let Some(r) = rec.take() { r.finish(outcome.as_ref().err().map(|e| e.message.clone())); }
                         match outcome {
                             Ok(()) => return,
                             Err(e) if output_started => { yield Err(e); return; }
@@ -333,6 +352,7 @@ impl Executor {
                         }
                     }
                 };
+                if let Some(r) = rec.take() { r.finish(Some(err.message.clone())); }
 
                 // Expired Entra/OAuth token: one forced refresh, then a single retry (D26).
                 if err.kind == ErrorKind::Authentication && !refreshed && route.auth.invalidate() {

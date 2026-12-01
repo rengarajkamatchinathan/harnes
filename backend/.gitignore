@@ -1,0 +1,7 @@
+.venv/
+bin/
+models/
+.env
+__pycache__/
+*.pyc
+logs/

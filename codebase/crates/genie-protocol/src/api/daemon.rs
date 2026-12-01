@@ -99,3 +99,54 @@ pub struct DiagnosticsParams {
 pub struct DiagnosticsResult {
     pub text: String,
 }
+
+/// One model HTTP call in the in-memory model traffic log (Settings → Logs).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ModelLogSummary {
+    pub id: u64,
+    /// Unix milliseconds when the request was sent.
+    pub started_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    pub provider: String,
+    pub model: String,
+    pub protocol: String,
+    /// 0 for the first attempt, 1, 2… for retries.
+    pub attempt: u32,
+    /// `pending`, `ok`, `error` or `cancelled`.
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ModelLogListResult {
+    /// Whether new calls are being recorded.
+    pub recording: bool,
+    /// Newest first. In memory only; cleared when the daemon restarts.
+    pub entries: Vec<ModelLogSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ModelLogIdParams {
+    pub id: u64,
+}
+
+/// The full exchange. Contains prompt content; credentials are redacted.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ModelLogEntry {
+    pub summary: ModelLogSummary,
+    /// `{method, url, headers, body}` as sent.
+    pub request: serde_json::Value,
+    /// `{status, headers, events | body}` as received.
+    pub response: serde_json::Value,
+    /// Decoded output: `{text, reasoning, tool_calls, finish_reason, usage}`.
+    pub output: serde_json::Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ModelLogRecordingParams {
+    pub enabled: bool,
+}
