@@ -4388,6 +4388,10 @@
           ],
           "description": "Instead of `url`."
         },
+        "auto": {
+          "description": "The client opened this page on its own (a dev server that came up), not the user:\nit doesn't pause the agent mid-turn; the agent's next action still sees the change.",
+          "type": "boolean"
+        },
         "session_id": {
           "type": "string"
         },

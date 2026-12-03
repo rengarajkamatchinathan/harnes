@@ -138,6 +138,10 @@ pub struct NavigateParams {
     /// Instead of `url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<NavAction>,
+    /// The client opened this page on its own (a dev server that came up), not the user:
+    /// it doesn't pause the agent mid-turn; the agent's next action still sees the change.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

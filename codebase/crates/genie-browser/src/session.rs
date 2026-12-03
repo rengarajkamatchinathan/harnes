@@ -1175,6 +1175,17 @@ impl Browser {
         }
     }
 
+    /// A `browser.navigate` happened. The client's own opens (`auto`, a dev server that
+    /// came up) never pause the agent; they only mark the page as changed so the agent's
+    /// next action gets a fresh snapshot.
+    fn navigated(&self, s: &BrowserSession, auto: bool) {
+        if auto {
+            s.with(|g| g.handed_back = true);
+        } else {
+            self.user_acted(s);
+        }
+    }
+
     /// The session's browser went away (the user closed the popped-out window, a crash):
     /// start it again and re-open the session's tabs at their last known URLs, so the
     /// Browser tab, take over and pop out keep working. Cookies live in the profile, so
@@ -1357,12 +1368,12 @@ impl Browser {
                     let t = self
                         .user_new_tab(&s, &c, url.as_deref().unwrap_or("about:blank"))
                         .await?;
-                    self.user_acted(&s);
+                    self.navigated(&s, p.auto);
                     return Ok(TabIdResult { tab_id: t.tab_id });
                 }
             },
         };
-        self.user_acted(&s);
+        self.navigated(&s, p.auto);
         let sid = Some(t.cdp_session.as_str());
         match (url, p.action) {
             (Some(u), _) => {

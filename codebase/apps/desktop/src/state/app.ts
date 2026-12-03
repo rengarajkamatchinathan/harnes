@@ -295,10 +295,13 @@ export class App extends Emitter {
   }
 
   /** Show `url` in the session's Browser tab (a dev server, a server card's Open). */
-  openInBrowser(sessionId: string, url: string, quiet = false) {
+  openInBrowser(sessionId: string, url: string, auto = false) {
     this.setUi({ panelOpen: true, panelTab: "browser" });
-    // Quiet for automatic opens: with no browser installed the tab already says so.
-    void this.client.browser.navigate({ session_id: sessionId, url }).catch((e) => quiet || this.toast({ title: this.describeError(e), tone: "danger" }));
+    // Automatic opens (a dev server came up) don't take control from the agent mid-turn,
+    // and stay quiet: with no browser installed the tab already says so.
+    void this.client.browser
+      .navigate({ session_id: sessionId, url, ...(auto ? { auto: true } : {}) })
+      .catch((e) => auto || this.toast({ title: this.describeError(e), tone: "danger" }));
   }
 
   async start() {

@@ -10,6 +10,9 @@ export type GenieMarkState = "idle" | "thinking" | "still";
 const CHEVRON = "M56.4 39.6 L76.8 60 L56.4 80.4";
 const ANGLES = [0, 120, 240];
 const SMALL_PX = 28;
+/** The chevrons reach 27.2 from the centre (stroke included, at any rotation), so crop the
+ *  120 box to the mark itself; otherwise it fills only ~45% of its size. */
+const VIEWBOX = "32 32 56 56";
 
 export function GenieMark({ size = 20, state = "idle", label }: { size?: number; state?: GenieMarkState; label?: string }) {
   const stroke = size < SMALL_PX ? 13 : 10;
@@ -18,7 +21,7 @@ export function GenieMark({ size = 20, state = "idle", label }: { size?: number;
       className={`genie-mark genie-mark--${state}`}
       width={size}
       height={size}
-      viewBox="0 0 120 120"
+      viewBox={VIEWBOX}
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}

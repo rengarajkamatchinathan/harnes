@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="1024" height="1024">
   <title>Genie</title>
   <rect width="120" height="120" rx="28" fill="#201e19"/>
-  <g>
+  <g transform="translate(60 60) scale(1.5) translate(-60 -60)">
     <path d="M56.4 39.6 L76.8 60 L56.4 80.4" transform="rotate(0 60 60)" fill="none" stroke="#d97757" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
     <path d="M56.4 39.6 L76.8 60 L56.4 80.4" transform="rotate(120 60 60)" fill="none" stroke="#d97757" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
     <path d="M56.4 39.6 L76.8 60 L56.4 80.4" transform="rotate(240 60 60)" fill="none" stroke="#d97757" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>

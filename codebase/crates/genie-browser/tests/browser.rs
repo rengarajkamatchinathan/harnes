@@ -1024,6 +1024,7 @@ fn nav(url: Option<&str>, action: Option<NavAction>) -> NavigateParams {
         tab_id: None,
         url: url.map(String::from),
         action,
+        auto: false,
     }
 }
 
@@ -1176,6 +1177,39 @@ async fn user_browsing_needs_no_prompts() {
                 modifiers: 0,
             },
         })
+        .await
+        .unwrap();
+    assert_eq!(
+        r.host.controls.lock().unwrap().last(),
+        Some(&genie_browser::Control::User)
+    );
+}
+
+/// The app opening a dev server that came up mid-turn (`auto`) isn't the user taking
+/// over: the agent keeps control. The user's own navigation still pauses it (D56).
+#[tokio::test]
+async fn auto_open_mid_turn_keeps_agent_in_control() {
+    let r = rig();
+    r.host.idle.store(false, Ordering::SeqCst);
+
+    let auto = |url: &str| NavigateParams {
+        auto: true,
+        ..nav(Some(url), None)
+    };
+    // First page (opens the tab), then the open tab.
+    r.browser.navigate(&auto("localhost:3000")).await.unwrap();
+    r.browser.navigate(&auto("localhost:3001")).await.unwrap();
+    assert!(
+        r.host.controls.lock().unwrap().is_empty(),
+        "auto open: not 'user in control'"
+    );
+    assert_ne!(
+        r.browser.session(SESSION).control(),
+        genie_browser::Control::User
+    );
+
+    r.browser
+        .navigate(&nav(Some("localhost:3002"), None))
         .await
         .unwrap();
     assert_eq!(

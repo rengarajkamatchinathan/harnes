@@ -1226,6 +1226,11 @@ export type NavAction = "back" | "forward" | "reload";
 export interface NavigateParams {
   /** Instead of `url`. */
   action?: NavAction | null;
+  /**
+   * The client opened this page on its own (a dev server that came up), not the user:
+   * it doesn't pause the agent mid-turn; the agent's next action still sees the change.
+   */
+  auto?: boolean;
   session_id: string;
   /** Defaults to the active tab (a new one when the session has none). */
   tab_id?: string | null;
