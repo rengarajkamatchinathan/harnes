@@ -14,7 +14,6 @@ import { useEmitter } from "../../state/emitter";
 import { useAppStatic } from "../context";
 import { GenieMark } from "../GenieMark";
 import { TextPart } from "./Markdown";
-import { CompareAnswersButton } from "./Compare";
 import { QuestionStepper } from "./QuestionStepper";
 import { parseQuestions } from "./questions";
 import { UsageChip } from "./Usage";
@@ -297,7 +296,6 @@ const MessageRow = memo(
             ) : (
               <IconButton icon="refresh" size="sm" label={t("chat.regenerate")} onClick={() => void store.regenerate(msg.id).catch((e) => app.toast({ title: app.describeError(e), tone: "danger" }))} />
             )}
-            {!isUser && turnStats(msg, model) && <CompareAnswersButton store={store} msg={msg} />}
             {!isUser && turnStats(msg, model) && <UsageChip u={turnStats(msg, model)!} />}
             {onRewind && isUser && <IconButton icon="refresh" size="sm" label={t("code.rewind")} onClick={() => onRewind(msg)} />}
           </div>

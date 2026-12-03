@@ -1,7 +1,7 @@
 // Composer (05 §2.3): Enter sends, Shift+Enter newline; while a turn runs Enter steers and
 // Alt+Enter queues (SA-06); attachments via blob.put; model + effort pickers; "+" menu;
 // context meter ring (D32); queued items as chips; the `/` menu (D58).
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { CommandInfo, Delivery, InputPart, McpServerInfo, ModelInfo } from "@genie/protocol";
 import { Button, Chip, Dialog, Icon, IconButton, Menu, Ring, Switch, type MenuItem } from "@genie/ui";
 import { formatCost, formatTokens, t } from "../../i18n";
@@ -11,8 +11,6 @@ import { useApp } from "../context";
 import { isOffEffort } from "../../state/modelFilter";
 import { providerMeta } from "../settings/ProvidersSection";
 import { RewindDialog } from "../code/CodeExtras";
-import { raceBook, startRace } from "../../state/race";
-import { CompareChip, CompareToggle, useRaceModels } from "./Compare";
 import { checksFor, sendGate, type BudgetCheck } from "../../state/budget";
 import { BudgetNotice, checkMessage, useBudgetChecks } from "../BudgetGuard";
 import { useDictation } from "./dictation";
@@ -25,13 +23,11 @@ export interface ComposerProps {
   /** New chat: create the session first, then send. */
   onCreate?: () => Promise<SessionStore | null>;
   readOnly?: boolean;
-  /** "hero": empty-state box with the model picker inside; "reply": one row, pickers below. */
+  /** "hero": empty-state box, textarea above its toolbar; "reply": one row. Pickers sit below either way. */
   layout?: "hero" | "reply";
   placeholder?: string;
   /** Prefill the box (e.g. an "Ideas for you" row); a new `n` re-applies the text. */
   seed?: { text: string; n: number };
-  /** Extra controls after the "+" menu in the hero toolbar (e.g. the project picker). */
-  leading?: ReactNode;
 }
 
 /** Which key does what (pure, for tests). */
@@ -80,7 +76,7 @@ function useWidthGlide(ref: RefObject<HTMLElement | null>, key: unknown, ms = 26
 }
 
 /** Model + effort as one quiet button ("Genie Small  Medium") opening one combined menu, like the reference. */
-export function ModelPicker({ store }: { store: SessionStore | null }) {
+export function ModelPicker({ store, placement = "up" }: { store: SessionStore | null; placement?: "up" | "down" }) {
   const app = useApp();
   const info = store?.model.info;
   const currentModel = info?.model ?? app.preferredModel() ?? "";
@@ -146,7 +142,7 @@ export function ModelPicker({ store }: { store: SessionStore | null }) {
     <span className="modelpick" ref={boxRef}>
       <Menu
         label={t("composer.model")}
-        placement="up"
+        placement={placement}
         align="right"
         className="modelpick__list"
         items={items}
@@ -211,7 +207,7 @@ export function ContextRing({ store }: { store: SessionStore | null }) {
   );
 }
 
-export function Composer({ store, onCreate, readOnly, layout = "reply", placeholder, seed, leading }: ComposerProps) {
+export function Composer({ store, onCreate, readOnly, layout = "reply", placeholder, seed }: ComposerProps) {
   const app = useApp();
   const [text, setText] = useState("");
   useEffect(() => {
@@ -270,9 +266,6 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
   const modelInfo = app.models.find((m) => m.id === currentModel);
   const kind = info?.kind === "code" || (!info && app.ui.mode === "code") ? "code" : "chat";
   const commands = useCommands(app, store, kind);
-  // Model race (Chat only): the next send goes to these models when there are two or more.
-  const raceWith = useRaceModels(currentModel);
-  const racing = kind === "chat" && raceWith.length > 1;
   // Budget guard: a chat's project budget (Code folders have none) plus the overall one.
   const budgetProject = kind === "chat" ? (info ? info.project_id || null : app.ui.activeProject) : null;
   const budgetChecks = useBudgetChecks(budgetProject);
@@ -379,8 +372,6 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
     const cmd = slash ? findCommand(commands ?? [], slash.name) : undefined;
     // Attachments stay in the composer for the next message.
     if (slash && cmd?.route === "client") return void runClient(cmd, slash.args);
-    if (store && raceBook.running(store.id)) return void app.toast({ title: t("race.busy"), tone: "info" });
-    if (racing && busy) return void app.toast({ title: t("race.busyTurn"), tone: "info" });
     if (slash && cmd?.route === "prompt") {
       parts.push({ type: "command", name: cmd.name, args: slash.args });
       remember(cmd.name);
@@ -395,7 +386,7 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
       const name = app.projects.find((p) => p.project_id === budgetProject)?.name ?? "";
       const gate = sendGate(checksFor(app.ui.budgets, app.budgetSpend, budgetProject, name), currentModel, (m) => app.usableModels.some((x) => x.id === m));
       if (gate.kind === "ask") return void setBudgetAsk({ delivery, override, checks: gate.checks });
-      if (gate.kind === "switch" && !racing) {
+      if (gate.kind === "switch") {
         try {
           app.setUi({ model: gate.model });
           if (store) await app.client.session.update({ session_id: store.id, model: gate.model });
@@ -409,10 +400,7 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
     try {
       const s = store ?? (await onCreate?.());
       if (!s) return;
-      if (racing) {
-        await startRace(s, parts, raceWith, { setModel: (model) => app.client.session.update({ session_id: s.id, model }), describeError: (e) => app.describeError(e) });
-        raceBook.setExtras([]); // one race per pick: the chip said "the next send"
-      } else await s.send(parts, delivery);
+      await s.send(parts, delivery);
       setText("");
       setAtts([]);
     } catch (e) {
@@ -532,11 +520,6 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
           ))}
         </div>
       )}
-      {racing && (
-        <div className="row wrap composer__atts">
-          <CompareChip models={raceWith} nameOf={(id) => app.models.find((m) => m.id === id)?.name || id} />
-        </div>
-      )}
       {atts.length > 0 && (
         <div className="row wrap composer__atts">
           {atts.map((a) => (
@@ -571,10 +554,7 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
           ]}
         />
         <input ref={fileRef} type="file" multiple hidden onChange={(e) => e.target.files && addFiles(e.target.files)} />
-        {layout === "hero" && leading}
         {layout === "hero" ? <span className="grow" /> : textarea}
-        {layout === "hero" && kind === "chat" && <CompareToggle store={store} />}
-        {layout === "hero" && <ModelPicker store={store} />}
         <IconButton
           icon="mic"
           size="sm"

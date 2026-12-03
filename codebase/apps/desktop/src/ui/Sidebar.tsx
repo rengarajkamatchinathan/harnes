@@ -4,7 +4,7 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type React from "react";
 import type { SessionSummary } from "@genie/protocol";
-import { Badge, Button, Dialog, Icon, IconButton, Input, Menu, Switch, Tooltip, type MenuItem } from "@genie/ui";
+import { Badge, Button, Dialog, Icon, IconButton, Input, Menu, SearchMenu, Switch, Tooltip, type MenuItem } from "@genie/ui";
 import { t } from "../i18n";
 import { sameWorkspace, type App } from "../state/app";
 import { useApp } from "./context";
@@ -375,16 +375,27 @@ export function CodeProjectPicker({ app, variant = "sidebar" }: { app: App; vari
       },
       () => {},
     );
-  const items: MenuItem[] = [
-    { id: "none", label: t("code.noProject"), icon: "chat", checked: !current, onSelect: () => choose("") },
-    ...known.map((w, i) => ({ id: `ws:${w}`, label: folderName(w), title: w, icon: "repo" as const, checked: !!current && sameWorkspace(current, w), separatorBefore: i === 0, onSelect: () => choose(w) })),
-    { id: "open", label: t("code.openFolder"), icon: "plus", separatorBefore: true, onSelect: open },
-  ];
+  const [sort, setSort] = useState<"recent" | "name">("recent");
+  const sorted = sort === "name" ? [...known].sort((a, b) => folderName(a).localeCompare(folderName(b))) : known;
+  const items: MenuItem[] = sorted.map((w) => ({ id: `ws:${w}`, label: folderName(w), title: w, icon: "folder" as const, checked: !!current && sameWorkspace(current, w), onSelect: () => choose(w) }));
   return (
-    <Menu
+    <SearchMenu
       label={t("code.project")}
       className="codeproj__list"
+      placeholder={t("picker.searchProjects")}
       items={items}
+      recent={items.slice(0, 6)}
+      empty={t("picker.noRecent")}
+      noMatch={t("picker.noMatch")}
+      filterLabel={t("picker.sort")}
+      filter={[
+        { id: "recent", label: t("picker.sortRecent"), checked: sort === "recent", onSelect: () => setSort("recent") },
+        { id: "name", label: t("picker.sortName"), checked: sort === "name", onSelect: () => setSort("name") },
+      ]}
+      actions={[
+        ...(current ? [{ id: "none", label: t("code.noProject"), icon: "x" as const, onSelect: () => choose("") }] : []),
+        { id: "open", label: t("picker.addFolder"), icon: "folderPlus", onSelect: open },
+      ]}
       trigger={(p) => (
         <button className={`codeproj codeproj--${variant}`} title={current || t("code.noProject")} {...p}>
           {variant === "sidebar" && <Icon name={current ? "repo" : "chat"} size={16} />}

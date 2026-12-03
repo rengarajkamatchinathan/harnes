@@ -1,6 +1,23 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Banner, Button, Dialog, Field, ICON_NAMES, Icon, IconButton, Ring, Select, Switch, Tabs } from "../src";
+import { Banner, Button, Dialog, Field, ICON_NAMES, Icon, IconButton, Ring, Select, Switch, Tabs, searchMenuRows } from "../src";
+
+describe("searchMenuRows", () => {
+  const items = [
+    { id: "a", label: "Genie app" },
+    { id: "b", label: "Website", title: "C:/work/site" },
+    { id: "c", label: "Notes" },
+  ];
+  it("shows the recent rows until something is typed", () => {
+    expect(searchMenuRows(items, [items[2]], "  ").map((r) => r.id)).toEqual(["c"]);
+    expect(searchMenuRows(items, [], "").map((r) => r.id)).toEqual([]);
+  });
+  it("searches every item by label and title, ignoring case", () => {
+    expect(searchMenuRows(items, [], "GEN").map((r) => r.id)).toEqual(["a"]);
+    expect(searchMenuRows(items, [], "work").map((r) => r.id)).toEqual(["b"]);
+    expect(searchMenuRows(items, [], "zzz")).toEqual([]);
+  });
+});
 
 describe("components", () => {
   it("renders accessible controls", () => {

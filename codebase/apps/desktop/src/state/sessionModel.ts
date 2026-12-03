@@ -25,7 +25,6 @@ import type {
   ToolOutcome,
   ToolProgress,
   TurnInterrupted,
-  TurnStatus,
   UsageUpdated,
 } from "@genie/protocol";
 
@@ -95,8 +94,6 @@ export interface SessionModel {
   artifacts: ArtifactVersioned[];
   /** Tokens and cost per turn from `step.ended` events seen by this client (hover card). */
   turnUsage: Map<string, TurnUsage>;
-  /** How each turn seen by this client ended (`turn.settled`), e.g. for a model race. */
-  turnEnd: Map<string, { status: TurnStatus; error: ErrorInfo | null }>;
   /** The turn in progress, for events the engine sends without a `turn_id`. */
   currentTurn?: string | null;
   subagents: Map<string, SubagentView>;
@@ -138,7 +135,6 @@ export function emptyModel(sessionId: string): SessionModel {
     leaseLost: false,
     artifacts: [],
     turnUsage: new Map(),
-    turnEnd: new Map(),
     subagents: new Map(),
     browser: { control: null, frame: null, actions: [], fileChooser: null },
     needsReload: false,
@@ -383,7 +379,6 @@ export function applyEvent(model: SessionModel, env: SessionEventEnvelope): bool
         const ms = u?.startedAt ? Date.parse(env.ts) - Date.parse(u.startedAt) : NaN;
         if (u && Number.isFinite(ms) && ms >= 0) model.turnUsage = new Map(model.turnUsage).set(env.turn_id, { ...u, ms });
       }
-      model.turnEnd = new Map(model.turnEnd).set(e.turn_id, { status: e.status, error: e.error ?? null });
       if (e.status === "failed" && e.error) model.error = e.error;
       for (const m of model.messages)
         for (const p of m.parts)

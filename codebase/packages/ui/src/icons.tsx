@@ -24,13 +24,13 @@ import {
   ChevronRight,
   Clock,
   Code,
-  Columns3,
   Copy,
   Download,
   Ellipsis,
   ExternalLink,
   File,
   Folder,
+  FolderPlus,
   FolderKanban,
   FolderGit2,
   Ghost,
@@ -120,6 +120,7 @@ const ICONS = {
   minimize: Minimize2,
   terminal: SquareTerminal,
   folder: Folder,
+  folderPlus: FolderPlus,
   /** A Code project (a git folder); Chat projects use `folder`. */
   repo: FolderGit2,
   file: File,
@@ -169,8 +170,6 @@ const ICONS = {
   modeCode: SquareCode,
   mic: Mic,
   image: Image,
-  // Model race: answers side by side.
-  compare: Columns3,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

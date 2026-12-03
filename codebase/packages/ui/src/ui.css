@@ -812,6 +812,19 @@ body {
   background: var(--border-subtle);
 }
 
+/* Search picker (SearchMenu): roomier card, search field + filter, rows, then the actions. */
+.g-search-menu { width: 336px; max-width: calc(100vw - 16px); padding: 6px 8px 8px; border-radius: 14px; font-size: var(--text-md, 15px); }
+.g-search-menu__search { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 6px 0 10px; color: var(--text-muted); }
+.g-search-menu__input { flex: 1; min-width: 0; height: 100%; border: none; outline: none; background: none; color: var(--text); font: inherit; }
+.g-search-menu__input::placeholder { color: var(--text-muted); }
+.g-search-menu__filter { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; color: var(--text-muted); cursor: pointer; outline: none; }
+.g-search-menu__filter[data-highlighted], .g-search-menu__filter[data-state="open"] { background: var(--surface-hover); color: var(--text); }
+.g-search-menu__sep { margin: 2px 10px 6px; }
+.g-search-menu__empty { padding: 8px 10px; color: var(--text-muted); }
+.g-search-menu .g-menu__item { min-height: 36px; font-size: inherit; }
+.g-search-menu .g-menu__item > .g-icon { color: var(--text); }
+.g-search-menu__rows { display: grid; max-height: 260px; overflow: auto; }
+
 .g-tooltip {
   z-index: var(--z-popover);
   display: inline-flex;

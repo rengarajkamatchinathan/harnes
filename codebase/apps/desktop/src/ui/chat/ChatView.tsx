@@ -1,8 +1,8 @@
 // Main column (05 §2.2, §3.2, D54): header (title menu, right-panel buttons), greeting hero or
 // Code folder card when empty, banners, transcript, ask cards, composer with model footer.
 import { useEffect, useState, type ReactNode } from "react";
-import type { Mode } from "@genie/protocol";
-import { Banner, Button, Icon, IconButton, Menu, type IconName } from "@genie/ui";
+import type { Mode, ProjectInfo } from "@genie/protocol";
+import { Banner, Button, Icon, IconButton, Menu, SearchMenu, type IconName, type MenuItem } from "@genie/ui";
 import { t } from "../../i18n";
 import { drivenElsewhere } from "../../state/sessionModel";
 import type { MessageView } from "../../state/sessionModel";
@@ -11,9 +11,6 @@ import { AskCard } from "./AskCard";
 import { Composer, ModelPicker } from "./Composer";
 import { SessionUsage } from "./Usage";
 import { ContextBanner } from "./ContextMeter";
-import { CompareToggle, CompareView } from "./Compare";
-import { raceBook } from "../../state/race";
-import { useEmitter } from "../../state/emitter";
 import { CodeProjectPicker, folderName, NewProject, TitlebarControls } from "../Sidebar";
 import { GenieMark } from "../GenieMark";
 import { useShell } from "../shell";
@@ -96,37 +93,36 @@ function EmptyHero({ noProvider }: { noProvider: boolean }) {
             {app.ui.incognito ? t("sidebar.incognito") : greeting(app.userName)}
           </h1>
           {app.ui.incognito && <p className="muted hero__sub">{t("chat.incognitoBanner")}</p>}
-          <Composer
-            layout="hero"
-            store={null}
-            seed={seed}
-            placeholder={project ? t("composer.placeholderProject", { name: project.name }) : t("composer.placeholderEmpty")}
-            leading={
-              <Menu
-                label={t("chat.projectOrFolder")}
-                placement="up"
-                className="projpill__list"
-                items={[
-                  { id: "", label: t("row.noProject"), icon: "chat", checked: !project, onSelect: () => app.setUi({ activeProject: null }) },
-                  ...app.projects.map((p, i) => ({ id: p.project_id, label: p.name, icon: "folder" as const, separatorBefore: i === 0, checked: p.project_id === project?.project_id, onSelect: () => app.setUi({ activeProject: p.project_id }) })),
-                  { id: "new", label: t("sidebar.newProject"), icon: "plus", separatorBefore: true, keepFocus: true, onSelect: () => setCreating(true) },
-                ]}
+          <div className="hero__composer">
+            <Composer
+              layout="hero"
+              store={null}
+              seed={seed}
+              placeholder={project ? t("composer.placeholderProject", { name: project.name }) : t("composer.placeholderEmpty")}
+              onCreate={async () => {
+                const id = await app.createSession({ kind: "chat", projectId: app.ui.activeProject });
+                const s = app.session(id);
+                await waitLoaded(s);
+                return s;
+              }}
+            />
+            {/* Under the box, like the reference: project on the left, model + effort on the right. */}
+            <div className="composer-foot hero__foot">
+              <ProjectSearchMenu
+                current={project?.project_id ?? null}
+                onNew={() => setCreating(true)}
                 trigger={(p) => (
-                  <button className={`projpill ${project ? "is-set" : ""}`} title={project ? t("chat.inProject", { name: project.name }) : t("chat.pickProject")} {...p}>
-                    <Icon name="folder" size={14} />
+                  <button className={`textbtn composer-foot__item ${project ? "is-set" : ""}`} title={project ? t("chat.inProject", { name: project.name }) : t("chat.pickProject")} {...p}>
+                    {project && <Icon name="folder" size={14} />}
                     <span className="projpill__name">{project?.name ?? t("chat.projectOrFolder")}</span>
                     <Icon name="chevronDown" size={12} />
                   </button>
                 )}
               />
-            }
-            onCreate={async () => {
-              const id = await app.createSession({ kind: "chat", projectId: app.ui.activeProject });
-              const s = app.session(id);
-              await waitLoaded(s);
-              return s;
-            }}
-          />
+              <span className="grow" />
+              <ModelPicker store={null} placement="down" />
+            </div>
+          </div>
           {noProvider ? (
             <div className="hero__ideas">
               <Button variant="primary" onClick={() => app.openDeepLink("genie://settings/providers")}>
@@ -150,6 +146,57 @@ function EmptyHero({ noProvider }: { noProvider: boolean }) {
       </div>
       {creating && <NewProject stay onClose={() => setCreating(false)} />}
     </div>
+  );
+}
+
+/** How many projects the picker lists before anything is typed. */
+const RECENT_PROJECTS = 5;
+
+/**
+ * The new-chat "Project or folder" picker (Claude-style): search, recent projects (those with the
+ * latest chats), "New project", and "Add folder", which starts a Code session in that folder.
+ */
+function ProjectSearchMenu({ current, onNew, trigger }: { current: string | null; onNew: () => void; trigger: Parameters<typeof SearchMenu>[0]["trigger"] }) {
+  const app = useApp();
+  const [sort, setSort] = useState<"recent" | "name">("recent");
+  // Most recent chat per project.
+  const last = new Map<string, string>();
+  for (const s of app.sessions.values()) {
+    if (s.kind !== "chat" || s.archived || !s.project_id) continue;
+    if ((last.get(s.project_id) ?? "") < s.updated_at) last.set(s.project_id, s.updated_at);
+  }
+  const byName = (a: ProjectInfo, b: ProjectInfo) => a.name.localeCompare(b.name);
+  const all = [...app.projects].sort(sort === "name" ? byName : (a, b) => (last.get(b.project_id) ?? "").localeCompare(last.get(a.project_id) ?? "") || byName(a, b));
+  const item = (p: ProjectInfo): MenuItem => ({ id: p.project_id, label: p.name, icon: "folder", checked: p.project_id === current, onSelect: () => app.setUi({ activeProject: p.project_id }) });
+  const recentList = all.filter((p) => last.has(p.project_id) || p.project_id === current).slice(0, RECENT_PROJECTS);
+  const addFolder = () =>
+    void app.platform.pickFolder(t("code.folder")).then(
+      (p) => {
+        if (!p) return;
+        app.setUi({ mode: "code", codeWorkspace: p, activeSession: null, view: "main", recentWorkspaces: [p, ...app.ui.recentWorkspaces.filter((w) => !sameWorkspace(w, p))].slice(0, 8) });
+      },
+      () => {},
+    );
+  return (
+    <SearchMenu
+      label={t("chat.projectOrFolder")}
+      placeholder={t("picker.searchProjects")}
+      items={all.map(item)}
+      recent={recentList.map(item)}
+      empty={t("picker.noRecent")}
+      noMatch={t("picker.noMatch")}
+      filterLabel={t("picker.sort")}
+      filter={[
+        { id: "recent", label: t("picker.sortRecent"), checked: sort === "recent", onSelect: () => setSort("recent") },
+        { id: "name", label: t("picker.sortName"), checked: sort === "name", onSelect: () => setSort("name") },
+      ]}
+      actions={[
+        ...(current ? [{ id: "none", label: t("row.noProject"), icon: "x" as const, onSelect: () => app.setUi({ activeProject: null }) }] : []),
+        { id: "new", label: t("sidebar.newProject"), icon: "plus", keepFocus: true, onSelect: onNew },
+        { id: "folder", label: t("picker.addFolder"), icon: "folderPlus", onSelect: addFolder },
+      ]}
+      trigger={trigger}
+    />
   );
 }
 
@@ -316,8 +363,6 @@ function SessionView({ id }: { id: string }) {
   const [rewind, setRewind] = useState<MessageView | null>(null);
   const [now, setNow] = useState(Date.now());
   const elsewhere = drivenElsewhere(m, app.selfId);
-  useEmitter(raceBook);
-  const race = code ? undefined : raceBook.shown(id);
 
   // Retry countdown.
   useEffect(() => {
@@ -447,9 +492,7 @@ function SessionView({ id }: { id: string }) {
         )}
       </div>
 
-      {race ? (
-        <CompareView store={store} race={race} />
-      ) : store.loading && !m.messages.length ? (
+      {store.loading && !m.messages.length ? (
         <div className="chat__empty muted">{t("common.loading")}</div>
       ) : (
         <Transcript store={store} compact={code} onRewind={code ? setRewind : undefined} lead={code ? <SessionLead workspace={info?.workspace_id ?? null} onError={fail} /> : undefined} />
@@ -486,7 +529,6 @@ function SessionView({ id }: { id: string }) {
         <div className="composer-foot">
           {!code && <span className="composer-foot__item composer-foot__note">{t("chat.disclaimer")}</span>}
           <span className="grow" />
-          {!code && !elsewhere && !m.leaseLost && <CompareToggle store={store} />}
           <ModelPicker store={store} />
           {code && (
             <Menu

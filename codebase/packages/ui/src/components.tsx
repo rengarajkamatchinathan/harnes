@@ -559,6 +559,166 @@ export function Menu({
   );
 }
 
+/** The rows a `SearchMenu` shows for `query` (pure, for tests): `recent` when empty, else every match by label. */
+export function searchMenuRows(items: MenuItem[], recent: MenuItem[], query: string): MenuItem[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return recent;
+  return items.filter((it) => `${typeof it.label === "string" ? it.label : ""} ${it.title ?? ""}`.toLowerCase().includes(q));
+}
+
+/**
+ * A picker popup with a search field on top (Claude-style project picker): "Search …" with an
+ * optional filter/sort menu at its right, a hairline, the recent rows (or every match while
+ * searching), then fixed actions ("New project", "Add folder"). Typing anywhere in the popup goes
+ * to the field; ↓ moves into the rows.
+ */
+export function SearchMenu({
+  trigger,
+  label,
+  placeholder,
+  items,
+  recent,
+  actions = [],
+  empty,
+  noMatch,
+  filter,
+  filterLabel = "Sort",
+  placement = "down",
+  align = "left",
+  className,
+}: {
+  trigger: (props: { "aria-expanded": boolean; "aria-haspopup": "menu" }) => ReactElement;
+  label: string;
+  placeholder: string;
+  /** Everything the search looks through. */
+  items: MenuItem[];
+  /** Shown before anything is typed (default: `items`). */
+  recent?: MenuItem[];
+  /** Always shown under the rows. */
+  actions?: MenuItem[];
+  /** Line shown when there's nothing recent. */
+  empty: ReactNode;
+  /** Line shown when the search matches nothing. */
+  noMatch: ReactNode;
+  /** Options behind the filter icon at the right of the search field. */
+  filter?: MenuItem[];
+  filterLabel?: string;
+  placement?: "down" | "up";
+  align?: "left" | "right";
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const keepFocus = useRef(false);
+  const rows = searchMenuRows(items, recent ?? items, query);
+  // Radix focuses the popup (or its first row) as it opens; the search field should have it.
+  useEffect(() => {
+    if (!open) return;
+    const id = requestAnimationFrame(() => inputRef.current?.focus());
+    return () => cancelAnimationFrame(id);
+  }, [open]);
+  const pick = (it: MenuItem) => {
+    keepFocus.current = !!it.keepFocus;
+    it.onSelect?.();
+  };
+  const row = (it: MenuItem) => (
+    <RMenu.Item key={it.id} className={cx("g-menu__item", it.danger && "g-menu__item--danger")} disabled={it.disabled} title={it.title} onSelect={() => pick(it)}>
+      {it.icon && it.icon !== "check" && <Icon name={it.icon} />}
+      <span className="g-menu__text">
+        <span className="g-menu__label-text">{it.label}</span>
+        {it.hint && <span className="g-menu__hint">{it.hint}</span>}
+      </span>
+      {it.checked && (
+        <span className="g-menu__check" aria-label="Selected">
+          <Icon name="check" />
+        </span>
+      )}
+    </RMenu.Item>
+  );
+  const focusFirstRow = () => contentRef.current?.querySelector<HTMLElement>(".g-search-menu__rows [role=menuitem]:not([data-disabled]), .g-search-menu__actions [role=menuitem]:not([data-disabled])")?.focus();
+  return (
+    <div className="g-menu">
+      <RMenu.Root
+        open={open}
+        onOpenChange={(v) => {
+          setOpen(v);
+          if (!v) setQuery("");
+        }}
+        modal={false}
+      >
+        <RMenu.Trigger asChild>{trigger({ "aria-expanded": open, "aria-haspopup": "menu" })}</RMenu.Trigger>
+        <RMenu.Portal>
+          <RMenu.Content
+            ref={contentRef}
+            className={cx("g-menu__list g-search-menu", className)}
+            side={placement === "up" ? "top" : "bottom"}
+            align={align === "right" ? "end" : "start"}
+            sideOffset={6}
+            collisionPadding={8}
+            loop
+            aria-label={label}
+            onCloseAutoFocus={(e) => {
+              if (keepFocus.current) e.preventDefault();
+              keepFocus.current = false;
+            }}
+            onKeyDownCapture={(e) => {
+              // Printable keys typed on a row go to the search field instead of the menu's typeahead.
+              if (e.target === inputRef.current || e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return;
+              e.stopPropagation();
+              inputRef.current?.focus();
+            }}
+          >
+            <div className="g-search-menu__search">
+              <Icon name="search" />
+              <input
+                ref={inputRef}
+                className="g-search-menu__input"
+                value={query}
+                placeholder={placeholder}
+                aria-label={placeholder}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    focusFirstRow();
+                  } else if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const first = rows.find((r) => !r.disabled);
+                    if (query.trim() && first) {
+                      pick(first);
+                      setOpen(false);
+                      setQuery("");
+                    }
+                  } else if (e.key !== "Escape" && e.key !== "Tab") e.stopPropagation();
+                }}
+              />
+              {filter && filter.length > 0 && (
+                <RMenu.Sub>
+                  <RMenu.SubTrigger className="g-search-menu__filter" aria-label={filterLabel} title={filterLabel}>
+                    <Icon name="filter" />
+                  </RMenu.SubTrigger>
+                  <RMenu.Portal>
+                    <RMenu.SubContent className="g-menu__list g-menu__list--sub" sideOffset={10} alignOffset={-6} collisionPadding={8} loop>
+                      {filter.map(row)}
+                    </RMenu.SubContent>
+                  </RMenu.Portal>
+                </RMenu.Sub>
+              )}
+            </div>
+            <RMenu.Separator className="g-menu__sep g-search-menu__sep" />
+            {rows.length > 0 ? <div className="g-search-menu__rows">{rows.map(row)}</div> : <div className="g-search-menu__empty">{query.trim() ? noMatch : empty}</div>}
+            {actions.length > 0 && <div className="g-search-menu__actions">{actions.map(row)}</div>}
+          </RMenu.Content>
+        </RMenu.Portal>
+      </RMenu.Root>
+    </div>
+  );
+}
+
 /** A titled block of settings: a small label above a rounded card whose rows are split by hairlines. */
 export function SettingsGroup({ title, action, children, className }: { title?: ReactNode; /** Right of the label (e.g. "Reset"). */ action?: ReactNode; children: ReactNode; className?: string }) {
   return (
