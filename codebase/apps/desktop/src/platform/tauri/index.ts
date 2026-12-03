@@ -48,6 +48,16 @@ export function createTauriPlatform(): Platform {
       if (ok) sendNotification({ title, body });
     },
     setWindowTheme: (theme) => getCurrentWindow().setTheme(theme),
+    // The Windows window is frameless (tauri.windows.conf.json); elsewhere the OS draws the buttons.
+    windowControls: /Windows/i.test(navigator.userAgent)
+      ? {
+          minimize: () => getCurrentWindow().minimize(),
+          toggleMaximize: () => getCurrentWindow().toggleMaximize(),
+          close: () => getCurrentWindow().close(),
+          isMaximized: () => getCurrentWindow().isMaximized(),
+          onResized: (cb) => getCurrentWindow().onResized(() => cb()),
+        }
+      : undefined,
     setZoom: (scale) => getCurrentWebview().setZoom(scale),
     installCli: () => invoke<CliInstall>("host_install_cli"),
     notices: () => invoke<string | null>("host_notices"),

@@ -214,9 +214,10 @@ export function RightPanel() {
             <Fragment key={x}>
               {i > 0 && !maxed && <div className="pane-divider" role="separator" aria-orientation="horizontal" aria-label={t("panel.resizePanes")} onPointerDown={drag(i)} />}
               <section className={`pane ${maxed && maxed !== x ? "is-hidden" : ""} ${i === 0 || maxed === x ? "is-first" : ""}`} style={{ flex: `${maxed ? 1 : weight(x)} 1 0` }} aria-label={tabLabel(x)}>
-                {x !== "browser" && (
+                {/* The browser draws its own head (address bar, expand, close) — but only once a
+                    session is open; before that it is the empty state, so it gets this one. */}
+                {(x !== "browser" || !sid) && (
                   <div className="pane__head" data-tauri-drag-region={i === 0 || undefined}>
-                    <Icon name={PANEL_ICON[x]} size={15} />
                     <span className="pane__title">{tabLabel(x)}</span>
                     <span className="grow" data-tauri-drag-region={i === 0 || undefined} />
                     <IconButton icon={maxed === x ? "minimize" : "expand"} size="sm" label={maxed === x ? t("panel.restore") : t("panel.expand")} onClick={() => app.setUi({ panelMaxed: maxed === x ? null : x })} />

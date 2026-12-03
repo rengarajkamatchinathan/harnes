@@ -478,6 +478,7 @@ function ProjectSection({ w, app, sessions, missing, fresh }: { w: string; app: 
           <Menu
             label={t("row.actions")}
             align="right"
+            className="row-menu"
             items={[
               { id: "reveal", label: t("code.showInFolder"), icon: "folder", disabled: missing, onSelect: () => void app.platform.openPath(w).catch(fail) },
               { id: "remove", label: t("code.removeNamed", { name }), icon: "x", separatorBefore: true, onSelect: () => app.removeWorkspace(w) },
@@ -557,15 +558,24 @@ function SessionRow({ s, app, code, fresh, hint, tip }: { s: SessionSummary; app
     }
   };
   const fail = (e: unknown) => app.toast({ title: app.describeError(e), tone: "danger" });
+  // Claude Desktop's row menu: plain labels with single-key shortcuts (press P, R, A or D while
+  // it is open), nested choices behind a chevron, and the destructive pair at the bottom.
   const items: MenuItem[] = [
-    { id: "pin", label: s.pinned ? t("row.unpin") : t("row.pin"), icon: "pin", onSelect: () => void app.client.session.update({ session_id: s.session_id, pinned: !s.pinned }).catch(fail) },
-    { id: "rename", label: t("row.rename"), icon: "edit", keepFocus: true, onSelect: startRename },
-    ...(code ? [{ id: "archive", label: t("row.archive"), icon: "folder" as const, onSelect: () => void app.client.session.update({ session_id: s.session_id, archived: true }).catch(fail) }] : []),
-    ...(!code ? [{ id: "move", label: t("row.moveToProject"), icon: "folder" as const, keepFocus: true, onSelect: () => setMoving(true) }] : []),
-    { id: "md", label: t("row.exportMd"), icon: "download", separatorBefore: true, onSelect: () => void exportAs("markdown") },
-    { id: "json", label: t("row.exportJson"), icon: "download", onSelect: () => void exportAs("json") },
-    { id: "handoff", label: t("handoff.share"), icon: "share", keepFocus: true, onSelect: () => setSharing(true) },
-    { id: "delete", label: t("row.delete"), icon: "trash", danger: true, separatorBefore: true, keepFocus: true, onSelect: () => setConfirm(true) },
+    { id: "pin", label: s.pinned ? t("row.unpin") : t("row.pin"), shortcut: "P", onSelect: () => void app.client.session.update({ session_id: s.session_id, pinned: !s.pinned }).catch(fail) },
+    { id: "rename", label: t("row.rename"), shortcut: "R", keepFocus: true, onSelect: startRename },
+    ...(!code ? [{ id: "move", label: t("row.moveToProject"), shortcut: "M", keepFocus: true, onSelect: () => setMoving(true) }] : []),
+    {
+      id: "export",
+      label: t("row.export"),
+      separatorBefore: true,
+      submenu: [
+        { id: "md", label: t("row.exportMd"), onSelect: () => void exportAs("markdown") },
+        { id: "json", label: t("row.exportJson"), onSelect: () => void exportAs("json") },
+      ],
+    },
+    { id: "handoff", label: t("handoff.share"), keepFocus: true, onSelect: () => setSharing(true) },
+    ...(code ? [{ id: "archive", label: t("row.archive"), shortcut: "A", separatorBefore: true, onSelect: () => void app.client.session.update({ session_id: s.session_id, archived: true }).catch(fail) }] : []),
+    { id: "delete", label: t("row.delete"), shortcut: "D", danger: true, separatorBefore: !code, keepFocus: true, onSelect: () => setConfirm(true) },
   ];
 
   return (
@@ -622,7 +632,7 @@ function SessionRow({ s, app, code, fresh, hint, tip }: { s: SessionSummary; app
           )}
         </button>
       )}
-      <Menu label={t("row.actions")} align="right" items={items} open={menuOpen} onOpenChange={setMenuOpen} trigger={(p) => <IconButton icon="more" size="sm" label={t("row.actions")} className="sidebar__more" {...p} />} />
+      <Menu label={t("row.actions")} align="right" className="row-menu" items={items} open={menuOpen} onOpenChange={setMenuOpen} trigger={(p) => <IconButton icon="more" size="sm" label={t("row.actions")} className="sidebar__more" {...p} />} />
       <Dialog
         open={confirm}
         title={t("row.delete")}

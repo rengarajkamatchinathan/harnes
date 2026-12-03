@@ -199,10 +199,12 @@ function Shell() {
   const sidebarHidden = overlay ? !drawerOpen : ui.sidebarCollapsed;
   const shell = useMemo<ShellState>(() => ({ width, overlay, narrow, drawerOpen, setDrawer, sidebarHidden, panelWidth, panelMax, sidebarMax }), [width, overlay, narrow, drawerOpen, sidebarHidden, panelWidth, panelMax, sidebarMax]);
   const panelExpanded = panelShown && !!ui.panelMaxed && openTabs(ui).includes(ui.panelMaxed);
-  const cls = ["shell", panelExpanded ? "shell--panel-max" : "", overlay ? "shell--overlay" : ui.sidebarCollapsed ? "shell--collapsed" : "", overlay && drawerOpen ? "shell--drawer" : "", narrow ? "shell--narrow" : ""].filter(Boolean).join(" ");
+  const split = (panelShown || detailsShown) && !narrow && !panelExpanded;
+  const dockW = [panelShown && "var(--panel-w)", detailsShown && "300px"].filter(Boolean).join(" + ") || "0px";
+  const cls = ["shell", split ? "shell--split" : "", panelExpanded ? "shell--panel-max" : "", overlay ? "shell--overlay" : ui.sidebarCollapsed ? "shell--collapsed" : "", overlay && drawerOpen ? "shell--drawer" : "", narrow ? "shell--narrow" : ""].filter(Boolean).join(" ");
   return (
     <ShellContext.Provider value={shell}>
-    <div className={cls} style={{ ["--sidebar-w" as string]: `${ui.sidebarWidth}px`, ["--panel-w" as string]: `${panelWidth}px` }}>
+    <div className={cls} style={{ ["--sidebar-w" as string]: `${ui.sidebarWidth}px`, ["--panel-w" as string]: `${panelWidth}px`, ["--dock-w" as string]: `calc(${dockW})` }}>
       <div className="sidebar-slot" inert={settingsOpen}>
         <Sidebar hidden={sidebarHidden} />
       </div>

@@ -406,8 +406,9 @@ export interface MenuItem {
   disabled?: boolean;
   title?: string;
   /**
-   * Keyboard shortcut shown at the right edge. A single digit (1–9) also works while the menu
-   * is open: pressing it picks this item. The check replaces it on the current choice.
+   * Keyboard shortcut shown at the right edge. A single digit (1–9) or letter (Claude Desktop's
+   * row menu: P, R, A, D) also works while the menu is open: pressing it picks this item. The
+   * check replaces it on the current choice.
    */
   shortcut?: string;
   /** Current value shown muted at the right edge (e.g. "High" on an "Effort ›" row). */
@@ -463,10 +464,11 @@ export function Menu({
     keepFocus.current = !!it.keepFocus;
     it.onSelect?.();
   };
-  // Digit shortcuts: "2" picks the item labelled 2 in the list that has focus.
+  // Single-key shortcuts: "2" or "P" picks the item labelled with it in the list that has focus
+  // (ahead of Radix's typeahead, which skips a handled key).
   const digitKeys = (list: MenuItem[]) => (e: ReactKeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || !/^[1-9]$/.test(e.key)) return;
-    const it = list.find((x) => x.shortcut === e.key && !x.disabled && !x.submenu);
+    if (e.metaKey || e.ctrlKey || e.altKey || !/^[1-9a-z]$/i.test(e.key)) return;
+    const it = list.find((x) => x.shortcut?.length === 1 && x.shortcut.toLowerCase() === e.key.toLowerCase() && !x.disabled && !x.submenu);
     if (!it) return;
     e.preventDefault();
     e.stopPropagation();

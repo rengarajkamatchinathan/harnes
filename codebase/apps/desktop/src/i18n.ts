@@ -219,6 +219,7 @@ const en = {
   "row.unpin": "Unpin",
   "row.archive": "Archive",
   "row.delete": "Delete",
+  "row.export": "Export",
   "row.exportMd": "Export as Markdown",
   "row.exportJson": "Export as JSON",
   "row.moveToProject": "Move to project",

@@ -1,29 +1,26 @@
 // Window buttons for the frameless Windows window (Claude Desktop layout): minimize, maximize /
 // restore and close sit in the app's own top strip at the right edge, instead of the native
 // title bar. macOS keeps its traffic lights; the browser preview has no window to control.
+// The window calls go through the platform adapter (Platform.windowControls).
 import { useEffect, useState } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-
-/** True when the app draws its own window buttons (Windows, inside Tauri). Set by main.tsx. */
-export const customChrome = () => document.documentElement.dataset.chrome === "custom";
+import { useApp } from "./context";
 
 export function WindowControls() {
+  const win = useApp().platform.windowControls;
   const [maxed, setMaxed] = useState(false);
   useEffect(() => {
-    if (!customChrome()) return;
-    const win = getCurrentWindow();
+    if (!win) return;
     let off: (() => void) | undefined;
     let live = true;
     const sync = () => void win.isMaximized().then((m) => live && setMaxed(m)).catch(() => {});
     sync();
-    void win.onResized(sync).then((un) => (live ? (off = un) : un()));
+    void win.onResized(sync).then((un) => (live ? (off = un) : un())).catch(() => {});
     return () => {
       live = false;
       off?.();
     };
-  }, []);
-  if (!customChrome()) return null;
-  const win = getCurrentWindow();
+  }, [win]);
+  if (!win) return null;
   return (
     <div className="wincontrols" role="group" aria-label="Window">
       <button type="button" className="wincontrols__btn" aria-label="Minimize" tabIndex={-1} onClick={() => void win.minimize()}>

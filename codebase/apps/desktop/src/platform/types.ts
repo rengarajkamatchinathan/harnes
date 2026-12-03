@@ -101,6 +101,16 @@ export interface Platform {
   /** URL of an artifact page on the sandboxed scheme (05 §8). */
   artifactUrl(artifactId: string, n: number): string;
   log(level: "info" | "warn" | "error", message: string): void;
+  /** Window buttons for a frameless window (Windows: the app draws its own title strip).
+   * Absent where the OS draws them (macOS traffic lights, browser preview). */
+  windowControls?: {
+    minimize(): Promise<void>;
+    toggleMaximize(): Promise<void>;
+    close(): Promise<void>;
+    isMaximized(): Promise<boolean>;
+    /** Resolves with an unsubscribe function. */
+    onResized(cb: () => void): Promise<() => void>;
+  };
 }
 
 export function isWireError(e: unknown): e is WireError {

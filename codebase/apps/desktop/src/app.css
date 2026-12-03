@@ -1717,9 +1717,6 @@ a.preview-path { color: var(--accent-text); }
 /* Sidebar: brighter icons, stronger section headings, a defined active row. */
 .nav-row .g-icon, .sidebar__link .g-icon, .titlebar__controls .g-btn { color: color-mix(in oklch, var(--text) 78%, var(--text-muted)); }
 .nav-row:hover .g-icon { color: var(--text); }
-.sidebar__fold { font-weight: 600; color: color-mix(in oklch, var(--text) 55%, var(--text-muted)); letter-spacing: 0.01em; }
-.sidebar__row.is-active, .nav-row.is-active { box-shadow: inset 0 0 0 1px var(--border-subtle); }
-.avatar { width: 28px; height: 28px; font-size: 12px; }
 
 /* Composer: a visible edge on dark, a soft accent glow on focus, clearer tool icons. */
 [data-theme="dark"] .composer { border-color: var(--gray-6); }
@@ -1747,7 +1744,92 @@ a.preview-path { color: var(--accent-text); }
 /* Whatever strip reaches the window's right edge leaves room for the buttons: the main header
    when nothing is docked, otherwise the top of the last docked column. */
 .shell:not(:has(> .dock)) > .main .chat__header,
-.dock > :last-child .panel__head,
-.dock > :last-child .pane.is-first .pane__head,
-.dock > :last-child .pane.is-first .browser__head,
-.dock > :last-child.details .details__head { padding-right: calc(var(--space-2) + var(--wc-w)); }
+.shell--split > .main .chat__header,
+.shell:not(.shell--split) .dock > :last-child .panel__head,
+.shell:not(.shell--split) .dock > :last-child .pane.is-first .pane__head,
+.shell:not(.shell--split) .dock > :last-child .pane.is-first .browser__head,
+.shell:not(.shell--split) .dock > :last-child.details .details__head { padding-right: calc(var(--space-2) + var(--wc-w)); }
+
+/* ---------- full-width top strip (Claude Desktop layout) ---------- */
+/* With a docked panel or details column, the main header runs on across them to the window's
+   right edge (title left; pane toggles and window buttons right), and the docked columns start
+   under it. Narrow and expanded-pane layouts keep the dock full height with its own heads. */
+.shell--split > .main .chat__header { margin-right: calc(-1 * var(--dock-w)); border-bottom: 1px solid var(--border-subtle); }
+.shell--split > .dock { margin-top: var(--titlebar-h); height: calc(100% - var(--titlebar-h)); }
+.shell--split .details__head { display: none; }
+.shell--split .details__body { padding-top: var(--space-2); }
+
+/* ---------- pane header: one shape for every pane ---------- */
+/* Browser, Terminal, Changes, Files, Side chat, Tasks and the empty launcher share it: 48px tall,
+   title left in body text, actions right (⋯ · pop out · expand · close) on 32px buttons with
+   18px icons, the same as the top strip's. */
+:root { --pane-head-h: 48px; }
+.pane__head, .browser__head, .panel > .panel__head { height: var(--pane-head-h); min-height: var(--pane-head-h); gap: 4px; padding: 0 var(--space-2) 0 var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.pane__title { font-size: var(--text-base); font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pane__head > .g-btn, .browser__head > .g-btn, .browser__head > .g-menu .g-btn, .browser__tabs > .g-btn { width: 32px; height: 32px; border-radius: 10px; color: color-mix(in oklch, var(--text) 78%, var(--text-muted)); }
+.pane__head > .g-btn .g-icon, .browser__head > .g-btn .g-icon, .browser__head > .g-menu .g-btn .g-icon, .browser__tabs > .g-btn .g-icon { width: 18px; height: 18px; stroke-width: 2; }
+.pane__head > .g-btn:hover:not(:disabled), .browser__head > .g-btn:hover:not(:disabled), .browser__head > .g-menu .g-btn:hover:not(:disabled), .browser__tabs > .g-btn:hover:not(:disabled) { color: var(--text); }
+/* Browser tabs read as the pane title: plain text when there is one tab, a soft pill once there are several. */
+.browser__head { padding-left: var(--space-2); }
+.browser__tab { height: 32px; }
+.browser__tab-btn { font-size: var(--text-base); font-weight: 500; }
+.browser__tab:only-of-type { background: none; }
+.browser__tab:only-of-type .browser__tab-btn > .g-icon { display: none; }
+/* Address row: back · forward · reload and a full-width, left-aligned URL field. */
+.browser__nav { gap: 4px; padding: var(--space-2) var(--space-3); }
+.browser__nav .g-btn { width: 30px; height: 30px; color: color-mix(in oklch, var(--text) 70%, var(--text-muted)); }
+.browser__nav .g-btn .g-icon { width: 17px; height: 17px; }
+.browser__address, .browser__address:focus { height: 34px; text-align: left; border-radius: 10px; background: var(--surface); border-color: var(--border-subtle); padding: 0 var(--space-3); }
+.browser__address:focus { border-color: var(--gray-8); }
+
+/* ---------- sidebar (Claude Desktop proportions) ---------- */
+/* Measured from Claude Desktop on Windows at 125% scale (screenshot px / 1.25): 288px column,
+   32px rows on a 34px pitch, 14px text, 16px icons, 8px corners. Nav rows, section headings and
+   session titles share one left edge (18px in from the column). Fixed px, not the type scale,
+   so the proportions hold at every window size. */
+.sidebar .titlebar { padding-left: 10px; padding-right: 8px; }
+.sidebar .titlebar__controls { gap: 0; }
+.sidebar .titlebar__controls .g-btn { width: 32px; height: 32px; border-radius: 8px; }
+.sidebar .titlebar__controls .g-btn .g-icon { width: 16px; height: 16px; }
+.sidebar__nav { gap: 2px; padding: 8px 8px 0; }
+.nav-row { height: 32px; gap: 10px; padding: 0 10px; border-radius: 8px; font-size: 14px; }
+.nav-row .g-icon, .nav-row:hover .g-icon { width: 16px; height: 16px; color: var(--text); }
+.nav-row.is-active { background: var(--surface-active); }
+.nav-row__kbd { font-size: 11px; }
+.sidebar__list { padding: 0 8px 12px; }
+/* Last row to heading: 51px centre to centre; heading to first row: 35px. */
+.sidebar__section, .sidebar__section--project + .sidebar__section--project { margin-top: 19px; }
+.sidebar__heading { height: 28px; margin-bottom: 3px; padding: 0 2px 0 10px; }
+.sidebar__fold, .sidebar__section--project .sidebar__fold { gap: 5px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.sidebar__fold:hover, .sidebar__section--project .sidebar__fold:hover { color: var(--text); }
+.sidebar__fold .g-icon { width: 12px; height: 12px; stroke-width: 2.25; }
+.sidebar__section-inner { display: grid; gap: 2px; }
+.sidebar__row { min-height: 32px; border-radius: 8px; padding-right: 5px; font-size: 14px; }
+.sidebar__link { height: 32px; padding: 0 10px; gap: 8px; }
+.sidebar__group { margin: 12px 10px 4px; font-size: 12px; }
+.sidebar__time, .sidebar__hint { font-size: 12px; }
+/* Row ...: a 22px raised square that appears on hover/active, brighter than the row fill. */
+.sidebar__more { width: 22px !important; height: 22px !important; border-radius: 5px; color: var(--text) !important; }
+.sidebar__more .g-icon { width: 14px; height: 14px; }
+.sidebar__row:hover .sidebar__more, .sidebar__row.is-active .sidebar__more { background: color-mix(in oklch, var(--text) 7%, transparent); }
+.sidebar__more:hover, .sidebar__more[aria-expanded="true"] { background: color-mix(in oklch, var(--text) 13%, transparent) !important; }
+.sidebar__row:has(.sidebar__more[aria-expanded="true"]) { background: var(--surface-hover); }
+.sidebar__rename { height: 30px; border-radius: 8px; padding: 0 9px; font-size: 14px; }
+/* Footer: 45px band; 20px avatar 16px in from the column edge. */
+.sidebar__footer { min-height: 45px; padding: 4px 8px; }
+.profile { height: 36px; gap: 8px; padding: 0 8px; border-radius: 8px; font-size: 14px; }
+.avatar { width: 20px; height: 20px; font-size: 10px; }
+.profile__org { font-size: 12px; }
+
+/* ---------- menus (Claude Desktop shape) ---------- */
+/* 11px card corners, 6px padding, 6px item corners, separators inset 10px from the item edge.
+   The sidebar's row menus: 220px wide, 28px items, 14px plain labels, key letters at the right. */
+.g-menu__list { padding: 6px; border-radius: 11px; }
+.g-menu__item { border-radius: 6px; }
+.g-menu__sep { margin: 4px 10px; }
+.row-menu, .nav-more__list { min-width: 220px; }
+.row-menu.g-menu__list--sub { min-width: 190px; }
+.row-menu .g-menu__item, .nav-more__list .g-menu__item { min-height: 28px; padding: 4px 10px; font-size: 14px; }
+.row-menu .g-menu__item > .g-icon:first-child { display: none; }
+.row-menu .g-menu__shortcut, .nav-more__list .g-menu__shortcut { font-size: 12px; color: var(--text-muted); letter-spacing: 0; }
+.row-menu .g-menu__chev { color: var(--text-muted); }

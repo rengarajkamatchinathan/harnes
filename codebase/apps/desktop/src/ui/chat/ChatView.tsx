@@ -17,7 +17,7 @@ import { CodeMascot } from "../code/CodeMascot";
 import { ComposerMascot } from "../code/ComposerMascot";
 import { NO_MASCOT } from "../code/mascots";
 import { useShell } from "../shell";
-import { DockToggles, dockState } from "../panel/RightPanel";
+import { DockToggles } from "../panel/RightPanel";
 import { sameWorkspace } from "../../state/app";
 import { Transcript } from "./Transcript";
 import { RewindDialog, WorktreeFooter } from "../code/CodeExtras";
@@ -42,17 +42,15 @@ export function greeting(name: string, now: Date = new Date()): string {
 
 /** Top strip of the main column: drag region, title, right-side panel buttons. */
 function Header({ children, right, panels = true }: { children?: ReactNode; right?: ReactNode; panels?: boolean }) {
-  const app = useApp();
   const shell = useShell();
-  const { detailsShown } = dockState(app.ui);
   return (
     <header className={`chat__header ${shell.sidebarHidden ? "chat__header--collapsed" : ""}`} data-tauri-drag-region>
       {shell.sidebarHidden && <TitlebarControls />}
       {children}
       <span className="grow" data-tauri-drag-region />
       {right}
-      {/* The top bar's toggles (details, panes) sit here unless the details column is open. */}
-      {panels && !detailsShown && <DockToggles />}
+      {/* The top bar's toggles (details, panes): the strip spans the docked columns too. */}
+      {panels && <DockToggles />}
     </header>
   );
 }

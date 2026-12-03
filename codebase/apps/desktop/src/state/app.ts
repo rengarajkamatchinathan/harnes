@@ -139,7 +139,7 @@ const DEFAULT_UI: UiState = {
   detailsOpen: false,
   sideChats: {},
   panelWidth: 600,
-  sidebarWidth: 320,
+  sidebarWidth: 288,
   incognito: false,
   appearance: DEFAULT_APPEARANCE,
   firstRunDone: false,
