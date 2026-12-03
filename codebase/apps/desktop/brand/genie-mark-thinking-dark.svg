@@ -1,13 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 60 60" width="120" height="120">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
   <title>Genie</title>
   <style>
-    g, polygon { transform-box: view-box; transform-origin: 32px 32px; }
-    .t { animation: none; }
-    .g { animation: turn .9s cubic-bezier(.6,0,.3,1) infinite; }
-    @keyframes breathe { 0%,100% { transform: scale(.9); } 50% { transform: scale(1); } }
-    @keyframes turn { 0% { transform: rotate(0deg); } 100% { transform: rotate(120deg); } }
+    g { transform-box: view-box; transform-origin: 60px 60px; }
+    g { animation: tick 1.6s steps(8, end) infinite; }
+    @keyframes tick { to { transform: rotate(120deg); } }
     @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
   </style>
-  <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><polygon points="28.00,9.93 36.00,9.93 53.11,39.57 49.11,46.50 14.89,46.50 10.89,39.57" fill="#000" stroke="#000" stroke-width="3" stroke-linejoin="round"/></mask>
-  <g class="g"><polygon points="36.00,54.07 28.00,54.07 10.89,24.43 14.89,17.50 49.11,17.50 53.11,24.43" fill="#F9FAFB" mask="url(#cut)"/><polygon points="28.00,9.93 36.00,9.93 53.11,39.57 49.11,46.50 14.89,46.50 10.89,39.57" fill="#E8344E"/></g>
+  <g>
+    <path d="M56.4 39.6 L76.8 60 L56.4 80.4" transform="rotate(0 60 60)" fill="none" stroke="#d97757" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M56.4 39.6 L76.8 60 L56.4 80.4" transform="rotate(120 60 60)" fill="none" stroke="#d97757" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M56.4 39.6 L76.8 60 L56.4 80.4" transform="rotate(240 60 60)" fill="none" stroke="#d97757" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
 </svg>

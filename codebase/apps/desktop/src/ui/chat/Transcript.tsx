@@ -16,7 +16,6 @@ import { GenieMark } from "../GenieMark";
 import { TextPart } from "./Markdown";
 import { CompareAnswersButton } from "./Compare";
 import { QuestionStepper } from "./QuestionStepper";
-import { ReadyToCommit } from "../code/ReadyToCommit";
 import { parseQuestions } from "./questions";
 import { UsageChip } from "./Usage";
 import { turnStats } from "./usageStats";
@@ -50,7 +49,6 @@ export function Transcript({ store, compact, onRewind, lead }: { store: SessionS
   // True while a "scroll to bottom" animation runs, so its own scroll events don't unstick.
   const jumping = useRef(false);
   const busy = store.busy;
-  const code = model.info?.kind === "code";
   const items = useMemo(() => buildRows(model.messages), [model.messages, model.rev]); // eslint-disable-line react-hooks/exhaustive-deps
   const virt = useVirtualizer({
     count: items.length,
@@ -184,7 +182,6 @@ export function Transcript({ store, compact, onRewind, lead }: { store: SessionS
                   <ToolGroup parts={row.parts} model={model} busy={busy} compact={!!compact} />
                 </div>
               )}
-              {code && !busy && !store.loading && vi.index === items.length - 1 && <ReadyToCommit store={store} />}
               {!busy && !store.loading && vi.index === items.length - 1 && (
                 <div className="msg msg--assistant msg--tools">
                   <AppRunning model={model} />
