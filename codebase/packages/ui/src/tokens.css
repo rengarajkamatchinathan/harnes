@@ -187,7 +187,7 @@
   --sidebar-bg: var(--gray-2);
   --bubble: var(--gray-3);
   --text: var(--gray-12);
-  --text-muted: oklch(0.730 0 0);
+  --text-muted: oklch(0.760 0 0);
   --text-faint: oklch(0.600 0 0);
   --accent: var(--accent-10);
   --accent-fg: oklch(0.170 0.020 195);

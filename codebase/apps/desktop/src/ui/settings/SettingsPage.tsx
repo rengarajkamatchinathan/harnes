@@ -11,7 +11,7 @@ import { t, type MsgKey } from "../../i18n";
 import { useApp, useAsync } from "../context";
 import { ProfileFooter } from "../Sidebar";
 import { coerce, controlFor, description, keySchema, matches, NAV_SECTIONS, sectionOf, SECTIONS, uiKeys, type Control, type KeyMeta, type SectionId } from "./schema";
-import { AccountSection, AppearanceSection, CapabilitiesSection, ConnectorsSection, DeveloperSection, GeneralSection, GenieSection, PrivacySection, UsageSection } from "./Sections";
+import { AccountSection, AppearanceSection, CapabilitiesSection, CodeSection, ConnectorsSection, DeveloperSection, GeneralSection, GenieSection, PrivacySection, UsageSection } from "./Sections";
 import { ProvidersSection, providerMeta } from "./ProvidersSection";
 import { ModelsSection } from "./ModelsSection";
 import { ModelLogsCard, ModelLogsPage } from "./ModelLogs";
@@ -49,6 +49,7 @@ const HAND_BUILT: { section: SectionId; label: MsgKey; hint?: MsgKey }[] = [
   { section: "appearance", label: "appearance.zoom", hint: "appearance.zoomHint" },
   { section: "appearance", label: "appearance.fontSize", hint: "appearance.fontSizeHint" },
   { section: "appearance", label: "appearance.chatFont", hint: "appearance.chatFontHint" },
+  { section: "code", label: "code.mascot.title", hint: "code.mascot.hint" },
   { section: "genie", label: "memory.saved" },
   { section: "models", label: "models.list", hint: "settings.lede.models" },
   { section: "models", label: "modelLogs.title", hint: "modelLogs.recordHint" },
@@ -100,6 +101,7 @@ export function SettingsPage() {
   const body: Record<SectionId, () => ReactNode> = {
     general: () => <GeneralSection updates={fields} onAccount={() => go("account")} />,
     appearance: () => <AppearanceSection />,
+    code: () => <CodeSection />,
     genie: () => (
       <>
         {fields}
@@ -227,6 +229,7 @@ export function SettingsPage() {
 export const SECTION_ICON: Record<SectionId, IconName> = {
   general: "settings",
   appearance: "palette",
+  code: "terminal",
   genie: "memory",
   models: "model",
   providers: "key",

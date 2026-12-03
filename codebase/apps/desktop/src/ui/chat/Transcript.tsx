@@ -149,6 +149,8 @@ export function Transcript({ store, compact, onRewind, lead }: { store: SessionS
         const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
         const down = el.scrollTop > lastTop.current;
         lastTop.current = el.scrollTop;
+        // Flags the header's scroll shadow (pure CSS via :has) without a re-render.
+        el.toggleAttribute("data-scrolled", el.scrollTop > 2);
         // Moving away from the bottom (scrollbar drag, touch) unsticks; scrolling down to the
         // very bottom re-sticks. Never re-stick on an upward move, however close to the end.
         // The jump animation's own scroll events are neither.

@@ -3,7 +3,10 @@
 import { useState, type ReactNode } from "react";
 import type { MemoryItem } from "@genie/protocol";
 import { applyAppearance, Badge, Banner, Button, Dialog, IconButton, Input, Segmented, Select, SettingRow, SettingsGroup, Stepper, Switch, Textarea, type ChatFont, type Density, type ThemePref } from "@genie/ui";
-import { formatCost, formatTokens, t } from "../../i18n";
+import { formatCost, formatTokens, t, type MsgKey } from "../../i18n";
+import { GenieMark } from "../GenieMark";
+import { MascotSprite } from "../code/CodeMascot";
+import { MASCOTS, NO_MASCOT, type MascotGroup } from "../code/mascots";
 import { errorKind, type CliInstall } from "../../platform";
 import { useApp, useAsync } from "../context";
 import { DeleteAllData } from "./ManageSections";
@@ -126,6 +129,66 @@ export function AppearanceSection() {
           <Select id="set-chat-font" value={a.chatFont} onChange={(v) => set({ chatFont: v as ChatFont })} options={(["default", "poppins", "dyslexia"] as const).map((f) => ({ value: f, label: t(`appearance.font.${f}`) }))} />
         </SettingRow>
       </SettingsGroup>
+    </>
+  );
+}
+
+const MASCOT_GROUPS: { id: MascotGroup; label: MsgKey }[] = [
+  { id: "cats", label: "code.mascot.cats" },
+  { id: "critters", label: "code.mascot.critters" },
+  { id: "genie", label: "code.mascot.genie" },
+];
+
+/** Settings → Code: which pixel mascot sits on the empty Code page. */
+export function CodeSection() {
+  const app = useApp();
+  const current = app.ui.codeMascot;
+  const pick = (id: string) => app.setUi({ codeMascot: id });
+  const option = (id: string, name: string, art: ReactNode) => (
+    <button key={id} type="button" role="radio" aria-checked={current === id} className={`mascot-pick__item ${current === id ? "is-on" : ""}`} onClick={() => pick(id)}>
+      <span className="mascot-pick__art">{art}</span>
+      <span className="mascot-pick__name">{name}</span>
+    </button>
+  );
+  const off = current === NO_MASCOT;
+  return (
+    <>
+    <SettingsGroup title={t("code.mascot.behaviour")}>
+      <SettingRow label={t("code.mascot.activity")} description={t("code.mascot.activityHint")}>
+        <Segmented
+          label={t("code.mascot.activity")}
+          value={app.ui.codeMascotActivity}
+          onChange={(v) => app.setUi({ codeMascotActivity: v })}
+          options={(["lively", "calm", "still"] as const).map((v) => ({ value: v, label: t(`code.mascot.activity.${v}`) }))}
+        />
+      </SettingRow>
+      <SettingRow label={t("code.mascot.entrance")} description={t("code.mascot.entranceHint")} htmlFor="set-mascot-entrance">
+        <Select
+          id="set-mascot-entrance"
+          disabled={off || app.ui.codeMascotActivity === "still"}
+          value={app.ui.codeMascotEntrance}
+          onChange={(v) => app.setUi({ codeMascotEntrance: v as typeof app.ui.codeMascotEntrance })}
+          options={(["random", "hop", "slide", "poof", "drop", "walk"] as const).map((v) => ({ value: v, label: t(`code.mascot.entrance.${v}`) }))}
+        />
+      </SettingRow>
+      <SettingRow label={t("code.mascot.perch")} description={t("code.mascot.perchHint")}>
+        <Button size="sm" disabled={off || app.ui.codeMascotPerch === 1} onClick={() => app.setUi({ codeMascotPerch: 1 })}>
+          {t("code.mascot.perchReset")}
+        </Button>
+      </SettingRow>
+    </SettingsGroup>
+    <SettingsGroup title={t("code.mascot.title")}>
+      <p className="muted mascot-pick__hint">{t("code.mascot.hint")}</p>
+      {MASCOT_GROUPS.map((g) => (
+        <div key={g.id} className="mascot-pick__group">
+          <div className="mascot-pick__label">{t(g.label)}</div>
+          <div className="mascot-pick" role="radiogroup" aria-label={t(g.label)}>
+            {MASCOTS.filter((m) => m.group === g.id).map((m) => option(m.id, m.name, <MascotSprite mascot={m} cell={3} />))}
+            {g.id === "genie" && option(NO_MASCOT, t("code.mascot.none"), <GenieMark size={30} state="still" />)}
+          </div>
+        </div>
+      ))}
+    </SettingsGroup>
     </>
   );
 }

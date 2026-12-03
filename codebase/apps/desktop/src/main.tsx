@@ -20,6 +20,9 @@ import { Root } from "./ui/Root";
 // Host OS from the webview itself (the engine's `os` is "mock" in the browser preview), so
 // CSS can size type for Windows' thinner font rendering from the first paint.
 if (/Windows/i.test(navigator.userAgent)) document.documentElement.dataset.platform = "windows";
+// On Windows the window is frameless (tauri.windows.conf.json): the app draws its own window
+// buttons (WindowControls.tsx) and keeps the top-right of the title strip free for them.
+if (/Windows/i.test(navigator.userAgent) && "__TAURI_INTERNALS__" in globalThis) document.documentElement.dataset.chrome = "custom";
 
 async function boot() {
   const platform = await detectPlatform();

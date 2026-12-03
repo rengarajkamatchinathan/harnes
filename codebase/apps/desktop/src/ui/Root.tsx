@@ -7,8 +7,9 @@ import { preloadOnIdle } from "../markdown/markdown";
 import { useApp } from "./context";
 import { Sidebar } from "./Sidebar";
 import { ChatView } from "./chat/ChatView";
-import { PANEL_ICON, RightPanel, activeTab, dockState, togglePanelTab } from "./panel/RightPanel";
+import { PANEL_ICON, RightPanel, activeTab, dockState, openTabs, togglePanelTab } from "./panel/RightPanel";
 import { DetailsPane } from "./panel/DetailsPane";
+import { WindowControls } from "./WindowControls";
 import { SettingsPage } from "./settings/SettingsPage";
 import { stepZoom } from "./settings/schema";
 import { FirstRun } from "./FirstRun";
@@ -197,7 +198,8 @@ function Shell() {
   const settingsOpen = ui.view === "settings";
   const sidebarHidden = overlay ? !drawerOpen : ui.sidebarCollapsed;
   const shell = useMemo<ShellState>(() => ({ width, overlay, narrow, drawerOpen, setDrawer, sidebarHidden, panelWidth, panelMax, sidebarMax }), [width, overlay, narrow, drawerOpen, sidebarHidden, panelWidth, panelMax, sidebarMax]);
-  const cls = ["shell", overlay ? "shell--overlay" : ui.sidebarCollapsed ? "shell--collapsed" : "", overlay && drawerOpen ? "shell--drawer" : "", narrow ? "shell--narrow" : ""].filter(Boolean).join(" ");
+  const panelExpanded = panelShown && !!ui.panelMaxed && openTabs(ui).includes(ui.panelMaxed);
+  const cls = ["shell", panelExpanded ? "shell--panel-max" : "", overlay ? "shell--overlay" : ui.sidebarCollapsed ? "shell--collapsed" : "", overlay && drawerOpen ? "shell--drawer" : "", narrow ? "shell--narrow" : ""].filter(Boolean).join(" ");
   return (
     <ShellContext.Provider value={shell}>
     <div className={cls} style={{ ["--sidebar-w" as string]: `${ui.sidebarWidth}px`, ["--panel-w" as string]: `${panelWidth}px` }}>
@@ -249,6 +251,7 @@ function Shell() {
           {detailsShown && <DetailsPane />}
         </div>
       )}
+      <WindowControls />
       {panelPill && (
         <button className="panel-pill" onClick={() => app.setUi({ panelMinimized: false })} title={t("panel.restore")}>
           <Icon name={pillTab ? PANEL_ICON[pillTab] : "panel"} size={14} />

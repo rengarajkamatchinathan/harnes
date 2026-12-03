@@ -71,6 +71,16 @@ export interface UiState {
   codeWorkspace: string;
   /** Permission mode new Code sessions start in (picked on the empty Code page). */
   codeMode: Mode;
+  /** The pixel mascot on the empty Code page (Settings → Code), or "none" for the Genie mark. */
+  codeMascot: string;
+  /** How much the session mascot moves on its own: Lively, Calm, or Still (no motion). */
+  codeMascotActivity: "lively" | "calm" | "still";
+  /** How it gets from the empty-page card down to the prompt input. */
+  codeMascotEntrance: "random" | "hop" | "slide" | "poof" | "drop" | "walk";
+  /** Its home spot along the input's top edge, 0 = left corner … 1 = right corner (drag to move). */
+  codeMascotPerch: number;
+  /** When it first appeared (ISO date), for the anniversary party hat. */
+  codeMascotSince: string;
   /** Open terminal ids per session, for reattach after a reload (05 §10). */
   terminals: Record<string, { id: string; title: string }[]>;
   /** OS notifications for paused asks when the window is in the background. */
@@ -139,6 +149,11 @@ const DEFAULT_UI: UiState = {
   hiddenWorkspaces: [],
   codeWorkspace: "",
   codeMode: "default",
+  codeMascot: "kit",
+  codeMascotActivity: "lively",
+  codeMascotEntrance: "random",
+  codeMascotPerch: 1,
+  codeMascotSince: "",
   terminals: {},
   osNotifications: true,
   completionSound: false,

@@ -13,6 +13,9 @@ import { SessionUsage } from "./Usage";
 import { ContextBanner } from "./ContextMeter";
 import { CodeProjectPicker, folderName, NewProject, TitlebarControls } from "../Sidebar";
 import { GenieMark } from "../GenieMark";
+import { CodeMascot } from "../code/CodeMascot";
+import { ComposerMascot } from "../code/ComposerMascot";
+import { NO_MASCOT } from "../code/mascots";
 import { useShell } from "../shell";
 import { DockToggles, dockState } from "../panel/RightPanel";
 import { sameWorkspace } from "../../state/app";
@@ -237,8 +240,8 @@ function EmptyCode({ noProvider }: { noProvider: boolean }) {
       </Header>
       <div className="hero hero--code">
         <div className="folder-card">
-          <span className="hero__mark folder-card__mark" aria-hidden>
-            <GenieMark size={30} />
+          <span className="folder-card__mark folder-card__mark--kit" aria-hidden>
+            <CodeMascot id={app.ui.codeMascot} />
           </span>
           <div className="folder-card__box folder-card__box--picker">
             <CodeProjectPicker app={app} variant="card" />
@@ -499,6 +502,7 @@ function SessionView({ id }: { id: string }) {
       )}
 
       <div className="chat__bottom">
+        {code && app.ui.codeMascot !== NO_MASCOT && !elsewhere && <ComposerMascot key={store.id} store={store} />}
         {m.subagents.size > 0 && (
           <div className="subagents">
             {[...m.subagents.values()].map((s) => (

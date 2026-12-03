@@ -219,7 +219,7 @@ export function RightPanel() {
                     <Icon name={PANEL_ICON[x]} size={15} />
                     <span className="pane__title">{tabLabel(x)}</span>
                     <span className="grow" data-tauri-drag-region={i === 0 || undefined} />
-                    <IconButton icon={maxed === x ? "minimize" : "expand"} size="sm" label={maxed === x ? t("panel.restore") : t("panel.maximize")} onClick={() => app.setUi({ panelMaxed: maxed === x ? null : x })} />
+                    <IconButton icon={maxed === x ? "minimize" : "expand"} size="sm" label={maxed === x ? t("panel.restore") : t("panel.expand")} onClick={() => app.setUi({ panelMaxed: maxed === x ? null : x })} />
                     <IconButton icon="x" size="sm" label={t("panel.closeTab", { name: tabLabel(x) })} onClick={() => closePane(app, x)} />
                   </div>
                 )}

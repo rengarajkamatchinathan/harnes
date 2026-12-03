@@ -21,8 +21,8 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: 2px solid color-mix(in oklch, var(--focus-ring) 65%, transparent);
+  outline-offset: 1px;
 }
 
 .g-sr-only {
@@ -122,6 +122,8 @@ body {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+/* Windows (Segoe-era rendering) draws strokes thinner than macOS at the same width. */
+:root[data-platform="windows"] .g-icon { stroke-width: 1.9; }
 
 /* ---------- Inputs ---------- */
 .g-input,

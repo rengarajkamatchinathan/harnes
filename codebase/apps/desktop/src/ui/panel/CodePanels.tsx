@@ -3,7 +3,7 @@
 // TerminalPanel.tsx.
 import { useMemo, useState } from "react";
 import type { CheckpointEntry, CommitThen, FileChange, FileNode } from "@genie/protocol";
-import { Badge, Button, EmptyState, Icon, Input, Menu, Segmented } from "@genie/ui";
+import { Badge, Button, EmptyState, Icon, IconButton, Input, Menu, Segmented } from "@genie/ui";
 import { t } from "../../i18n";
 import { highlight } from "../../markdown/markdown";
 import { useApp, useAsync, useSession } from "../context";
@@ -144,42 +144,143 @@ export function ChangesPanel({ sessionId }: { sessionId: string }) {
   );
 }
 
+type Change = FileChange["change"];
+type TreeEntry = { node: FileNode; depth: number; change?: Change };
+
+/** Folders first, then files, each alphabetical (case-insensitive), as in an editor's tree. */
+function sortTree(nodes: FileNode[]): Map<string, FileNode[]> {
+  const kids = new Map<string, FileNode[]>();
+  for (const n of nodes) {
+    const i = n.path.lastIndexOf("/");
+    const parent = i < 0 ? "" : n.path.slice(0, i);
+    (kids.get(parent) ?? kids.set(parent, []).get(parent)!).push(n);
+  }
+  for (const list of kids.values()) list.sort((a, b) => Number(b.dir) - Number(a.dir) || a.path.localeCompare(b.path, undefined, { sensitivity: "base" }));
+  return kids;
+}
+
+/** Visible rows: children of expanded folders; while filtering, every match plus its ancestors. */
+function visibleRows(kids: Map<string, FileNode[]>, expanded: Set<string>, filter: string, changes: Map<string, Change>): TreeEntry[] {
+  const q = filter.trim().toLowerCase();
+  const keep = new Set<string>();
+  if (q)
+    for (const list of kids.values())
+      for (const n of list)
+        if (n.path.toLowerCase().includes(q)) {
+          const parts = n.path.split("/");
+          for (let i = 1; i <= parts.length; i++) keep.add(parts.slice(0, i).join("/"));
+        }
+  const out: TreeEntry[] = [];
+  const walk = (parent: string, depth: number) => {
+    for (const n of kids.get(parent) ?? []) {
+      if (q && !keep.has(n.path)) continue;
+      out.push({ node: n, depth, change: changes.get(n.path) });
+      if (n.dir && (q || expanded.has(n.path))) walk(n.path, depth + 1);
+      if (out.length >= 3000) return;
+    }
+  };
+  walk("", 0);
+  return out;
+}
+
 export function FilesPanel({ sessionId }: { sessionId: string }) {
   const app = useApp();
   const tree = useAsync(() => app.client.files.tree({ session_id: sessionId }), [sessionId]);
   const status = useAsync(() => app.client.git.status({ session_id: sessionId }), [sessionId]);
   const [open, setOpen] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [treeShown, setTreeShown] = useState(true);
   const file = useAsync(() => (open ? app.client.files.read({ session_id: sessionId, path: open }) : Promise.resolve(null)), [sessionId, open]);
-  const marks = new Map((status.data?.files ?? []).map((f) => [f.path, MARK[f.change] ?? ""]));
-  const nodes: FileNode[] = (tree.data?.nodes ?? []).filter((n) => !filter || n.path.toLowerCase().includes(filter.toLowerCase()));
+
+  const kids = useMemo(() => sortTree(tree.data?.nodes ?? []), [tree.data]);
+  // A changed file marks itself and every folder above it (the dot in the tree).
+  const changes = useMemo(() => {
+    const m = new Map<string, Change>();
+    for (const f of status.data?.files ?? []) {
+      m.set(f.path, f.change);
+      const parts = f.path.split("/");
+      for (let i = 1; i < parts.length; i++) {
+        const dir = parts.slice(0, i).join("/");
+        if (!m.has(dir)) m.set(dir, "modified");
+      }
+    }
+    return m;
+  }, [status.data]);
+  const rows = useMemo(() => visibleRows(kids, expanded, filter, changes), [kids, expanded, filter, changes]);
+
   if (tree.error) return <EmptyState icon="folder" title={t("files.unavailable")} hint={app.describeError(tree.error)} />;
-  if (open)
-    return (
-      <div className="stack panel-pad">
-        <div className="row">
-          <Button size="sm" icon="chevronLeft" onClick={() => setOpen(null)}>
-            {t("settings.back")}
-          </Button>
-          <code className="grow">{open}</code>
-        </div>
-        {file.data?.text != null ? <pre className="code" dangerouslySetInnerHTML={{ __html: highlight(file.data.text, open.split(".").pop()) }} /> : <div className="muted">{file.loading ? t("common.loading") : `${file.data?.size ?? 0} bytes (binary)`}</div>}
-      </div>
-    );
+
+  const toggle = (path: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(path)) next.add(path);
+      return next;
+    });
+  const name = (p: string) => p.split("/").pop() ?? p;
+
   return (
-    <div className="stack panel-pad">
-      <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("sidebar.search")} aria-label={t("sidebar.search")} />
-      {!nodes.length && (tree.loading ? <div className="muted">{t("common.loading")}</div> : <EmptyState icon="folder" title={filter ? t("sidebar.noResults") : t("files.empty")} />)}
-      <ul className="tree">
-        {nodes.slice(0, 2000).map((n) => (
-          <li key={n.path} style={{ paddingLeft: (n.path.split("/").length - 1) * 12 }}>
-            <button className="list-button" disabled={n.dir} onClick={() => setOpen(n.path)}>
-              <Icon name={n.dir ? "folder" : "file"} /> {n.path.split("/").pop()}
-              {marks.get(n.path) && <Badge tone="warning">{marks.get(n.path)}</Badge>}
-            </button>
-          </li>
-        ))}
-      </ul>
+    <div className={`files-pane ${open ? "has-open" : ""} ${treeShown ? "" : "tree-hidden"}`}>
+      <div className="files-pane__preview">
+        {open ? (
+          <>
+            <div className="files-pane__filebar">
+              <Icon name="file" size={14} />
+              <span className="files-pane__filename" title={open}>
+                {name(open)}
+              </span>
+              <span className="files-pane__filepath">{open.includes("/") ? open.slice(0, open.lastIndexOf("/")) : ""}</span>
+              <span className="grow" />
+              <IconButton icon="x" size="sm" label={t("files.closeFile")} onClick={() => setOpen(null)} />
+            </div>
+            <div className="files-pane__content">
+              {file.data?.text != null ? (
+                <pre className="files-pane__code" dangerouslySetInnerHTML={{ __html: highlight(file.data.text, open.split(".").pop()) }} />
+              ) : (
+                <div className="muted panel-pad">{file.loading ? t("common.loading") : `${file.data?.size ?? 0} bytes (binary)`}</div>
+              )}
+            </div>
+          </>
+        ) : (
+          <EmptyState icon="folder" title={t("files.openTitle")} hint={t("files.openHint")} />
+        )}
+      </div>
+      <div className="files-pane__toolbar">
+        <span className="grow" />
+        <IconButton icon="minimize" size="sm" label={t("files.collapseAll")} disabled={!expanded.size} onClick={() => setExpanded(new Set())} />
+        <IconButton icon="list" size="sm" className={treeShown ? "is-on" : ""} aria-pressed={treeShown} label={t("files.toggleTree")} onClick={() => setTreeShown((v) => !v)} />
+      </div>
+      {treeShown && (
+        <div className="files-pane__side">
+            <label className="files-pane__filter">
+              <Icon name="search" size={14} />
+              <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("files.filter")} aria-label={t("files.filter")} spellCheck={false} />
+            </label>
+            <div className="files-pane__tree" role="tree" aria-label={t("files.title")}>
+              {!rows.length && (tree.loading ? <div className="muted panel-pad">{t("common.loading")}</div> : <div className="muted panel-pad">{filter ? t("sidebar.noResults") : t("files.empty")}</div>)}
+              {rows.map(({ node: n, depth, change }) => {
+                const isOpen = n.dir && (!!filter.trim() || expanded.has(n.path));
+                return (
+                  <button
+                    key={n.path}
+                    role="treeitem"
+                    aria-expanded={n.dir ? isOpen : undefined}
+                    aria-selected={open === n.path}
+                    className={`files-row ${open === n.path ? "is-active" : ""} ${change ? `is-${change}` : ""} ${name(n.path).startsWith(".") ? "is-dot" : ""}`}
+                    style={{ paddingLeft: 8 + depth * 14 }}
+                    onClick={() => (n.dir ? toggle(n.path) : setOpen(n.path))}
+                    title={n.path}
+                  >
+                    <span className="files-row__chev">{n.dir && <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={12} />}</span>
+                    {!n.dir && <Icon name="file" size={14} />}
+                    <span className="files-row__name">{name(n.path)}</span>
+                    {change && (n.dir ? <span className="files-row__dot" aria-label={change} /> : <span className="files-row__mark">{MARK[change] ?? ""}</span>)}
+                  </button>
+                );
+              })}
+            </div>
+        </div>
+      )}
     </div>
   );
 }
