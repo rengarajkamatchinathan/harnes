@@ -71,7 +71,7 @@ export interface UiState {
   codeWorkspace: string;
   /** Permission mode new Code sessions start in (picked on the empty Code page). */
   codeMode: Mode;
-  /** The pixel mascot on the empty Code page (Settings → Code), or "none" for the Genie mark. */
+  /** The Code mascot: "penguin" (the coder penguin), or "none" for the Genie mark (Settings → Code). */
   codeMascot: string;
   /** How much the session mascot moves on its own: Lively, Calm, or Still (no motion). */
   codeMascotActivity: "lively" | "calm" | "still";
@@ -149,7 +149,7 @@ const DEFAULT_UI: UiState = {
   hiddenWorkspaces: [],
   codeWorkspace: "",
   codeMode: "default",
-  codeMascot: "kit",
+  codeMascot: "penguin",
   codeMascotActivity: "lively",
   codeMascotEntrance: "random",
   codeMascotPerch: 1,

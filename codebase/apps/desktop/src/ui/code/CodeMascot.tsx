@@ -1,77 +1,120 @@
-// The pixel mascots (picked in Settings → Code). Each colour is one <path> of unit squares
-// (crisp edges), so a sprite is a handful of nodes. `MascotSprite` draws one with optional
-// eye states and props; `CodeMascot` is the one on the empty Code page, which bobs, blinks and
-// dozes, and hands its screen position to the session's mascot so it can jump down to the
-// prompt input (ComposerMascot.tsx). Motion lives in app.css (.kit, .cm).
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+// The coder penguin: a charcoal penguin in orange studio headphones on a hoverboard, drawn as
+// one shaded SVG. `PenguinSprite` draws it with eye states, pixel props and an optional "vibe"
+// (head nods on the beat, music notes); `CodeMascot` is the one on the empty Code page, which
+// floats, blinks and dozes, and hands its screen position to the session's mascot so it can
+// jump down to the prompt input (ComposerMascot.tsx). Motion lives in app.css (.pg, .cm).
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { GenieMark } from "../GenieMark";
-import { anchorsOf, DEFAULT_MASCOT, EYES, mascotById, NO_MASCOT, PALETTE, placeProp, PROPS, type Mascot, type PropId } from "./mascots";
+import { ANCHORS, NO_MASCOT, PALETTE, PENGUIN_BOX, placeProp, PROPS, type PropId } from "./mascots";
 
 interface Layer {
   d: string;
   fill: string;
-  cls?: string;
 }
 
-/** Per-colour paths for a grid drawn at (ox, oy). */
-function layersOf(grid: string[], ox: number, oy: number, eyes: boolean): Layer[] {
+/** One path per colour for a prop's pixel grid. */
+function layersOf(grid: string[]): Layer[] {
   const paths = new Map<string, string>();
   grid.forEach((row, y) =>
     [...row].forEach((c, x) => {
       if (!PALETTE[c]) return;
-      paths.set(c, `${paths.get(c) ?? ""}M${x + ox} ${y + oy}h1.02v1.02h-1.02z`);
+      paths.set(c, `${paths.get(c) ?? ""}M${x} ${y}h1.02v1.02h-1.02z`);
     }),
   );
-  return [...paths].map(([c, d]) => ({ d, fill: PALETTE[c], cls: eyes && EYES.has(c) ? "kit__eye" : c === "q" ? "kit__cur" : undefined }));
-}
-
-const bodies = new Map<string, { body: Layer[]; eyes: Layer[] }>();
-function bodyOf(m: Mascot) {
-  const hit = bodies.get(m.id);
-  if (hit) return hit;
-  const a = anchorsOf(m);
-  const all = layersOf(m.grid, a.ox, a.oy, true);
-  const b = { body: all.filter((l) => l.cls !== "kit__eye"), eyes: all.filter((l) => l.cls === "kit__eye") };
-  bodies.set(m.id, b);
-  return b;
+  return [...paths].map(([c, d]) => ({ d, fill: PALETTE[c] }));
 }
 
 const propLayers = new Map<PropId, Layer[]>();
 function propOf(id: PropId): Layer[] {
   let l = propLayers.get(id);
-  if (!l) propLayers.set(id, (l = layersOf(PROPS[id].grid, 0, 0, false)));
+  if (!l) propLayers.set(id, (l = layersOf(PROPS[id].grid)));
   return l;
 }
 
-const X_EYE = ["k.k", ".k.", "k.k"];
+/** The thruster glow, sparks and board edge light. */
+const GLOW = "#FFC36B";
+/** The penguin's silhouette, also its clip path. */
+const BODY = "M200 92 C262 92 292 150 292 222 C292 286 254 324 200 324 C146 324 108 286 108 222 C108 150 138 92 200 92 Z";
+const BELLY = "M200 150 C236 130 262 152 258 190 C268 230 258 300 200 312 C142 300 132 230 142 190 C138 152 164 130 200 150 Z";
+const EYE_X = [176, 224];
+const EYE_Y = 182;
 
 export type EyeState = "open" | "droopy" | "x" | "swirl";
 
 export interface SpriteProps {
-  mascot: Mascot;
-  /** Screen px per pixel. */
-  cell?: number;
-  /** Eyes shut and "z z". */
+  /** Width and height of the sprite box in screen px. */
+  size?: number;
+  /** Eyes shut, flames low, "z z". */
   asleep?: boolean;
   /** Eyes look left (-1) … right (1). */
   eyeShift?: number;
   eyes?: EyeState;
   props?: PropId[];
+  /** Nod to the music: head bob, tapping flipper, notes from the headphones. */
+  vibe?: boolean;
 }
 
-/** One mascot. The <svg> overflows its box so hats and bubbles can stick out. */
-export function MascotSprite({ mascot, cell = 3, asleep = false, eyeShift = 0, eyes = "open", props = [] }: SpriteProps) {
-  const a = anchorsOf(mascot);
-  const { body, eyes: eyeLayers } = bodyOf(mascot);
+function Eyes({ uid, eyes, asleep, shift }: { uid: string; eyes: EyeState; asleep: boolean; shift: number }) {
+  if (eyes === "x")
+    return (
+      <g stroke="#17171B" strokeWidth={4.5} strokeLinecap="round">
+        {EYE_X.map((x) => (
+          <path key={x} d={`M${x - 8} ${EYE_Y - 8} L${x + 8} ${EYE_Y + 8} M${x + 8} ${EYE_Y - 8} L${x - 8} ${EYE_Y + 8}`} />
+        ))}
+      </g>
+    );
+  if (eyes === "swirl")
+    return (
+      <g fill="none" stroke="#17171B" strokeWidth={2.6} strokeLinecap="round">
+        {EYE_X.map((x) => (
+          <g key={x} className="pg__swirl">
+            <path d={`M${x} ${EYE_Y} m-1 0 a1 1 0 1 1 2 0 a3 3 0 1 1 -6 0 a5 5 0 1 1 10 0 a7 7 0 1 1 -14 0`} />
+          </g>
+        ))}
+      </g>
+    );
+  if (asleep)
+    return (
+      <g fill="none" stroke="#17171B" strokeWidth={3.5} strokeLinecap="round">
+        {EYE_X.map((x) => (
+          <path key={x} d={`M${x - 12} ${EYE_Y + 1} Q${x} ${EYE_Y + 10} ${x + 12} ${EYE_Y + 1}`} />
+        ))}
+      </g>
+    );
+  // Focused half-lids; droopy (late at night) pulls them lower.
+  const lid = eyes === "droopy" ? 12 : 4;
+  return (
+    <g className="pg__blink">
+      {EYE_X.map((x) => (
+        <g key={x}>
+          <ellipse cx={x} cy={EYE_Y} rx={13} ry={14} fill={`url(#${uid}-sclera)`} />
+          <g transform={`translate(${shift} 0)`}>
+            <circle cx={x + (x < 200 ? 2 : -2)} cy={EYE_Y + 3} r={8.5} fill={`url(#${uid}-iris)`} />
+            <circle cx={x + (x < 200 ? 5 : 1)} cy={EYE_Y - 1} r={3} fill="#FFFFFF" />
+            <circle cx={x + (x < 200 ? -1 : -5)} cy={EYE_Y + 7} r={1.3} fill="#FFFFFF" opacity={0.8} />
+          </g>
+          <path d={`M${x - 15} ${EYE_Y - 2 + lid} Q${x} ${EYE_Y - 18} ${x + 15} ${EYE_Y - 2 + lid} Q${x} ${EYE_Y - 8 + lid} ${x - 15} ${EYE_Y - 2 + lid} Z`} fill="#26262E" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** The penguin. The <svg> overflows its box so flames, hats and bubbles can stick out. */
+export function PenguinSprite({ size = 72, asleep = false, eyeShift = 0, eyes = "open", props = [], vibe = false }: SpriteProps) {
+  // Gradient and filter ids must be unique per sprite (several can be on screen at once).
+  const uid = `pg${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const ref = (name: string) => `url(#${uid}-${name})`;
+  const shift = Math.max(-1, Math.min(1, eyeShift)) * 4;
   const front = props.filter((p) => PROPS[p].slot === "front");
   const rest = props.filter((p) => PROPS[p].slot !== "front");
   const drawProp = (id: PropId) => {
-    const at = placeProp(a, id);
+    const at = placeProp(ANCHORS, id);
     return (
       // Placement on the outer <g>; the inner one is free for CSS animation (a CSS transform
       // would replace the transform attribute).
       <g key={id} transform={`translate(${at.x} ${at.y})`}>
-        <g className={`kit__prop kit__prop--${PROPS[id].slot}`}>
+        <g className={`pg__prop pg__prop--${PROPS[id].slot}`}>
           {propOf(id).map((l) => (
             <path key={l.fill} d={l.d} style={{ fill: l.fill }} />
           ))}
@@ -79,37 +122,181 @@ export function MascotSprite({ mascot, cell = 3, asleep = false, eyeShift = 0, e
       </g>
     );
   };
-  const marked = eyes === "x" || eyes === "swirl";
+  const propGroup = (ids: PropId[]) =>
+    ids.length > 0 && (
+      <g transform={`translate(${PENGUIN_BOX.x} ${PENGUIN_BOX.y}) scale(${PENGUIN_BOX.cell})`} shapeRendering="crispEdges">
+        {ids.map(drawProp)}
+      </g>
+    );
+  const span = ANCHORS.size * PENGUIN_BOX.cell;
   return (
-    <span className={`kit ${asleep ? "kit--asleep" : ""}`} aria-hidden>
-      <svg width={a.size * cell} height={a.size * cell} viewBox={`0 0 ${a.size} ${a.size}`} shapeRendering="crispEdges">
-        <g className="kit__sprite">
-          {body.map((l) => (
-            <path key={l.fill + (l.cls ?? "")} d={l.d} className={l.cls} style={{ fill: l.fill }} />
-          ))}
-          {!marked && (
-            <g transform={`translate(${Math.max(-1, Math.min(1, eyeShift)) * 0.7} 0)`}>
-              {eyeLayers.map((l) => (
-                <path key={l.fill} d={l.d} className={`kit__eye ${eyes === "droopy" ? "kit__eye--droopy" : ""}`} style={{ fill: l.fill }} />
-              ))}
+    <span className={`pg ${asleep ? "pg--asleep" : ""} ${vibe && !asleep ? "pg--vibe" : ""}`} aria-hidden>
+      <svg width={size} height={size} viewBox={`${PENGUIN_BOX.x} ${PENGUIN_BOX.y} ${span} ${span}`}>
+        <defs>
+          <radialGradient id={`${uid}-body`} cx="32%" cy="24%" r="80%">
+            <stop offset="0" stopColor="#80808F" />
+            <stop offset=".35" stopColor="#3C3C47" />
+            <stop offset=".75" stopColor="#22222A" />
+            <stop offset="1" stopColor="#101014" />
+          </radialGradient>
+          <radialGradient id={`${uid}-belly`} cx="42%" cy="28%" r="80%">
+            <stop offset="0" stopColor="#FFFFFF" />
+            <stop offset=".55" stopColor="#F6F1EA" />
+            <stop offset=".85" stopColor="#E2D6C8" />
+            <stop offset="1" stopColor="#BFAF9E" />
+          </radialGradient>
+          <radialGradient id={`${uid}-bounce`} cx="55%" cy="100%" r="60%">
+            <stop offset="0" stopColor="#FF8A3C" stopOpacity=".75" />
+            <stop offset="1" stopColor="#FF8A3C" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id={`${uid}-beak`} cx="35%" cy="25%" r="85%">
+            <stop offset="0" stopColor="#FFD58C" />
+            <stop offset=".6" stopColor="#F2992E" />
+            <stop offset="1" stopColor="#C0620E" />
+          </radialGradient>
+          <radialGradient id={`${uid}-iris`} cx="40%" cy="35%" r="70%">
+            <stop offset="0" stopColor="#5A3E2A" />
+            <stop offset=".6" stopColor="#22160E" />
+            <stop offset="1" stopColor="#0A0705" />
+          </radialGradient>
+          <radialGradient id={`${uid}-sclera`} cx="45%" cy="40%" r="70%">
+            <stop offset="0" stopColor="#FFFFFF" />
+            <stop offset="1" stopColor="#D9D4CE" />
+          </radialGradient>
+          <linearGradient id={`${uid}-band`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#8A8A96" />
+            <stop offset=".45" stopColor="#2E2E36" />
+            <stop offset="1" stopColor="#4C4C57" />
+          </linearGradient>
+          <radialGradient id={`${uid}-cup`} cx="32%" cy="25%" r="85%">
+            <stop offset="0" stopColor="#FFB27A" />
+            <stop offset=".5" stopColor="#F2762E" />
+            <stop offset="1" stopColor="#A9440F" />
+          </radialGradient>
+          <linearGradient id={`${uid}-deck`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#FFB078" />
+            <stop offset="1" stopColor="#E8641E" />
+          </linearGradient>
+          <linearGradient id={`${uid}-side`} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#5E2406" />
+            <stop offset=".5" stopColor="#B0480F" />
+            <stop offset="1" stopColor="#5E2406" />
+          </linearGradient>
+          <linearGradient id={`${uid}-flame`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#FFFFFF" />
+            <stop offset=".25" stopColor={GLOW} />
+            <stop offset="1" stopColor={GLOW} stopOpacity="0" />
+          </linearGradient>
+          <clipPath id={`${uid}-clip`}>
+            <path d={BODY} />
+          </clipPath>
+          <filter id={`${uid}-blur`} x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="6" />
+          </filter>
+          <filter id={`${uid}-soft`} x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="2.5" />
+          </filter>
+          <filter id={`${uid}-grain`}>
+            <feTurbulence type="fractalNoise" baseFrequency="1.3" numOctaves={2} result="n" />
+            <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .5 -.1" result="w" />
+            <feComposite in="w" in2="SourceGraphic" operator="in" />
+          </filter>
+        </defs>
+        <g className="pg__rig">
+          <g className="pg__bank">
+            {/* Thrusters: flames and sparks under the pads. */}
+            <g className="pg__flame">
+              <path d="M114 366 L142 366 L128 414 Z" fill={ref("flame")} filter={ref("soft")} />
             </g>
-          )}
-          {marked &&
-            a.eyes.map((e, i) => (
-              <g key={i} transform={`translate(${e.x - 1.5} ${e.y - 1.5})`}>
-                <rect x={0} y={0} width={3} height={3} style={{ fill: e.bg }} />
-                <g className={eyes === "swirl" ? "kit__swirl" : undefined}>
-                  {layersOf(X_EYE, 0, 0, false).map((l) => (
-                    <path key={l.fill} d={l.d} style={{ fill: e.color }} />
-                  ))}
+            <g className="pg__flame" style={{ animationDelay: "-.06s" }}>
+              <path d="M258 366 L286 366 L272 414 Z" fill={ref("flame")} filter={ref("soft")} />
+            </g>
+            <g fill={GLOW}>
+              <circle className="pg__spark" cx={126} cy={372} r={3} style={{ ["--dx" as string]: "-10px" }} />
+              <circle className="pg__spark" cx={131} cy={372} r={2.4} style={{ ["--dx" as string]: "6px", animationDelay: "-.3s" }} />
+              <circle className="pg__spark" cx={270} cy={372} r={3} style={{ ["--dx" as string]: "10px", animationDelay: "-.15s" }} />
+              <circle className="pg__spark" cx={275} cy={372} r={2.4} style={{ ["--dx" as string]: "-6px", animationDelay: "-.45s" }} />
+            </g>
+            {/* The board: side, pads, deck, glowing edge, grip tape. */}
+            <ellipse cx={200} cy={348} rx={146} ry={28} fill={ref("side")} />
+            <ellipse cx={128} cy={362} rx={24} ry={8} fill="#1E1E24" />
+            <ellipse cx={272} cy={362} rx={24} ry={8} fill="#1E1E24" />
+            <ellipse className="pg__led" cx={128} cy={364} rx={15} ry={4.5} fill={GLOW} filter={ref("soft")} />
+            <ellipse className="pg__led" cx={272} cy={364} rx={15} ry={4.5} fill={GLOW} filter={ref("soft")} />
+            <ellipse cx={200} cy={336} rx={146} ry={28} fill={ref("deck")} />
+            <ellipse className="pg__led" cx={200} cy={337} rx={146} ry={28} fill="none" stroke={GLOW} strokeWidth={2.5} strokeOpacity={0.8} />
+            <ellipse cx={200} cy={332} rx={126} ry={20} fill="#26262C" />
+            <ellipse cx={200} cy={332} rx={126} ry={20} fill="#26262C" filter={ref("grain")} opacity={0.5} />
+            <ellipse cx={200} cy={328} rx={74} ry={11} fill="#000000" opacity={0.45} filter={ref("soft")} />
+            <g className="pg__peng">
+              {/* Flippers behind the body: one taps along, one waves. */}
+              <g className="pg__drum">
+                <ellipse cx={118} cy={232} rx={22} ry={58} transform="rotate(18 118 232)" fill={ref("body")} />
+              </g>
+              <g className="pg__wave">
+                <ellipse cx={286} cy={198} rx={22} ry={58} transform="rotate(-40 286 198)" fill={ref("body")} />
+                <ellipse cx={296} cy={186} rx={8} ry={40} transform="rotate(-40 296 186)" fill="#FF8A3C" opacity={0.22} />
+              </g>
+              <path d={BODY} fill={ref("body")} />
+              {/* Light: board glow from below and right, cool fill from the left, belly. */}
+              <g clipPath={ref("clip")}>
+                <rect x={100} y={88} width={200} height={240} fill="#FFFFFF" filter={ref("grain")} opacity={0.12} />
+                <ellipse cx={290} cy={250} rx={34} ry={110} fill="#FF8A3C" opacity={0.3} filter={ref("blur")} />
+                <ellipse cx={104} cy={210} rx={16} ry={90} fill="#8FA8FF" opacity={0.22} filter={ref("blur")} />
+                <path d={BELLY} fill={ref("belly")} />
+                <path d={BELLY} fill={ref("bounce")} />
+                <ellipse cx={200} cy={148} rx={70} ry={16} fill="#000000" opacity={0.18} filter={ref("soft")} />
+                <ellipse cx={200} cy={330} rx={120} ry={22} fill="#FF8A3C" opacity={0.45} filter={ref("blur")} />
+              </g>
+              <ellipse cx={158} cy={122} rx={24} ry={11} transform="rotate(-30 158 122)" fill="#FFFFFF" opacity={0.22} filter={ref("soft")} />
+              <g className="pg__nod">
+                <Eyes uid={uid} eyes={eyes} asleep={asleep} shift={shift} />
+                <ellipse cx={154} cy={210} rx={11} ry={6} fill="#F49BB0" opacity={0.55} filter={ref("soft")} />
+                <ellipse cx={246} cy={210} rx={11} ry={6} fill="#F49BB0" opacity={0.55} filter={ref("soft")} />
+                <path d="M190 206 Q200 216 210 206 Q205 219 200 220 Q195 219 190 206 Z" fill="#A9520C" />
+                <path d="M184 198 Q200 186 216 198 Q208 211 200 213 Q192 211 184 198 Z" fill={ref("beak")} />
+                <ellipse cx={194} cy={195} rx={6} ry={2.5} fill="#FFFFFF" opacity={0.55} />
+                {/* Headphones: band, sliders, cushions, cups, LED. */}
+                <path d="M117 168 C110 58 290 58 283 168" fill="none" stroke={ref("band")} strokeWidth={13} strokeLinecap="round" />
+                <path d="M126 140 C128 80 272 80 274 140" fill="none" stroke="#FFFFFF" strokeOpacity={0.22} strokeWidth={2.5} />
+                <rect x={112} y={128} width={12} height={24} rx={4} fill="#9A9AA6" />
+                <rect x={276} y={128} width={12} height={24} rx={4} fill="#9A9AA6" />
+                <rect x={124} y={150} width={14} height={54} rx={7} fill="#17171B" />
+                <rect x={262} y={150} width={14} height={54} rx={7} fill="#17171B" />
+                <rect x={96} y={146} width={36} height={62} rx={17} fill={ref("cup")} />
+                <rect x={268} y={146} width={36} height={62} rx={17} fill={ref("cup")} />
+                <ellipse cx={113} cy={177} rx={9} ry={16} fill="none" stroke="#7A2E08" strokeOpacity={0.5} strokeWidth={2} />
+                <ellipse cx={287} cy={177} rx={9} ry={16} fill="none" stroke="#7A2E08" strokeOpacity={0.5} strokeWidth={2} />
+                <ellipse cx={106} cy={160} rx={4} ry={8} fill="#FFFFFF" opacity={0.45} />
+                <ellipse cx={278} cy={160} rx={4} ry={8} fill="#FFFFFF" opacity={0.45} />
+                <circle className="pg__led" cx={296} cy={198} r={3} fill={GLOW} />
+              </g>
+              <ellipse cx={174} cy={324} rx={23} ry={9} fill={ref("beak")} />
+              <ellipse cx={226} cy={324} rx={23} ry={9} fill={ref("beak")} />
+              <path d="M166 322 L164 330 M176 321 L176 331 M234 322 L236 330 M224 321 L224 331" stroke="#A9520C" strokeWidth={1.6} strokeLinecap="round" opacity={0.7} />
+            </g>
+            {propGroup(rest)}
+            {propGroup(front)}
+            {/* Music notes drift up from the headphones while it vibes. */}
+            <g className="pg__notes" fill="#E8641E" stroke="#E8641E" strokeWidth={3} strokeLinecap="round">
+              <g transform="translate(312 140)">
+                <g className="pg__note">
+                  <ellipse cx={0} cy={0} rx={7} ry={5.5} transform="rotate(-20)" stroke="none" />
+                  <path d="M6 -2 V-24 L16 -20" fill="none" />
                 </g>
               </g>
-            ))}
-          {rest.map(drawProp)}
-          {front.map(drawProp)}
+              <g transform="translate(86 150)">
+                <g className="pg__note" style={{ ["--dx" as string]: "-26px", animationDelay: "-1.4s" }}>
+                  <ellipse cx={0} cy={0} rx={7} ry={5.5} transform="rotate(-20)" stroke="none" />
+                  <ellipse cx={16} cy={-4} rx={7} ry={5.5} transform="rotate(-20 16 -4)" stroke="none" />
+                  <path d="M6 -2 V-24 L22 -28 V-6" fill="none" />
+                </g>
+              </g>
+            </g>
+          </g>
         </g>
       </svg>
-      <span className="kit__z">z z</span>
+      <span className="pg__z">z z</span>
     </span>
   );
 }
@@ -126,7 +313,7 @@ export function takeHandoff(maxAgeMs = 8000): { left: number; bottom: number } |
 /** How long without activity before the mascot falls asleep. */
 const DOZE_MS = 2 * 60_000;
 
-/** The empty-state mascot for the saved choice; "none" shows the Genie mark instead. */
+/** The empty-state mascot; "none" shows the Genie mark instead. */
 export function CodeMascot({ id }: { id: string }) {
   const [asleep, setAsleep] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
@@ -153,10 +340,9 @@ export function CodeMascot({ id }: { id: string }) {
     [],
   );
   if (id === NO_MASCOT) return <GenieMark size={30} />;
-  const m = mascotById(id) ?? mascotById(DEFAULT_MASCOT)!;
   return (
     <span ref={ref} className="kit-host">
-      <MascotSprite mascot={m} asleep={asleep} />
+      <PenguinSprite asleep={asleep} vibe />
     </span>
   );
 }

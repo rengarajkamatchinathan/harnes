@@ -1,4 +1,4 @@
-// The Code-session mascot: perched on the top edge of the stack above the prompt input
+// The Code-session mascot (the coder penguin): perched on the top edge of the stack above the prompt input
 // (Settings → Code). It arrives from the empty-page card (hop, slide, poof, drop or walk),
 // then lives there: patrols, peeks, stretches, hangs off the corner, loafs and sleeps when you
 // step away; follows your text cursor with its eyes, bops as you type, hops when you send,
@@ -6,15 +6,15 @@
 // clicks make it dizzy) and dragged to a new spot. It reacts to the agent: thinking bubble,
 // a prop per tool, running or typing while it writes, waving at approvals, a backflip when a
 // turn finishes, ✕ eyes on errors, juggling on long tasks. Hats and coffee follow the clock
-// and calendar; now and then another critter walks by. Activity: Lively, Calm or Still.
+// and calendar. Activity: Lively, Calm or Still.
 // Rules live in mascotBrain.ts, drawing in CodeMascot.tsx, motion in app.css (.cm).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { SessionStore } from "../../state/session";
 import { isBusy } from "../../state/sessionModel";
 import { useApp } from "../context";
-import { MascotSprite, takeHandoff, type EyeState } from "./CodeMascot";
+import { PenguinSprite, takeHandoff, type EyeState } from "./CodeMascot";
 import { agentMood, ambient } from "./mascotBrain";
-import { anchorsOf, DEFAULT_MASCOT, MASCOTS, mascotById, type Mascot, type PropId } from "./mascots";
+import { ANCHORS, type PropId } from "./mascots";
 
 /** Screen px per sprite pixel. */
 const CELL = 3;
@@ -31,10 +31,6 @@ interface Reaction {
   n: number;
 }
 type Gait = "walk" | "run";
-
-/** When another critter last walked by (rare: at most every ten minutes). */
-let lastVisitor = 0;
-const VISITOR_GAP_MS = 10 * 60_000;
 
 const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
 
@@ -81,12 +77,11 @@ function useReducedMotion(): boolean {
 export function ComposerMascot({ store }: { store: SessionStore }) {
   const app = useApp();
   const m = store.model;
-  const mascot = mascotById(app.ui.codeMascot) ?? mascotById(DEFAULT_MASCOT)!;
   const reduced = useReducedMotion();
   const level = reduced ? "still" : app.ui.codeMascotActivity;
   const lively = level === "lively";
   const still = level === "still";
-  const spriteW = anchorsOf(mascot).size * CELL;
+  const spriteW = ANCHORS.size * CELL;
 
   const trackRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -245,8 +240,7 @@ export function ComposerMascot({ store }: { store: SessionStore }) {
   const [dragging, setDragging] = useState(false);
   const draggingRef = useRef(false);
 
-  // ── Idle life: patrol, peek, stretch, hang, and the occasional visitor. ──
-  const [visitor, setVisitor] = useState<Mascot | null>(null);
+  // ── Idle life: patrol, peek, stretch, hang. ──
   const canWander = mood.kind === "idle" && !still && drowsy === "awake" && !dragging && !hidden && trackW > 0;
   useEffect(() => {
     if (!canWander) return;
@@ -295,15 +289,6 @@ export function ComposerMascot({ store }: { store: SessionStore }) {
             setPos({ x: null, ms: 0, gait: null });
           }),
       ],
-      [
-        lively ? 0.15 : 0,
-        () => {
-          if (Date.now() - lastVisitor < VISITOR_GAP_MS) return behaviours[0][1]();
-          lastVisitor = Date.now();
-          const pool = MASCOTS.filter((v) => v.id !== mascot.id);
-          setVisitor(pool[Math.floor(Math.random() * pool.length)]);
-        },
-      ],
     ];
     const run = () => {
       const total = behaviours.reduce((s, [w]) => s + w, 0);
@@ -322,27 +307,7 @@ export function ComposerMascot({ store }: { store: SessionStore }) {
     schedule();
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canWander, lively, span, mascot.id]);
-
-  // The visitor walks across the whole edge; the two wave as it passes.
-  const visitorRef = useRef<HTMLSpanElement>(null);
-  const visitorDir = useRef<1 | -1>(1);
-  useLayoutEffect(() => {
-    const el = visitorRef.current;
-    if (!visitor || !el) return;
-    const fromLeft = xRef.current > trackW / 2;
-    visitorDir.current = fromLeft ? 1 : -1;
-    const [a, b] = fromLeft ? [-70, trackW + 20] : [trackW + 20, -70];
-    el.querySelector<HTMLElement>(".cm__flip")!.style.transform = fromLeft ? "" : "scaleX(-1)";
-    const anim = el.animate([{ left: `${a}px` }, { left: `${b}px` }], { duration: 9000, easing: "linear" });
-    const wave = window.setTimeout(() => react("wave", 1800), 3600);
-    anim.onfinish = () => setVisitor(null);
-    return () => {
-      anim.cancel();
-      window.clearTimeout(wave);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visitor]);
+  }, [canWander, lively, span]);
 
   // ── Agent moods that move: home on every change; run back and forth while it writes. ──
   const running = mood.kind === "write" && lively && !dragging && !hidden && trackW > 0;
@@ -613,7 +578,7 @@ export function ComposerMascot({ store }: { store: SessionStore }) {
         <span className="cm__clip">
           <span className="cm__flip">
             <span ref={bodyRef} className="cm__body">
-              <MascotSprite mascot={mascot} cell={CELL} asleep={asleep} eyes={eyes} eyeShift={eyeShift * facing} props={props} />
+              <PenguinSprite size={spriteW} asleep={asleep} eyes={eyes} eyeShift={eyeShift * facing} props={props} vibe={pose === "sit" && mood.kind === "idle" && lively} />
             </span>
           </span>
         </span>
@@ -633,15 +598,6 @@ export function ComposerMascot({ store }: { store: SessionStore }) {
           </span>
         )}
       </div>
-      {visitor && (
-        <span ref={visitorRef} className="cm-visitor cm--walk">
-          <span className="cm__flip">
-            <span className="cm__body">
-              <MascotSprite mascot={visitor} cell={CELL} />
-            </span>
-          </span>
-        </span>
-      )}
     </div>
   );
 }

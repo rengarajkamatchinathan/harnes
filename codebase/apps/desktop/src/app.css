@@ -325,25 +325,52 @@ code { font-size: 0.92em; }
 @keyframes genie-tick { to { transform: rotate(120deg); } }
 @media (prefers-reduced-motion: reduce) { .genie-mark * { animation: none !important; } }
 
-/* Kit, the Code empty-state mascot (code/CodeMascot.tsx): sits on the picker card's top edge,
-   bobs in two pixel steps, blinks, and dozes with "z z" after a spell of no activity. */
+/* The coder penguin (code/CodeMascot.tsx), on the picker card's top edge and above the prompt
+   input. It floats and banks on its hoverboard, thrusters flicker, it blinks; `--vibe` adds the
+   head nod, tapping flipper and music notes; asleep, the flames dim and "z z" rises. */
 .folder-card__mark--kit { top: auto; bottom: 100%; right: 10px; line-height: 0; }
-.kit__cur { animation: kit-cur 1s steps(1) infinite; }
-@keyframes kit-cur { 50% { opacity: 0; } }
-/* Settings → Code → Mascot: a grid of radio tiles, each with the live sprite. */
-.mascot-pick__hint { margin: 0 0 var(--space-3); }
-.mascot-pick__group + .mascot-pick__group { margin-top: var(--space-4); }
-.mascot-pick__label { font-size: var(--text-sm); color: var(--text-muted); margin-bottom: var(--space-2); }
-.mascot-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-2); }
-.mascot-pick__item { display: grid; justify-items: center; gap: 6px; padding: 12px 6px 10px; border: 1px solid var(--border-subtle); border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: var(--text-sm); cursor: pointer; }
-.mascot-pick__item:hover { background: var(--bg-hover, rgba(127, 127, 127, .08)); }
-.mascot-pick__item.is-on { border-color: var(--genie-accent); background: color-mix(in srgb, var(--genie-accent) 10%, transparent); }
-.mascot-pick__item:focus-visible { outline: 2px solid var(--genie-accent); outline-offset: 2px; }
-.mascot-pick__art { height: 60px; display: grid; place-items: end center; }
-.mascot-pick__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.kit__eye--droopy { animation: none; transform: scaleY(.5); }
-.kit__prop { transform-box: fill-box; transform-origin: 50% 100%; }
-.kit__swirl { transform-box: fill-box; transform-origin: center; animation: cm-spin .6s linear infinite; }
+.pg { position: relative; display: block; line-height: 0; }
+.pg svg { display: block; overflow: visible; }
+.pg__rig { animation: pg-float 2.4s ease-in-out infinite; }
+.pg__bank, .pg__peng, .pg__nod, .pg__drum, .pg__wave, .pg__blink, .pg__flame, .pg__note, .pg__prop, .pg__swirl { transform-box: fill-box; }
+.pg__bank { transform-origin: 50% 80%; animation: pg-bank 3.6s ease-in-out infinite; }
+.pg__peng { transform-origin: 50% 100%; animation: pg-squash 2.4s ease-in-out infinite; }
+.pg__nod { transform-origin: 50% 100%; }
+.pg__drum { transform-origin: 70% 8%; }
+.pg__wave { transform-origin: 15% 90%; }
+.pg__blink { transform-origin: center; animation: pg-blink 4.2s infinite; }
+.pg__flame { transform-origin: 50% 0; animation: pg-flame .13s ease-in-out infinite alternate; }
+.pg__spark { opacity: 0; animation: pg-spark .9s ease-in infinite; }
+.pg__led { animation: pg-led .6s ease-in-out infinite; }
+.pg__note { opacity: 0; }
+.pg__prop { transform-origin: 50% 100%; }
+.pg__swirl { transform-origin: center; animation: cm-spin .6s linear infinite; }
+.pg--vibe .pg__nod { animation: pg-nod .6s ease-in-out infinite; }
+.pg--vibe .pg__drum { animation: pg-drum .6s ease-in-out infinite; }
+.pg--vibe .pg__wave { animation: pg-wave 1.2s ease-in-out infinite; }
+.pg--vibe .pg__note { animation: pg-note 2.4s ease-out infinite; }
+.pg__z { position: absolute; right: -10px; top: -10px; font-size: 11px; font-weight: 600; line-height: 1; color: var(--text-muted); opacity: 0; pointer-events: none; }
+.pg--asleep .pg__rig { animation-duration: 4.8s; }
+.pg--asleep .pg__flame, .pg--asleep .pg__led { animation: none; opacity: .3; }
+.pg--asleep .pg__spark { animation: none; }
+.pg--asleep .pg__z { animation: pg-z 2.6s infinite; }
+@keyframes pg-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-20px); } }
+@keyframes pg-bank { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(2.5deg); } }
+@keyframes pg-squash { 0%, 100% { transform: scale(1.03, .96); } 45% { transform: scale(.98, 1.03); } }
+@keyframes pg-nod { 0%, 100% { transform: translateY(0) rotate(0); } 35% { transform: translateY(5px) rotate(-2.5deg); } }
+@keyframes pg-drum { 0%, 100% { transform: rotate(0); } 40% { transform: rotate(16deg); } }
+@keyframes pg-wave { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-20deg); } }
+@keyframes pg-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.08); } }
+@keyframes pg-flame { from { transform: scale(1, 1); opacity: .95; } to { transform: scale(.8, .72); opacity: .6; } }
+@keyframes pg-spark { 0% { transform: translate(0, 0); opacity: 1; } 100% { transform: translate(var(--dx, 0px), 54px); opacity: 0; } }
+@keyframes pg-led { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@keyframes pg-note { 0% { transform: translate(0, 0) scale(.6); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(var(--dx, 24px), -96px) rotate(18deg) scale(1.1); opacity: 0; } }
+@keyframes pg-z { 0% { opacity: 0; transform: translate(0, 4px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(8px, -12px); } }
+@media (prefers-reduced-motion: reduce) { .pg *, .pg__z { animation: none !important; } }
+/* Settings → Code → Mascot: the live penguin beside the description. */
+.mascot-preview { display: flex; align-items: flex-end; gap: var(--space-4); margin-bottom: var(--space-3); }
+.mascot-preview__art { flex: none; padding: 12px 8px 8px; }
+.mascot-preview__hint { margin: 0; }
 @keyframes cm-spin { to { transform: rotate(360deg); } }
 
 /* Session mascot (code/ComposerMascot.tsx): perched on the top edge of the stack above the
@@ -357,7 +384,7 @@ code { font-size: 0.92em; }
 .cm__clip, .cm__flip, .cm__body { display: block; }
 .cm--left .cm__flip { transform: scaleX(-1); }
 .cm__body { transform-origin: 50% 100%; transition: transform 200ms ease-out; }
-.cm .kit__z { display: none; }
+.cm .pg__z { display: none; }
 .cm--peek .cm__clip, .cm--duck .cm__clip { overflow: hidden; }
 .cm--stretch .cm__body { animation: cm-stretch 2s ease-in-out; }
 .cm--loaf .cm__body, .cm--sleep .cm__body { transform: scale(1.1, .8); }
@@ -371,8 +398,8 @@ code { font-size: 0.92em; }
 .cm--hop .cm__body, .cm--pet .cm__body { animation: cm-hop .45s ease-out; }
 .cm--held .cm__body { transform-origin: 50% 0; transform: translateY(6px) rotate(-10deg); }
 .cm--think .cm__body { animation: cm-tilt 3s ease-in-out infinite; }
-.cm--think .kit__prop--bubble, .cm--wave .kit__prop--bubble { animation: cm-float 1.4s ease-in-out infinite; }
-.cm--tool .kit__prop--hand { animation: cm-tool .4s steps(2, jump-none) infinite; }
+.cm--think .pg__prop--bubble, .cm--wave .pg__prop--bubble { animation: cm-float 1.4s ease-in-out infinite; }
+.cm--tool .pg__prop--hand { animation: cm-tool .4s steps(2, jump-none) infinite; }
 .cm--type .cm__body, .cm--juggle .cm__body { animation: cm-type .3s steps(2, jump-none) infinite; }
 /* Gaits last so walking wins over the pose underneath. */
 .cm--walk .cm__body, .cm--enter-walk .cm__body { animation: cm-walk .32s steps(2, jump-none) infinite; }
@@ -390,7 +417,7 @@ code { font-size: 0.92em; }
 @keyframes cm-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1px); } }
 @keyframes cm-tool { from { transform: translateY(0) rotate(0); } to { transform: translateY(-1px) rotate(-14deg); } }
 @keyframes cm-type { from { transform: translateY(0); } to { transform: translateY(-1px); } }
-.cm-z { position: absolute; right: -8px; top: -12px; font-size: 11px; font-weight: 600; line-height: 1; color: var(--text-muted); pointer-events: none; animation: kit-z 2.6s infinite; }
+.cm-z { position: absolute; right: -8px; top: -12px; font-size: 11px; font-weight: 600; line-height: 1; color: var(--text-muted); pointer-events: none; animation: pg-z 2.6s infinite; }
 .cm-fx { position: absolute; inset: 0; pointer-events: none; }
 .cm-fx i { position: absolute; display: block; opacity: 0; }
 .cm-fx--hearts i { bottom: 70%; width: 7px; height: 7px; background: #e5484d; clip-path: polygon(50% 100%, 0 40%, 0 15%, 25% 0, 50% 18%, 75% 0, 100% 15%, 100% 40%); animation: cm-rise 1.2s ease-out forwards; }
@@ -424,28 +451,9 @@ code { font-size: 0.92em; }
 .cm-puff i:nth-child(5) { --dx: -22px; --dy: 2px; }
 .cm-puff i:nth-child(6) { --dx: 22px; --dy: 2px; }
 @keyframes cm-puff { from { opacity: .9; transform: translate(0, 0) scale(.6); } to { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.3); } }
-.cm-visitor { position: absolute; bottom: 0; left: -70px; line-height: 0; pointer-events: none; }
 /* Still: no motion at all, only the pose and props. */
 .cm--still, .cm--still * { animation: none !important; transition: none !important; }
-@media (prefers-reduced-motion: reduce) { .cm *, .cm-visitor, .cm-puff i { animation: none !important; } }
-.kit { position: relative; display: block; line-height: 0; }
-.kit svg { display: block; overflow: visible; }
-.kit__o { fill: var(--genie-accent); }
-.kit__d { fill: color-mix(in srgb, var(--genie-accent) 72%, #000); }
-.kit__l { fill: color-mix(in srgb, var(--genie-accent) 45%, #fff); }
-.kit__p { fill: color-mix(in srgb, var(--genie-accent) 55%, #f6a3a3); }
-.kit__x { fill: #3a1d12; }
-.kit__eye { fill: #1c1a19; transform-box: fill-box; transform-origin: center; animation: kit-blink 4.2s infinite; }
-.kit__sprite { animation: kit-bob 2.4s steps(2, jump-none) infinite; }
-.kit__z { position: absolute; right: -10px; top: -10px; font-size: 11px; font-weight: 600; line-height: 1; color: var(--text-muted); opacity: 0; pointer-events: none; }
-.kit--asleep .kit__eye { animation: none; transform: scaleY(.18); }
-.kit--asleep .kit__sprite { animation: kit-breathe 3.6s ease-in-out infinite; transform-box: view-box; transform-origin: 50% 100%; }
-.kit--asleep .kit__z { animation: kit-z 2.6s infinite; }
-@keyframes kit-bob { from { transform: translateY(0); } to { transform: translateY(-.6px); } }
-@keyframes kit-blink { 0%, 90%, 100% { transform: scaleY(1); } 93% { transform: scaleY(.1); } }
-@keyframes kit-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.03, .96); } }
-@keyframes kit-z { 0% { opacity: 0; transform: translate(0, 4px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(8px, -12px); } }
-@media (prefers-reduced-motion: reduce) { .kit *, .kit__z { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .cm *, .cm-puff i { animation: none !important; } }
 
 .markdown .md > :first-child { margin-top: 0; }
 .markdown .md > :last-child { margin-bottom: 0; }

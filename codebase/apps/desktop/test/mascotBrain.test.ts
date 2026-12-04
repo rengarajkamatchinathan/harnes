@@ -1,7 +1,7 @@
-// The Code-session mascot's rules (ui/code/mascotBrain.ts) and the mascot catalogue.
+// The Code-session mascot's rules (ui/code/mascotBrain.ts) and the penguin's props.
 import { describe, expect, it } from "vitest";
 import { agentMood, ambient, LONG_TASK_MS, toolProp } from "../src/ui/code/mascotBrain";
-import { anchorsOf, MASCOTS, PALETTE, placeProp, PROPS } from "../src/ui/code/mascots";
+import { ANCHORS, PALETTE, placeProp, PROPS, type PropId } from "../src/ui/code/mascots";
 import { emptyModel, type MessageView, type SessionModel } from "../src/state/sessionModel";
 
 const model = (patch: Partial<SessionModel> = {}): SessionModel => ({ ...emptyModel("s1"), ...patch });
@@ -83,18 +83,20 @@ describe("ambient", () => {
   });
 });
 
-describe("mascot catalogue", () => {
-  it("uses only known colours and unique ids", () => {
-    expect(new Set(MASCOTS.map((m) => m.id)).size).toBe(MASCOTS.length);
-    for (const m of MASCOTS) for (const row of m.grid) for (const c of row) expect(c === "." || c in PALETTE, `${m.id}: ${c}`).toBe(true);
+describe("penguin props", () => {
+  it("use only known colours", () => {
     for (const [id, p] of Object.entries(PROPS)) for (const row of p.grid) for (const c of row) expect(c === "." || c in PALETTE, `${id}: ${c}`).toBe(true);
   });
-  it("finds eyes and places props near the head for every mascot", () => {
-    for (const m of MASCOTS) {
-      const a = anchorsOf(m);
-      expect(a.eyes.length, m.id).toBeGreaterThan(0);
-      const hat = placeProp(a, "santa");
-      expect(hat.y + PROPS.santa.grid.length - 1, m.id).toBe(a.top);
+  it("sit hats on the head and keep held and ground props inside the sprite box", () => {
+    const hat = placeProp(ANCHORS, "santa");
+    expect(hat.y + PROPS.santa.grid.length - 1).toBe(ANCHORS.top);
+    for (const id of Object.keys(PROPS) as PropId[]) {
+      const at = placeProp(ANCHORS, id);
+      const w = Math.max(...PROPS[id].grid.map((r) => r.length));
+      if (PROPS[id].slot === "bubble" || PROPS[id].slot === "hat") continue;
+      expect(at.x, id).toBeGreaterThanOrEqual(0);
+      expect(at.x + w, id).toBeLessThanOrEqual(ANCHORS.size + 2);
+      expect(at.y + PROPS[id].grid.length, id).toBeLessThanOrEqual(ANCHORS.size);
     }
   });
 });

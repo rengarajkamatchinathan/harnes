@@ -3,10 +3,9 @@
 import { useState, type ReactNode } from "react";
 import type { MemoryItem } from "@genie/protocol";
 import { applyAppearance, Badge, Banner, Button, Dialog, IconButton, Input, Segmented, Select, SettingRow, SettingsGroup, Stepper, Switch, Textarea, type ChatFont, type Density, type ThemePref } from "@genie/ui";
-import { formatCost, formatTokens, t, type MsgKey } from "../../i18n";
-import { GenieMark } from "../GenieMark";
-import { MascotSprite } from "../code/CodeMascot";
-import { MASCOTS, NO_MASCOT, type MascotGroup } from "../code/mascots";
+import { formatCost, formatTokens, t } from "../../i18n";
+import { PenguinSprite } from "../code/CodeMascot";
+import { NO_MASCOT, PENGUIN } from "../code/mascots";
 import { errorKind, type CliInstall } from "../../platform";
 import { useApp, useAsync } from "../context";
 import { DeleteAllData } from "./ManageSections";
@@ -133,26 +132,23 @@ export function AppearanceSection() {
   );
 }
 
-const MASCOT_GROUPS: { id: MascotGroup; label: MsgKey }[] = [
-  { id: "cats", label: "code.mascot.cats" },
-  { id: "critters", label: "code.mascot.critters" },
-  { id: "genie", label: "code.mascot.genie" },
-];
-
-/** Settings → Code: which pixel mascot sits on the empty Code page. */
+/** Settings → Code: the coder penguin on the empty Code page and the prompt input. */
 export function CodeSection() {
   const app = useApp();
-  const current = app.ui.codeMascot;
-  const pick = (id: string) => app.setUi({ codeMascot: id });
-  const option = (id: string, name: string, art: ReactNode) => (
-    <button key={id} type="button" role="radio" aria-checked={current === id} className={`mascot-pick__item ${current === id ? "is-on" : ""}`} onClick={() => pick(id)}>
-      <span className="mascot-pick__art">{art}</span>
-      <span className="mascot-pick__name">{name}</span>
-    </button>
-  );
-  const off = current === NO_MASCOT;
+  const off = app.ui.codeMascot === NO_MASCOT;
   return (
     <>
+    <SettingsGroup title={t("code.mascot.title")}>
+      <div className="mascot-preview">
+        <span className="mascot-preview__art">
+          <PenguinSprite size={88} vibe={!off} />
+        </span>
+        <p className="muted mascot-preview__hint">{t("code.mascot.hint")}</p>
+      </div>
+      <SettingRow label={t("code.mascot.show")} description={t("code.mascot.showHint")}>
+        <Switch checked={!off} onChange={(v) => app.setUi({ codeMascot: v ? PENGUIN : NO_MASCOT })} aria-label={t("code.mascot.show")} />
+      </SettingRow>
+    </SettingsGroup>
     <SettingsGroup title={t("code.mascot.behaviour")}>
       <SettingRow label={t("code.mascot.activity")} description={t("code.mascot.activityHint")}>
         <Segmented
@@ -176,18 +172,6 @@ export function CodeSection() {
           {t("code.mascot.perchReset")}
         </Button>
       </SettingRow>
-    </SettingsGroup>
-    <SettingsGroup title={t("code.mascot.title")}>
-      <p className="muted mascot-pick__hint">{t("code.mascot.hint")}</p>
-      {MASCOT_GROUPS.map((g) => (
-        <div key={g.id} className="mascot-pick__group">
-          <div className="mascot-pick__label">{t(g.label)}</div>
-          <div className="mascot-pick" role="radiogroup" aria-label={t(g.label)}>
-            {MASCOTS.filter((m) => m.group === g.id).map((m) => option(m.id, m.name, <MascotSprite mascot={m} cell={3} />))}
-            {g.id === "genie" && option(NO_MASCOT, t("code.mascot.none"), <GenieMark size={30} state="still" />)}
-          </div>
-        </div>
-      ))}
     </SettingsGroup>
     </>
   );

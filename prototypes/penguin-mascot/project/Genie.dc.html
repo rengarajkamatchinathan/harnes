@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Penguin mascot — Genie</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&amp;family=Space+Grotesk:wght@600;700&amp;display=swap">
+<style>
+body{margin:0}
+.float{animation:pf 3.4s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%}
+@keyframes pf{0%,100%{transform:translateY(0) rotate(-1.5deg)}50%{transform:translateY(-16px) rotate(1.5deg)}}
+.shadow{animation:ps 3.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes ps{0%,100%{transform:scale(1);opacity:.22}50%{transform:scale(.78);opacity:.11}}
+.glow{animation:pg 1.1s ease-in-out infinite alternate}
+@keyframes pg{from{opacity:.5}to{opacity:1}}
+.wave{animation:pw 1.8s ease-in-out infinite;transform-box:fill-box;transform-origin:15% 90%}
+@keyframes pw{0%,100%{transform:rotate(0)}50%{transform:rotate(-16deg)}}
+.twinkle{animation:tw 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.twinkle.late{animation-delay:.8s}
+@keyframes tw{0%,100%{transform:scale(.4);opacity:.2}50%{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.float,.shadow,.glow,.wave,.twinkle{animation:none}}
+</style>
+</helmet>
+<div style="width: 480px; height: 640px; box-sizing: border-box; padding: 32px; background: #FBF6E9; display: flex; flex-direction: column; gap: 8px; font-family: Inter, system-ui, sans-serif; color: #241A08">
+<p style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #6A5428">Variant 05 · Genie</p>
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 700; line-height: 1.1">Wish granted</h1>
+<p style="margin: 0; font-size: 15px; line-height: 1.45; color: #6A5428">Penguin in a jewelled turban on a gold lamp-board trailing sparkles. A nod to the Genie mascot family.</p>
+<svg viewBox="0 0 400 420" width="416" height="437" style="margin-top: auto; display: block" role="img" aria-label="Navy penguin in a purple turban, floating on a golden hoverboard with sparkles">
+<defs>
+<radialGradient id="e-body" cx="35%" cy="28%" r="75%"><stop offset="0" stop-color="#5A6E96"></stop><stop offset=".55" stop-color="#26324D"></stop><stop offset="1" stop-color="#121A2B"></stop></radialGradient>
+<radialGradient id="e-belly" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="#FFFFFF"></stop><stop offset=".7" stop-color="#F6F1E6"></stop><stop offset="1" stop-color="#D8CDB4"></stop></radialGradient>
+<radialGradient id="e-beak" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#FFD08A"></stop><stop offset="1" stop-color="#E88A1A"></stop></radialGradient>
+<linearGradient id="e-deck" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE08A"></stop><stop offset="1" stop-color="#E0A72E"></stop></linearGradient>
+<radialGradient id="e-turban" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#B9A2F0"></stop><stop offset="1" stop-color="#6A4FC0"></stop></radialGradient>
+<radialGradient id="e-gem" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#B8FBFF"></stop><stop offset="1" stop-color="#14A3A8"></stop></radialGradient>
+<radialGradient id="e-beam" cx="50%" cy="20%" r="70%"><stop offset="0" stop-color="{{accent}}" stop-opacity=".95"></stop><stop offset="1" stop-color="{{accent}}" stop-opacity="0"></stop></radialGradient>
+<filter id="e-blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"></feGaussianBlur></filter>
+</defs>
+<ellipse class="shadow" cx="200" cy="400" rx="110" ry="12" fill="#5A3E0A" opacity=".22"></ellipse>
+<path class="twinkle" d="M60 120 L64 132 L76 136 L64 140 L60 152 L56 140 L44 136 L56 132 Z" fill="#E0A72E"></path>
+<path class="twinkle late" d="M338 96 L341 105 L350 108 L341 111 L338 120 L335 111 L326 108 L335 105 Z" fill="#E0A72E"></path>
+<path class="twinkle late" d="M70 300 L72 307 L79 309 L72 311 L70 318 L68 311 L61 309 L68 307 Z" fill="#B9A2F0"></path>
+<path class="twinkle" d="M342 262 L345 271 L354 274 L345 277 L342 286 L339 277 L330 274 L339 271 Z" fill="#B9A2F0"></path>
+<g class="float">
+<path class="glow" d="M110 366 C150 392 180 360 210 384 C240 404 270 372 300 388" fill="none" stroke="{{accent}}" stroke-width="14" stroke-linecap="round" filter="url(#e-blur)"></path>
+<ellipse class="glow" cx="200" cy="370" rx="120" ry="20" fill="url(#e-beam)" filter="url(#e-blur)"></ellipse>
+<ellipse cx="200" cy="344" rx="140" ry="26" fill="#A9741A"></ellipse>
+<ellipse cx="200" cy="334" rx="140" ry="26" fill="url(#e-deck)"></ellipse>
+<path d="M60 334 C40 330 30 316 42 308 C52 302 60 312 54 318" fill="none" stroke="#C8901F" stroke-width="7" stroke-linecap="round"></path>
+<ellipse cx="200" cy="331" rx="122" ry="18" fill="none" stroke="#FFFFFF" stroke-opacity=".45" stroke-width="2"></ellipse>
+<ellipse cx="118" cy="232" rx="22" ry="58" transform="rotate(18 118 232)" fill="url(#e-body)"></ellipse>
+<g class="wave"><ellipse cx="286" cy="198" rx="22" ry="58" transform="rotate(-40 286 198)" fill="url(#e-body)"></ellipse></g>
+<path d="M200 92 C262 92 292 150 292 222 C292 286 254 324 200 324 C146 324 108 286 108 222 C108 150 138 92 200 92 Z" fill="url(#e-body)"></path>
+<path d="M200 150 C236 130 262 152 258 190 C268 230 258 300 200 312 C142 300 132 230 142 190 C138 152 164 130 200 150 Z" fill="url(#e-belly)"></path>
+<path d="M136 128 C130 66 270 66 264 128 C240 112 160 112 136 128 Z" fill="url(#e-turban)"></path>
+<path d="M146 108 Q200 92 254 108" fill="none" stroke="#FFFFFF" stroke-opacity=".3" stroke-width="3"></path>
+<path d="M200 62 C206 46 222 44 220 32" fill="none" stroke="#6A4FC0" stroke-width="6" stroke-linecap="round"></path>
+<circle cx="200" cy="100" r="11" fill="url(#e-gem)" stroke="#E0A72E" stroke-width="3"></circle>
+<ellipse cx="176" cy="178" rx="13" ry="15" fill="#FFFFFF"></ellipse>
+<ellipse cx="224" cy="178" rx="13" ry="15" fill="#FFFFFF"></ellipse>
+<circle cx="178" cy="182" r="8" fill="#10151F"></circle>
+<circle cx="222" cy="182" r="8" fill="#10151F"></circle>
+<circle cx="181" cy="178" r="3" fill="#FFFFFF"></circle>
+<circle cx="225" cy="178" r="3" fill="#FFFFFF"></circle>
+<path d="M162 160 Q176 154 188 160" fill="none" stroke="#10151F" stroke-width="3" stroke-linecap="round"></path>
+<path d="M212 160 Q224 154 238 160" fill="none" stroke="#10151F" stroke-width="3" stroke-linecap="round"></path>
+<ellipse cx="156" cy="208" rx="11" ry="6" fill="#F49BB0" opacity=".7"></ellipse>
+<ellipse cx="244" cy="208" rx="11" ry="6" fill="#F49BB0" opacity=".7"></ellipse>
+<path d="M186 196 Q200 188 214 196 Q206 214 200 216 Q194 214 186 196 Z" fill="url(#e-beak)"></path>
+<ellipse cx="174" cy="324" rx="22" ry="9" fill="url(#e-beak)"></ellipse>
+<ellipse cx="226" cy="324" rx="22" ry="9" fill="url(#e-beak)"></ellipse>
+</g>
+</svg>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#FFD76A","options":["#FFD76A","#B9A2F0","#5FF2EE"]},"$preview":{"width":480,"height":640}}'>
+class Component extends DCLogic {
+renderVals() {
+return { accent: this.props.accent ?? '#FFD76A' };
+}
+}
+</script>
+</body>
+</html>

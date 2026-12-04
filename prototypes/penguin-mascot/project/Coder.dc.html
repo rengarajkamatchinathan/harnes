@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Penguin mascot — Coder</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&amp;family=Space+Grotesk:wght@600;700&amp;display=swap">
+<style>
+body{margin:0}
+.rig{animation:fl calc(var(--beat,.6s)*4) ease-in-out infinite}
+.bank{animation:bk calc(var(--beat,.6s)*6) ease-in-out infinite;transform-box:fill-box;transform-origin:50% 80%}
+.peng{animation:sq calc(var(--beat,.6s)*4) ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%}
+.nod{animation:nd var(--beat,.6s) ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%}
+.drum{animation:dr var(--beat,.6s) ease-in-out infinite;transform-box:fill-box;transform-origin:70% 8%}
+.wave{animation:wv calc(var(--beat,.6s)*2) ease-in-out infinite;transform-box:fill-box;transform-origin:15% 90%}
+.blink{animation:bl 4.2s infinite;transform-box:fill-box;transform-origin:center}
+.flame{animation:fm .13s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:50% 0}
+.spark{animation:sp .9s ease-in infinite;opacity:0}
+.note{animation:nt calc(var(--beat,.6s)*4) ease-out infinite;opacity:0;transform-box:fill-box}
+.streak{animation:st 1.2s linear infinite;opacity:0}
+.pool{animation:pl calc(var(--beat,.6s)*4) ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.led{animation:ld var(--beat,.6s) ease-in-out infinite}
+@keyframes fl{0%,100%{transform:translateY(0)}50%{transform:translateY(-20px)}}
+@keyframes bk{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(2.5deg)}}
+@keyframes sq{0%,100%{transform:scale(1.03,.96)}45%{transform:scale(.98,1.03)}}
+@keyframes nd{0%,100%{transform:translateY(0) rotate(0)}35%{transform:translateY(5px) rotate(-2.5deg)}}
+@keyframes dr{0%,100%{transform:rotate(0)}40%{transform:rotate(16deg)}}
+@keyframes wv{0%,100%{transform:rotate(0)}50%{transform:rotate(-20deg)}}
+@keyframes bl{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
+@keyframes fm{from{transform:scale(1,1);opacity:.95}to{transform:scale(.8,.72);opacity:.6}}
+@keyframes sp{0%{transform:translate(0,0);opacity:1}100%{transform:translate(var(--dx,0px),54px);opacity:0}}
+@keyframes nt{0%{transform:translate(0,0) rotate(0) scale(.6);opacity:0}20%{opacity:1}100%{transform:translate(var(--dx,24px),-96px) rotate(18deg) scale(1.1);opacity:0}}
+@keyframes st{0%{transform:translateX(80px);opacity:0}25%{opacity:.7}100%{transform:translateX(-300px);opacity:0}}
+@keyframes pl{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(.74);opacity:.45}}
+@keyframes ld{0%,100%{opacity:1}50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.rig,.bank,.peng,.nod,.drum,.wave,.blink,.flame,.spark,.note,.streak,.pool,.led{animation:none}}
+</style>
+</helmet>
+<div style="width: 480px; height: 640px; box-sizing: border-box; padding: 32px; background: #FFF3E6; display: flex; flex-direction: column; gap: 8px; font-family: Inter, system-ui, sans-serif; color: #2A1A10; --beat: {{beat}}">
+<p style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #6B4A33">Variant 02 · Coder</p>
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 700; line-height: 1.1">In the zone</h1>
+<p style="margin: 0; font-size: 15px; line-height: 1.45; color: #6B4A33">Charcoal penguin in studio headphones, nodding to the beat on an orange hoverboard. Every part moves on one tempo.</p>
+<svg viewBox="0 0 400 420" width="416" height="437" style="margin-top: auto; display: block; overflow: visible" role="img" aria-label="Charcoal penguin in orange headphones nodding to music while hovering on an orange board with thruster flames">
+<defs>
+<radialGradient id="b-body" cx="32%" cy="24%" r="80%"><stop offset="0" stop-color="#80808F"></stop><stop offset=".35" stop-color="#3C3C47"></stop><stop offset=".75" stop-color="#22222A"></stop><stop offset="1" stop-color="#101014"></stop></radialGradient>
+<radialGradient id="b-belly" cx="42%" cy="28%" r="80%"><stop offset="0" stop-color="#FFFFFF"></stop><stop offset=".55" stop-color="#F6F1EA"></stop><stop offset=".85" stop-color="#E2D6C8"></stop><stop offset="1" stop-color="#BFAF9E"></stop></radialGradient>
+<radialGradient id="b-bounce" cx="55%" cy="100%" r="60%"><stop offset="0" stop-color="#FF8A3C" stop-opacity=".75"></stop><stop offset="1" stop-color="#FF8A3C" stop-opacity="0"></stop></radialGradient>
+<radialGradient id="b-beak" cx="35%" cy="25%" r="85%"><stop offset="0" stop-color="#FFD58C"></stop><stop offset=".6" stop-color="#F2992E"></stop><stop offset="1" stop-color="#C0620E"></stop></radialGradient>
+<radialGradient id="b-iris" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#5A3E2A"></stop><stop offset=".6" stop-color="#22160E"></stop><stop offset="1" stop-color="#0A0705"></stop></radialGradient>
+<radialGradient id="b-sclera" cx="45%" cy="40%" r="70%"><stop offset="0" stop-color="#FFFFFF"></stop><stop offset="1" stop-color="#D9D4CE"></stop></radialGradient>
+<linearGradient id="b-band" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8A8A96"></stop><stop offset=".45" stop-color="#2E2E36"></stop><stop offset="1" stop-color="#4C4C57"></stop></linearGradient>
+<radialGradient id="b-cup" cx="32%" cy="25%" r="85%"><stop offset="0" stop-color="#FFB27A"></stop><stop offset=".5" stop-color="#F2762E"></stop><stop offset="1" stop-color="#A9440F"></stop></radialGradient>
+<linearGradient id="b-deck" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFB078"></stop><stop offset="1" stop-color="#E8641E"></stop></linearGradient>
+<linearGradient id="b-side" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5E2406"></stop><stop offset=".5" stop-color="#B0480F"></stop><stop offset="1" stop-color="#5E2406"></stop></linearGradient>
+<linearGradient id="b-flame" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"></stop><stop offset=".25" stop-color="{{accent}}"></stop><stop offset="1" stop-color="{{accent}}" stop-opacity="0"></stop></linearGradient>
+<radialGradient id="b-pool" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="{{accent}}" stop-opacity=".8"></stop><stop offset="1" stop-color="{{accent}}" stop-opacity="0"></stop></radialGradient>
+<clipPath id="b-clip"><path d="M200 92 C262 92 292 150 292 222 C292 286 254 324 200 324 C146 324 108 286 108 222 C108 150 138 92 200 92 Z"></path></clipPath>
+<filter id="b-blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"></feGaussianBlur></filter>
+<filter id="b-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.5"></feGaussianBlur></filter>
+<filter id="b-grain"><feTurbulence type="fractalNoise" baseFrequency="1.3" numOctaves="2" result="n"></feTurbulence><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .5 -.1" result="w"></feColorMatrix><feComposite in="w" in2="SourceGraphic" operator="in"></feComposite></filter>
+</defs>
+<g fill="#E9B98F">
+<rect class="streak" x="300" y="118" width="74" height="3" rx="1.5"></rect>
+<rect class="streak" x="310" y="176" width="48" height="3" rx="1.5" style="animation-delay: -.4s"></rect>
+<rect class="streak" x="296" y="252" width="90" height="3" rx="1.5" style="animation-delay: -.8s"></rect>
+<rect class="streak" x="306" y="300" width="56" height="3" rx="1.5" style="animation-delay: -.25s"></rect>
+<rect class="streak" x="290" y="214" width="36" height="2" rx="1" style="animation-delay: -.65s"></rect>
+</g>
+<ellipse class="pool" cx="200" cy="404" rx="140" ry="16" fill="url(#b-pool)"></ellipse>
+<ellipse class="pool" cx="200" cy="404" rx="92" ry="8" fill="#4A1E06" opacity=".28" filter="url(#b-soft)"></ellipse>
+<g class="rig">
+<g class="bank">
+<g class="flame"><path d="M114 366 L142 366 L128 414 Z" fill="url(#b-flame)" filter="url(#b-soft)"></path></g>
+<g class="flame" style="animation-delay: -.06s"><path d="M258 366 L286 366 L272 414 Z" fill="url(#b-flame)" filter="url(#b-soft)"></path></g>
+<g fill="{{accent}}">
+<circle class="spark" cx="126" cy="372" r="2.5" style="--dx: -10px"></circle>
+<circle class="spark" cx="131" cy="372" r="2" style="--dx: 6px; animation-delay: -.3s"></circle>
+<circle class="spark" cx="128" cy="372" r="1.6" style="--dx: -2px; animation-delay: -.6s"></circle>
+<circle class="spark" cx="270" cy="372" r="2.5" style="--dx: 10px; animation-delay: -.15s"></circle>
+<circle class="spark" cx="275" cy="372" r="2" style="--dx: -6px; animation-delay: -.45s"></circle>
+<circle class="spark" cx="272" cy="372" r="1.6" style="--dx: 3px; animation-delay: -.75s"></circle>
+</g>
+<ellipse cx="200" cy="348" rx="146" ry="28" fill="url(#b-side)"></ellipse>
+<ellipse cx="128" cy="362" rx="24" ry="8" fill="#1E1E24"></ellipse>
+<ellipse cx="272" cy="362" rx="24" ry="8" fill="#1E1E24"></ellipse>
+<ellipse class="led" cx="128" cy="364" rx="15" ry="4.5" fill="{{accent}}" filter="url(#b-soft)"></ellipse>
+<ellipse class="led" cx="272" cy="364" rx="15" ry="4.5" fill="{{accent}}" filter="url(#b-soft)"></ellipse>
+<text x="200" y="372" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-size="10" font-weight="700" fill="#FFE2C8" fill-opacity=".85" aria-hidden="true">&lt;/&gt;</text>
+<ellipse cx="200" cy="336" rx="146" ry="28" fill="url(#b-deck)"></ellipse>
+<ellipse class="led" cx="200" cy="337" rx="146" ry="28" fill="none" stroke="{{accent}}" stroke-width="2" stroke-opacity=".8"></ellipse>
+<ellipse cx="200" cy="332" rx="126" ry="20" fill="#26262C"></ellipse>
+<ellipse cx="200" cy="332" rx="126" ry="20" fill="#26262C" filter="url(#b-grain)" opacity=".5"></ellipse>
+<path d="M90 326 Q200 304 310 326" fill="none" stroke="#FFFFFF" stroke-opacity=".14" stroke-width="3" stroke-linecap="round"></path>
+<ellipse cx="200" cy="328" rx="74" ry="11" fill="#000000" opacity=".45" filter="url(#b-soft)"></ellipse>
+<g class="peng">
+<g class="drum"><ellipse cx="118" cy="232" rx="22" ry="58" transform="rotate(18 118 232)" fill="url(#b-body)"></ellipse><ellipse cx="112" cy="246" rx="10" ry="38" transform="rotate(18 112 246)" fill="#FFFFFF" opacity=".08"></ellipse></g>
+<g class="wave"><ellipse cx="286" cy="198" rx="22" ry="58" transform="rotate(-40 286 198)" fill="url(#b-body)"></ellipse><ellipse cx="296" cy="186" rx="8" ry="40" transform="rotate(-40 296 186)" fill="#FF8A3C" opacity=".22"></ellipse></g>
+<path d="M200 92 C262 92 292 150 292 222 C292 286 254 324 200 324 C146 324 108 286 108 222 C108 150 138 92 200 92 Z" fill="url(#b-body)"></path>
+<g clip-path="url(#b-clip)">
+<rect x="100" y="88" width="200" height="240" fill="#FFFFFF" filter="url(#b-grain)" opacity=".12"></rect>
+<ellipse cx="290" cy="250" rx="34" ry="110" fill="#FF8A3C" opacity=".3" filter="url(#b-blur)"></ellipse>
+<ellipse cx="104" cy="210" rx="16" ry="90" fill="#8FA8FF" opacity=".22" filter="url(#b-blur)"></ellipse>
+<path d="M200 150 C236 130 262 152 258 190 C268 230 258 300 200 312 C142 300 132 230 142 190 C138 152 164 130 200 150 Z" fill="url(#b-belly)"></path>
+<path d="M200 150 C236 130 262 152 258 190 C268 230 258 300 200 312 C142 300 132 230 142 190 C138 152 164 130 200 150 Z" fill="url(#b-bounce)"></path>
+<ellipse cx="200" cy="148" rx="70" ry="16" fill="#000000" opacity=".18" filter="url(#b-soft)"></ellipse>
+<ellipse cx="200" cy="330" rx="120" ry="22" fill="#FF8A3C" opacity=".45" filter="url(#b-blur)"></ellipse>
+</g>
+<ellipse cx="158" cy="122" rx="24" ry="11" transform="rotate(-30 158 122)" fill="#FFFFFF" opacity=".22" filter="url(#b-soft)"></ellipse>
+<g class="nod">
+<g class="blink">
+<ellipse cx="176" cy="182" rx="13" ry="14" fill="url(#b-sclera)"></ellipse>
+<ellipse cx="224" cy="182" rx="13" ry="14" fill="url(#b-sclera)"></ellipse>
+<circle cx="178" cy="185" r="8.5" fill="url(#b-iris)"></circle>
+<circle cx="222" cy="185" r="8.5" fill="url(#b-iris)"></circle>
+<circle cx="181" cy="181" r="3" fill="#FFFFFF"></circle>
+<circle cx="225" cy="181" r="3" fill="#FFFFFF"></circle>
+<circle cx="175" cy="189" r="1.3" fill="#FFFFFF" opacity=".8"></circle>
+<circle cx="219" cy="189" r="1.3" fill="#FFFFFF" opacity=".8"></circle>
+<path d="M161 180 Q176 164 191 180 Q176 174 161 180 Z" fill="#26262E"></path>
+<path d="M209 180 Q224 164 239 180 Q224 174 209 180 Z" fill="#26262E"></path>
+</g>
+<ellipse cx="154" cy="210" rx="11" ry="6" fill="#F49BB0" opacity=".55" filter="url(#b-soft)"></ellipse>
+<ellipse cx="246" cy="210" rx="11" ry="6" fill="#F49BB0" opacity=".55" filter="url(#b-soft)"></ellipse>
+<path d="M190 206 Q200 216 210 206 Q205 219 200 220 Q195 219 190 206 Z" fill="#A9520C"></path>
+<path d="M184 198 Q200 186 216 198 Q208 211 200 213 Q192 211 184 198 Z" fill="url(#b-beak)"></path>
+<ellipse cx="194" cy="195" rx="6" ry="2.5" fill="#FFFFFF" opacity=".55"></ellipse>
+<path d="M117 168 C110 58 290 58 283 168" fill="none" stroke="url(#b-band)" stroke-width="13" stroke-linecap="round"></path>
+<path d="M126 140 C128 80 272 80 274 140" fill="none" stroke="#FFFFFF" stroke-opacity=".22" stroke-width="2.5"></path>
+<rect x="112" y="128" width="12" height="24" rx="4" fill="#9A9AA6"></rect>
+<rect x="276" y="128" width="12" height="24" rx="4" fill="#9A9AA6"></rect>
+<rect x="124" y="150" width="14" height="54" rx="7" fill="#17171B"></rect>
+<rect x="262" y="150" width="14" height="54" rx="7" fill="#17171B"></rect>
+<rect x="96" y="146" width="36" height="62" rx="17" fill="url(#b-cup)"></rect>
+<rect x="268" y="146" width="36" height="62" rx="17" fill="url(#b-cup)"></rect>
+<ellipse cx="113" cy="177" rx="9" ry="16" fill="none" stroke="#7A2E08" stroke-opacity=".5" stroke-width="2"></ellipse>
+<ellipse cx="287" cy="177" rx="9" ry="16" fill="none" stroke="#7A2E08" stroke-opacity=".5" stroke-width="2"></ellipse>
+<ellipse cx="106" cy="160" rx="4" ry="8" fill="#FFFFFF" opacity=".45"></ellipse>
+<ellipse cx="278" cy="160" rx="4" ry="8" fill="#FFFFFF" opacity=".45"></ellipse>
+<circle class="led" cx="296" cy="198" r="2.6" fill="{{accent}}"></circle>
+</g>
+<ellipse cx="174" cy="324" rx="23" ry="9" fill="url(#b-beak)"></ellipse>
+<ellipse cx="226" cy="324" rx="23" ry="9" fill="url(#b-beak)"></ellipse>
+<path d="M166 322 L164 330 M176 321 L176 331 M234 322 L236 330 M224 321 L224 331" stroke="#A9520C" stroke-width="1.6" stroke-linecap="round" opacity=".7"></path>
+</g>
+<g fill="#E8641E" stroke="#E8641E" stroke-width="2.5" stroke-linecap="round">
+<g transform="translate(306 150)"><g class="note"><ellipse cx="0" cy="0" rx="6" ry="4.5" transform="rotate(-20)" stroke="none"></ellipse><path d="M5 -2 V-22 L14 -18" fill="none"></path></g></g>
+<g transform="translate(318 170)"><g class="note" style="--dx: 34px; animation-delay: calc(var(--beat, .6s) * -1.4)"><ellipse cx="0" cy="0" rx="5" ry="3.8" transform="rotate(-20)" stroke="none"></ellipse><path d="M4 -2 V-18" fill="none"></path></g></g>
+<g transform="translate(92 158)"><g class="note" style="--dx: -26px; animation-delay: calc(var(--beat, .6s) * -2.6)"><ellipse cx="0" cy="0" rx="6" ry="4.5" transform="rotate(-20)" stroke="none"></ellipse><ellipse cx="14" cy="-4" rx="6" ry="4.5" transform="rotate(-20 14 -4)" stroke="none"></ellipse><path d="M5 -2 V-22 L19 -26 V-6" fill="none"></path></g></g>
+</g>
+</g>
+</g>
+</svg>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#FFC36B","options":["#FFC36B","#FF8A5C","#5FF2EE"]},"tempo":{"editor":"range","min":60,"max":160,"step":5,"unit":"bpm","default":100},"$preview":{"width":480,"height":640}}'>
+class Component extends DCLogic {
+renderVals() {
+const bpm = this.props.tempo ?? 100;
+return { accent: this.props.accent ?? '#FFC36B', beat: (60 / bpm).toFixed(3) + 's' };
+}
+}
+</script>
+</body>
+</html>
