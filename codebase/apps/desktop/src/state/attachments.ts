@@ -15,6 +15,8 @@ export interface Attachment {
   progress: number;
   blobId?: string;
   error?: string;
+  /** The picked file, kept for the local preview (absent for MCP resources). */
+  file?: File;
 }
 
 export function toBase64(bytes: Uint8Array): string {

@@ -17,6 +17,7 @@ import { TextPart } from "./Markdown";
 import { QuestionStepper } from "./QuestionStepper";
 import { parseQuestions } from "./questions";
 import { UsageChip } from "./Usage";
+import { AttachmentCard, sentAttachment } from "./AttachmentPreview";
 import { turnStats } from "./usageStats";
 import { registerTranscriptScroll } from "./scrollBus";
 import { splitSkillBlocks } from "./slash";
@@ -249,9 +250,21 @@ const MessageRow = memo(
         </div>
       );
 
+    const sentAtts = (msg.input ?? []).flatMap((p) => (p.type === "attachment" ? [p] : []));
+    const otherInputs = (msg.input ?? []).flatMap((p) => (p.type === "skill" || p.type === "file_ref" || p.type === "resource" ? [p] : []));
+    const bubbleHasContent = !!text || loadedSkills.length > 0 || otherInputs.length > 0 || !!msg.input?.some((p) => p.type === "command");
     return (
       <article className={`msg ${isUser ? "msg--user" : "msg--assistant"}`} aria-label={isUser ? "You" : "Genie"}>
         {isUser ? (
+          <>
+          {sentAtts.length > 0 && (
+            <div className="msg__atts">
+              {sentAtts.map((p) => (
+                <AttachmentCard key={p.blob_id} att={sentAttachment(p)} size="lg" />
+              ))}
+            </div>
+          )}
+          {bubbleHasContent && (
           <div className="bubble">
             {msg.input
               ?.filter((p) => p.type === "command")
@@ -267,19 +280,19 @@ const MessageRow = memo(
               </div>
             ))}
             {text && <div className="bubble__text">{text}</div>}
-            {msg.input?.some((p) => p.type !== "text" && p.type !== "command") && (
+            {otherInputs.length > 0 && (
               <div className="row wrap">
-                {msg.input
-                  .filter((p) => p.type !== "text" && p.type !== "command")
-                  .map((p, i) => (
+                {otherInputs.map((p, i) => (
                     <Badge key={i}>
-                      <Icon name={p.type === "attachment" ? "paperclip" : p.type === "skill" ? "sparkle" : "file"} />
-                      {p.type === "attachment" ? p.name : p.type === "skill" ? `/${p.id}` : p.type === "file_ref" ? p.path : p.type === "resource" ? p.uri : ""}
+                      <Icon name={p.type === "skill" ? "sparkle" : "file"} />
+                      {p.type === "skill" ? `/${p.id}` : p.type === "file_ref" ? p.path : p.type === "resource" ? p.uri : ""}
                     </Badge>
-                  ))}
+                ))}
               </div>
             )}
           </div>
+          )}
+          </>
         ) : (
           <div className="assistant">
             {chunkParts(msg.parts, model).map((c) =>

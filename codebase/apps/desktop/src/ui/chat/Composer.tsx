@@ -5,9 +5,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import type { CommandInfo, Delivery, InputPart, McpServerInfo, ModelInfo } from "@genie/protocol";
 import { Button, Chip, Dialog, Icon, IconButton, Menu, Ring, Switch, type MenuItem } from "@genie/ui";
 import { formatCost, formatTokens, t } from "../../i18n";
-import { formatBytes, guessMime, rejectReason, uploadBlob, type Attachment } from "../../state/attachments";
+import { guessMime, rejectReason, uploadBlob, type Attachment } from "../../state/attachments";
 import type { SessionStore } from "../../state/session";
 import { useApp } from "../context";
+import { AttachmentCard } from "./AttachmentPreview";
 import { isOffEffort } from "../../state/modelFilter";
 import { providerMeta } from "../settings/ProvidersSection";
 import { RewindDialog } from "../code/CodeExtras";
@@ -326,7 +327,7 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
       }
       count++;
       const key = `att${++keySeq}`;
-      const att: Attachment = { key, name: f.name, mime: guessMime(f.name, f.type), size: f.size, state: "uploading", progress: 0 };
+      const att: Attachment = { key, name: f.name, mime: guessMime(f.name, f.type), size: f.size, state: "uploading", progress: 0, file: f };
       setAtts((a) => [...a, att]);
       const update = (patch: Partial<Attachment>) => setAtts((a) => a.map((x) => (x.key === key ? { ...x, ...patch } : x)));
       uploadBlob(app.client, f, (p) => update({ progress: p }))
@@ -528,16 +529,7 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
       {atts.length > 0 && (
         <div className="row wrap composer__atts">
           {atts.map((a) => (
-            <Chip
-              key={a.key}
-              icon="paperclip"
-              title={a.error ?? (tooBig(a) ? t("composer.tooBig") : undefined)}
-              onRemove={() => setAtts((x) => x.filter((y) => y.key !== a.key))}
-              removeLabel={t("common.delete")}
-            >
-              {a.name} · {a.state === "uploading" ? `${Math.round(a.progress * 100)}%` : a.key.startsWith("mcp") ? "MCP" : formatBytes(a.size)}
-              {(a.state === "error" || tooBig(a)) && " ⚠"}
-            </Chip>
+            <AttachmentCard key={a.key} att={a} warning={tooBig(a) ? t("composer.tooBig") : undefined} onRemove={() => setAtts((x) => x.filter((y) => y.key !== a.key))} />
           ))}
         </div>
       )}
