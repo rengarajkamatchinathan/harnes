@@ -8,7 +8,7 @@ import { drivenElsewhere } from "../../state/sessionModel";
 import type { MessageView } from "../../state/sessionModel";
 import { useApp, useSession } from "../context";
 import { AskCard } from "./AskCard";
-import { BrowserMini } from "../panel/BrowserMini";
+import { BrowserMiniSlot } from "../panel/BrowserMini";
 import { Composer, ModelPicker } from "./Composer";
 import { SessionUsage } from "./Usage";
 import { ContextBanner } from "./ContextMeter";
@@ -18,7 +18,7 @@ import { CodeMascot } from "../code/CodeMascot";
 import { ComposerMascot } from "../code/ComposerMascot";
 import { NO_MASCOT } from "../code/mascots";
 import { useShell } from "../shell";
-import { DockToggles, paneShown } from "../panel/RightPanel";
+import { DockToggles } from "../panel/RightPanel";
 import { LOCAL_ENV } from "../../state/environments";
 import { Transcript } from "./Transcript";
 import { RewindDialog, WorktreeFooter } from "../code/CodeExtras";
@@ -97,6 +97,7 @@ function EmptyHero({ noProvider }: { noProvider: boolean }) {
           </h1>
           {app.ui.incognito && <p className="muted hero__sub">{t("chat.incognitoBanner")}</p>}
           <div className="hero__composer">
+            <BrowserMiniSlot sessionId={null} />
             <Composer
               layout="hero"
               store={null}
@@ -292,6 +293,7 @@ function EmptyCode({ noProvider }: { noProvider: boolean }) {
         </div>
       </div>
       <div className="chat__bottom">
+        <BrowserMiniSlot sessionId={null} />
         <Composer
           store={null}
           placeholder={t("code.placeholder")}
@@ -501,7 +503,7 @@ function SessionView({ id }: { id: string }) {
       )}
 
       <div className="chat__bottom">
-        {app.ui.browserMini && !paneShown(app.ui, "browser") && <BrowserMini key={id} sessionId={id} />}
+        <BrowserMiniSlot sessionId={id} />
         {code && app.ui.codeMascot !== NO_MASCOT && !elsewhere && <ComposerMascot key={store.id} store={store} />}
         {m.subagents.size > 0 && (
           <div className="subagents">

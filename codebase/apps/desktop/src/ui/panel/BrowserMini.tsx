@@ -8,8 +8,16 @@ import type { TabInfo } from "@genie/protocol";
 import { IconButton } from "@genie/ui";
 import { t } from "../../i18n";
 import { useApp, useSession } from "../context";
-import { TabIcon, addressText } from "./BrowserPanel";
-import { restoreBrowser } from "./RightPanel";
+import { STANDALONE_BROWSER, TabIcon, addressText } from "./BrowserPanel";
+import { paneShown, restoreBrowser } from "./RightPanel";
+
+/** Where a view shows the thumbnail: for its session, or the session-less browser. */
+export function BrowserMiniSlot({ sessionId }: { sessionId: string | null }) {
+  const app = useApp();
+  if (!app.ui.browserMini || paneShown(app.ui, "browser")) return null;
+  const id = sessionId ?? STANDALONE_BROWSER;
+  return <BrowserMini key={id} sessionId={id} />;
+}
 
 export function BrowserMini({ sessionId }: { sessionId: string }) {
   const app = useApp();
@@ -90,6 +98,8 @@ export function BrowserMini({ sessionId }: { sessionId: string }) {
       <button type="button" className="browser-mini__view" aria-label={t("browser.miniRestore")} onClick={() => restoreBrowser(app)}>
         <canvas ref={canvas} className="browser-mini__canvas" hidden={!drawn} />
         {!drawn && (last ? <img className="browser-mini__canvas" src={`data:image/jpeg;base64,${last.jpeg}`} alt="" /> : <span className="browser-mini__blank">{title}</span>)}
+        {/* The last picture the pane drew, until this thumbnail's own stream sends one. */}
+        {!drawn && last && <span className="browser-mini__badge">{t("browser.notLive")}</span>}
       </button>
     </div>
   );

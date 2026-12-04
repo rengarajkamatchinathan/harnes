@@ -145,7 +145,7 @@ export function RightPanel() {
   const body = (x: PanelTab) =>
     x === "browser" ? (
       // With no session open the pane still browses, on its own (`STANDALONE_BROWSER`).
-      <BrowserPanel key={sid ?? STANDALONE_BROWSER} sessionId={sid ?? STANDALONE_BROWSER} pane={{ maximized: maxed === "browser", onMinimize: sid ? () => minimizeBrowser(app) : undefined, onMaximize: () => app.setUi({ panelMaxed: maxed === "browser" ? null : "browser" }), onClose: () => closePane(app, "browser") }} />
+      <BrowserPanel key={sid ?? STANDALONE_BROWSER} sessionId={sid ?? STANDALONE_BROWSER} pane={{ maximized: maxed === "browser", onMinimize: () => minimizeBrowser(app), onMaximize: () => app.setUi({ panelMaxed: maxed === "browser" ? null : "browser" }), onClose: () => closePane(app, "browser") }} />
     ) : !sid ? (
       <EmptyState icon={PANEL_ICON[x]} title={t("panel.noSessionTitle")} hint={t("panel.noSession")} />
     ) : x === "artifact" ? (

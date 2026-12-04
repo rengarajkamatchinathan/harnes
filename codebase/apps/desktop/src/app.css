@@ -1918,7 +1918,9 @@ a.preview-path { color: var(--accent-text); }
 .browser-mini:hover, .browser-mini:focus-within { padding: 0 8px 8px; }
 .browser-mini:hover .browser-mini__head, .browser-mini:focus-within .browser-mini__head { height: 40px; opacity: 1; }
 .browser-mini__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.browser-mini__view { display: block; padding: 0; border: 0; background: var(--bg-subtle); cursor: pointer; border-radius: 0; aspect-ratio: 16 / 10; overflow: hidden; }
+.browser-mini__view { position: relative; display: block; padding: 0; border: 0; background: var(--bg-subtle); cursor: pointer; border-radius: 0; aspect-ratio: 16 / 10; overflow: hidden; }
 .browser-mini:hover .browser-mini__view, .browser-mini:focus-within .browser-mini__view { border-radius: 10px; box-shadow: 0 0 0 1px var(--border-subtle); }
 .browser-mini__canvas { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .browser-mini__blank { display: grid; place-items: center; height: 100%; color: var(--text-muted); font-size: var(--text-sm); }
+.browser-mini__badge { position: absolute; left: 6px; bottom: 6px; padding: 1px 8px; border-radius: 999px; background: rgb(80 80 80 / 0.85); color: #fff; font-size: var(--text-sm); font-weight: 600; pointer-events: none; }
+.hero__composer > .browser-mini { right: 0; }

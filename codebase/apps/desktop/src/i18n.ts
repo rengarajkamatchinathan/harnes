@@ -657,6 +657,7 @@ const en = {
   "browser.mini": "Browser preview",
   "browser.miniRestore": "Show in panel",
   "browser.miniClose": "Close preview",
+  "browser.notLive": "Not live",
   "panel.minimize": "Minimize panel",
   "panel.restore": "Restore panel",
   "panel.newTab": "New tab",
