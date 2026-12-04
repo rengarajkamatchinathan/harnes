@@ -63,6 +63,13 @@ impl SessionDirs for SettingsDirs {
     fn initial_cwd(&self, session_id: &str) -> Option<PathBuf> {
         self.0.settings(session_id)?.workspace
     }
+
+    fn session_env(&self, session_id: &str) -> std::collections::BTreeMap<String, String> {
+        self.0
+            .settings(session_id)
+            .map(|s| s.env)
+            .unwrap_or_default()
+    }
 }
 
 /// Background shell jobs (06 §13.1): `background_job` rows in the store, the engine's

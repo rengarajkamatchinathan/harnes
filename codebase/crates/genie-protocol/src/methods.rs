@@ -157,6 +157,8 @@ methods! {
     TrustGet = "trust.get", Request, false, config::PathParams => config::TrustGetResult;
     /// Is this Code folder there? (the start screen warns before a prompt is typed)
     WorkspaceCheck = "workspace.check", Request, false, config::PathParams => config::WorkspaceCheckResult;
+    /// One folder's entries on the engine's machine (the folder picker for WSL/SSH).
+    FsList = "fs.list", Request, false, config::FsListParams => config::FsListResult;
     TrustSet = "trust.set", Request, false, config::TrustSetParams => Empty;
     TrustPendingDefinitions = "trust.pending_definitions", Request, false, config::PathParams => config::PendingDefinitionsResult;
     TrustApproveDefinition = "trust.approve_definition", Request, false, config::ApproveDefinitionParams => Empty;

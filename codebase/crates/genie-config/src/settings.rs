@@ -202,6 +202,16 @@ pub struct BrowserSettings {
     /// cleared when the daemon exits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_cookies: Option<bool>,
+    /// The Browser tab's ⋯ **Local network access**: `"blocked"` (default) or `"allowed"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_network: Option<LocalNetwork>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum LocalNetwork {
+    Blocked,
+    Allowed,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -416,6 +426,13 @@ pub const UI_META: &[KeyMeta] = &[
     KeyMeta {
         key: "browser.keepCookies",
         title: "Keep browser cookies",
+        scopes: USER,
+        restart_required: false,
+        advanced: false,
+    },
+    KeyMeta {
+        key: "browser.localNetwork",
+        title: "Browser local network access",
         scopes: USER,
         restart_required: false,
         advanced: false,

@@ -1972,15 +1972,36 @@ async fn real_chrome_capture() {
         }
     });
     let dir = tempfile::tempdir().unwrap();
-    let backend = Arc::new(SystemChromeBackend::new(SystemChromeConfig::new(dir.path()), tasks.clone()));
+    let backend = Arc::new(SystemChromeBackend::new(
+        SystemChromeConfig::new(dir.path()),
+        tasks.clone(),
+    ));
     let host = Arc::new(RecordingHost::default());
     host.idle.store(true, Ordering::SeqCst);
-    let browser = Browser::new(backend.clone(), host.clone(), Arc::new(SitePolicy::new()), BrowserConfig::default(), tasks.clone());
+    let browser = Browser::new(
+        backend.clone(),
+        host.clone(),
+        Arc::new(SitePolicy::new()),
+        BrowserConfig::default(),
+        tasks.clone(),
+    );
     let log = Arc::new(FrameLog::default());
-    browser.screencast_start(&cast_params(None), log.clone()).await.unwrap();
-    browser.navigate(&nav(Some(&format!("http://localhost:{port}/")), None)).await.unwrap();
+    browser
+        .screencast_start(&cast_params(None), log.clone())
+        .await
+        .unwrap();
+    browser
+        .navigate(&nav(Some(&format!("http://localhost:{port}/")), None))
+        .await
+        .unwrap();
     for _ in 0..250 {
-        if browser.tabs(SESSION).await.tabs.iter().any(|t| t.title == "App") {
+        if browser
+            .tabs(SESSION)
+            .await
+            .tabs
+            .iter()
+            .any(|t| t.title == "App")
+        {
             break;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -1989,10 +2010,17 @@ async fn real_chrome_capture() {
     eprintln!("tabs: {tabs:?}");
     let r = tokio::time::timeout(
         Duration::from_secs(15),
-        browser.capture(&CaptureParams { session_id: SESSION.into(), url: Some(format!("http://localhost:{port}")) }),
+        browser.capture(&CaptureParams {
+            session_id: SESSION.into(),
+            url: Some(format!("http://localhost:{port}")),
+        }),
     )
     .await;
-    eprintln!("capture: {:?}", r.as_ref().map(|x| x.as_ref().map(|c| (c.title.clone(), c.image_b64.len()))));
+    eprintln!(
+        "capture: {:?}",
+        r.as_ref()
+            .map(|x| x.as_ref().map(|c| (c.title.clone(), c.image_b64.len())))
+    );
     let c = r.expect("capture timed out").expect("capture failed");
     assert_eq!(c.title, "App");
     assert!(c.image_b64.len() > 1000);

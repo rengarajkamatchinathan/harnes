@@ -1604,6 +1604,16 @@
             "null"
           ]
         },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Environment variables for the session's processes (shell tool, terminals, dev\nservers, hooks), set on top of the inherited environment. Names must be valid\nvariable names. Kept with the session; values are never logged.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
         "incognito": {
           "default": false,
           "type": "boolean"
@@ -1638,6 +1648,13 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "setup_script": {
+          "description": "A setup script run once when the session is created, in its working directory\n(the worktree, if one was made), with `env` applied. A non-zero exit fails\n`session.create` and nothing is kept.",
+          "type": [
+            "string",
+            "null"
           ]
         },
         "web_search": {
@@ -2483,6 +2500,66 @@
       "required": [
         "session_id",
         "message_id"
+      ],
+      "type": "object"
+    },
+    "FsEntry": {
+      "properties": {
+        "dir": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "dir"
+      ],
+      "type": "object"
+    },
+    "FsListParams": {
+      "description": "`fs.list`: one folder's entries, for picking a folder on the engine's machine (a WSL\ndistro or an SSH host, where the OS folder dialog can't look).",
+      "properties": {
+        "path": {
+          "description": "Absolute path, or `~`/`~/…`. Missing or null: the user's home folder.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "FsListResult": {
+      "properties": {
+        "entries": {
+          "description": "Folders first, then files; each sorted case-insensitively.",
+          "items": {
+            "$ref": "#/$defs/FsEntry"
+          },
+          "type": "array"
+        },
+        "home": {
+          "description": "The user's home folder on the engine's machine.",
+          "type": "string"
+        },
+        "parent": {
+          "description": "Its parent; null at a root.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "description": "The listed folder, absolute, without a Windows `\\\\?\\` prefix.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "home",
+        "entries"
       ],
       "type": "object"
     },
@@ -7480,6 +7557,13 @@
       "properties": {
         "active": {
           "type": "boolean"
+        },
+        "favicon": {
+          "description": "The page's icon as a `data:image/…` URL, once read (absent until then, or none).",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "tab_id": {
           "type": "string"

@@ -9,7 +9,7 @@ import { useApp } from "../context";
 import { ResizeHandle } from "../ResizeHandle";
 import { PANEL_DEFAULT, PANEL_MIN, useShell } from "../shell";
 import { ArtifactPanel } from "./ArtifactPanel";
-import { BrowserPanel } from "./BrowserPanel";
+import { BrowserPanel, STANDALONE_BROWSER } from "./BrowserPanel";
 import { ChangesPanel, FilesPanel } from "./CodePanels";
 import { TerminalPanel } from "./TerminalPanel";
 import { SideChatPanel } from "./SideChatPanel";
@@ -100,6 +100,20 @@ export function activeTab(ui: Pick<UiState, "mode" | "panelTab" | "panelTabsOpen
   return open.includes(ui.panelTab) ? ui.panelTab : (open[open.length - 1] ?? null);
 }
 
+/** Minimize the Browser pane to its thumbnail above the composer (the pane closes; the
+ * session's tabs stay open). */
+export function minimizeBrowser(app: App) {
+  closePane(app, "browser");
+  app.setUi({ browserMini: true });
+}
+
+/** The thumbnail's restore: the Browser pane again, maximized when `max`. */
+export function restoreBrowser(app: App, max = false) {
+  app.setUi({ browserMini: false });
+  if (!paneShown(app.ui, "browser")) togglePanelTab(app, "browser");
+  if (max) app.setUi({ panelMaxed: "browser" });
+}
+
 /** Show `tab` as a pane in the stack, or close it when it is showing; the panel hides with
  * its last pane (ticket 48: panes stack like Claude Desktop's instead of one tab at a time). */
 export function togglePanelTab(app: App, tab: PanelTab) {
@@ -113,7 +127,7 @@ export function togglePanelTab(app: App, tab: PanelTab) {
 export function closePane(app: App, tab: PanelTab) {
   const rest = app.ui.panelTabsOpen.filter((x) => x !== tab);
   const left = openTabs({ mode: app.ui.mode, panelTabsOpen: rest });
-  app.setUi({ panelTabsOpen: rest, panelMaxed: app.ui.panelMaxed === tab ? null : app.ui.panelMaxed, ...(left.length ? { panelTab: left[left.length - 1] } : { panelOpen: false }) });
+  app.setUi({ ...(tab === "browser" ? { browserMini: false } : {}), panelTabsOpen: rest, panelMaxed: app.ui.panelMaxed === tab ? null : app.ui.panelMaxed, ...(left.length ? { panelTab: left[left.length - 1] } : { panelOpen: false }) });
 }
 
 const tabLabel = (tab: PanelTab) => t(`panel.${tab}` as Parameters<typeof t>[0]);
@@ -129,12 +143,13 @@ export function RightPanel() {
   const weight = (x: PanelTab) => ui.panelWeights[x] ?? 1;
 
   const body = (x: PanelTab) =>
-    !sid ? (
+    x === "browser" ? (
+      // With no session open the pane still browses, on its own (`STANDALONE_BROWSER`).
+      <BrowserPanel key={sid ?? STANDALONE_BROWSER} sessionId={sid ?? STANDALONE_BROWSER} pane={{ maximized: maxed === "browser", onMinimize: sid ? () => minimizeBrowser(app) : undefined, onMaximize: () => app.setUi({ panelMaxed: maxed === "browser" ? null : "browser" }), onClose: () => closePane(app, "browser") }} />
+    ) : !sid ? (
       <EmptyState icon={PANEL_ICON[x]} title={t("panel.noSessionTitle")} hint={t("panel.noSession")} />
     ) : x === "artifact" ? (
       <ArtifactPanel sessionId={sid} />
-    ) : x === "browser" ? (
-      <BrowserPanel key={sid} sessionId={sid} pane={{ maximized: maxed === "browser", onMaximize: () => app.setUi({ panelMaxed: maxed === "browser" ? null : "browser" }), onClose: () => closePane(app, "browser") }} />
     ) : x === "changes" ? (
       <ChangesPanel sessionId={sid} />
     ) : x === "files" ? (
@@ -214,9 +229,8 @@ export function RightPanel() {
             <Fragment key={x}>
               {i > 0 && !maxed && <div className="pane-divider" role="separator" aria-orientation="horizontal" aria-label={t("panel.resizePanes")} onPointerDown={drag(i)} />}
               <section className={`pane ${maxed && maxed !== x ? "is-hidden" : ""} ${i === 0 || maxed === x ? "is-first" : ""}`} style={{ flex: `${maxed ? 1 : weight(x)} 1 0` }} aria-label={tabLabel(x)}>
-                {/* The browser draws its own head (address bar, expand, close) — but only once a
-                    session is open; before that it is the empty state, so it gets this one. */}
-                {(x !== "browser" || !sid) && (
+                {/* The browser draws its own head (tabs, ⋯, address bar, expand, close). */}
+                {x !== "browser" && (
                   <div className="pane__head" data-tauri-drag-region={i === 0 || undefined}>
                     <span className="pane__title">{tabLabel(x)}</span>
                     <span className="grow" data-tauri-drag-region={i === 0 || undefined} />

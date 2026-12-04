@@ -23,11 +23,12 @@ import {
   type WorkspaceSnapshot,
 } from "@genie/protocol";
 import { DEFAULT_APPEARANCE, type Appearance } from "@genie/ui";
-import { errorKind, errorMessage, type HostInfo, type HostMessage, type HostStatus, type Platform } from "../platform";
+import { errorKind, errorMessage, type HostInfo, type HostMessage, type HostStatus, type Platform, type WireError } from "../platform";
 import { Emitter } from "./emitter";
 import { BudgetSpend, NO_BUDGETS, normalizeBudgets, type Budgets } from "./budget";
 import { SessionStore } from "./session";
 import { DevServers } from "./devServers";
+import { EnvConnections, LOCAL_ENV, connectionOf, wslId, type Environment, type SavedEnvironment } from "./environments";
 import { Terminals } from "./terminals";
 import type { Handoff } from "./handoff";
 import { chatModels } from "./modelFilter";
@@ -64,6 +65,14 @@ export interface UiState {
   model: string | null;
   effort: string | null;
   recentWorkspaces: string[];
+  /** Code environment new sessions start in (`local`, `wsl:<distro>`, a saved one's id). */
+  codeEnvironment: string;
+  /** Saved SSH connections and custom environments (Settings → Environments). */
+  environments: SavedEnvironment[];
+  /** Recent folders per non-local environment (this computer's are `recentWorkspaces`). */
+  envWorkspaces: Record<string, string[]>;
+  /** WSL/SSH environments connected last time: reconnected quietly at start. */
+  connectedEnvs: string[];
   /** Folders removed from Code's Projects list (their sessions stay under All sessions).
    * Opening one again brings it back. */
   hiddenWorkspaces: string[];
@@ -110,9 +119,17 @@ export interface UiState {
   browserLinkAsked: boolean;
   /** The right panel is minimized to a pill (t47); opening any tab restores it. */
   panelMinimized: boolean;
+  /** The Browser pane is minimized to a live thumbnail above the composer. */
+  browserMini: boolean;
+  /** The Browser pane's page size: `responsive` (fills the pane) or a preset id. */
+  browserViewport: string;
   /** Budget guard: monthly limits per Chat project and overall (desktop-side; see state/budget.ts). */
   budgets: Budgets;
 }
+
+/** The Browser pane's `session_id` with no session open (genie-protocol `STANDALONE_SESSION`):
+ * plain browsing, no chat behind it. */
+export const STANDALONE_BROWSER = "browser:standalone";
 
 /** Folder paths compared loosely: the engine may report `\\?\C:\x` for a folder picked as `C:\x`. */
 export function workspaceKey(p: string | null | undefined): string {
@@ -146,6 +163,10 @@ const DEFAULT_UI: UiState = {
   model: null,
   effort: null,
   recentWorkspaces: [],
+  codeEnvironment: LOCAL_ENV,
+  environments: [],
+  envWorkspaces: {},
+  connectedEnvs: [],
   hiddenWorkspaces: [],
   codeWorkspace: "",
   codeMode: "default",
@@ -169,8 +190,13 @@ const DEFAULT_UI: UiState = {
   browserOpenLinks: true,
   browserLinkAsked: false,
   panelMinimized: false,
+  browserMini: false,
+  browserViewport: "responsive",
   budgets: NO_BUDGETS,
 };
+
+/** Server request ids are per engine: key them with the environment. */
+const reqKey = (env: string, reqId: number) => `${env}#${reqId}`;
 
 /** Where the user is, for the title-bar back/forward buttons. */
 interface Loc {
@@ -229,8 +255,9 @@ export class App extends Emitter {
 
   private open = new Map<string, SessionStore>();
   /** server request id → ask id, for asks the daemon asked us directly. */
-  private askReqs = new Map<string, number>();
-  private reqAsks = new Map<number, string>();
+  private askReqs = new Map<string, { env: string; reqId: number }>();
+  /** `reqKey(env, reqId)` → ask id. */
+  private reqAsks = new Map<string, string>();
   private everReady = false;
   private toastId = 0;
   private configListeners = new Set<Listener<string[]>>();
@@ -243,9 +270,184 @@ export class App extends Emitter {
   readonly terminals: Terminals;
   readonly devServers: DevServers;
 
+  // ---------- environments ----------
+
+  /** Relays to WSL/SSH engines (Code environments). */
+  readonly envs: EnvConnections;
+  /** Installed WSL distributions (Windows), each offered as an environment. */
+  wslDistros: string[] = [];
+  /** session id → the environment whose engine has it (absent = this computer). */
+  private sessionEnv = new Map<string, string>();
+  /** terminal id → its environment, for `terminal.*` calls that carry no session id. */
+  private terminalEnv = new Map<string, string>();
+  private envClients = new Map<string, GenieClient>();
+
+  /** This computer, the WSL distros, then saved SSH connections and custom environments. */
+  get environments(): Environment[] {
+    return [{ id: LOCAL_ENV, kind: "local", name: "This computer" }, ...this.wslDistros.map((d) => ({ id: wslId(d), kind: "wsl" as const, name: d, distro: d })), ...this.ui.environments];
+  }
+
+  environment(id: string): Environment | undefined {
+    return this.environments.find((e) => e.id === id);
+  }
+
+  /** The environment Code's picker is on (falls back to this computer if it went away). */
+  get codeEnv(): Environment {
+    return this.environment(this.ui.codeEnvironment) ?? this.environments[0]!;
+  }
+
+  /** The id of the engine an environment's sessions run on (`local` for this computer). */
+  connectionId(envId: string): string {
+    const env = this.environment(envId);
+    return (env && connectionOf(env, this.environments)?.id) ?? LOCAL_ENV;
+  }
+
+  /** Which environment's engine owns a session. */
+  envOfSession(id: string | null | undefined): string {
+    return (id && this.sessionEnv.get(id)) || LOCAL_ENV;
+  }
+
+  /** A client pinned to one engine (session.create, workspace/trust checks, fs.list). */
+  clientFor(envId: string): GenieClient {
+    const conn = this.connectionId(envId);
+    if (conn === LOCAL_ENV) return this.client;
+    let c = this.envClients.get(conn);
+    if (!c) {
+      c = new GenieClient({ request: (m, p) => this.requestEnv(conn, m, p) });
+      this.envClients.set(conn, c);
+    }
+    return c;
+  }
+
+  /** `app.client`'s transport: requests about a session (or its terminal / ask) go to the
+   * engine that owns it; everything else to this computer's. */
+  private route(method: string, params: unknown): Promise<unknown> {
+    const p = (params ?? {}) as { session_id?: unknown; terminal_id?: unknown };
+    let env = LOCAL_ENV;
+    if (typeof p.session_id === "string") env = this.envOfSession(p.session_id);
+    else if (typeof p.terminal_id === "string") env = this.terminalEnv.get(p.terminal_id) ?? this.envOfSession(this.terminals.get(p.terminal_id)?.sessionId);
+    return env === LOCAL_ENV ? this.platform.request(method, params) : this.requestEnv(env, method, params);
+  }
+
+  private async requestEnv(env: string, method: string, params: unknown): Promise<unknown> {
+    const r = await this.envs.request(env, method, params);
+    const out = (r ?? {}) as { session_id?: unknown; terminal_id?: unknown };
+    if (typeof out.session_id === "string") this.sessionEnv.set(out.session_id, env);
+    if (typeof out.terminal_id === "string") this.terminalEnv.set(out.terminal_id, env);
+    return r;
+  }
+
+  /** Pick the environment for new Code sessions; connects to it if it runs elsewhere. */
+  setCodeEnvironment(id: string) {
+    if (id === this.ui.codeEnvironment) return;
+    this.setUi({ codeEnvironment: id, codeWorkspace: this.recentIn(id)[0] ?? "", activeSession: null, view: "main" });
+    void this.connectEnv(id);
+  }
+
+  /** Connect to the engine `envId` runs on (no-op for this computer). */
+  async connectEnv(envId: string) {
+    const env = this.environment(this.connectionId(envId));
+    if (!env || env.kind === "local") return;
+    if (!this.ui.connectedEnvs.includes(env.id)) this.setUi({ connectedEnvs: [...this.ui.connectedEnvs, env.id] });
+    await this.envs.ensure(env);
+  }
+
+  async disconnectEnv(envId: string) {
+    this.setUi({ connectedEnvs: this.ui.connectedEnvs.filter((e) => e !== envId) });
+    await this.envs.disconnect(envId);
+    this.dropEnvSessions(envId);
+  }
+
+  retryEnv(envId: string) {
+    const env = this.environment(this.connectionId(envId));
+    if (env && env.kind !== "local") void this.envs.retry(env);
+  }
+
+  /** Add or update a saved SSH connection / custom environment. */
+  saveEnvironment(env: SavedEnvironment) {
+    const list = this.ui.environments.some((e) => e.id === env.id) ? this.ui.environments.map((e) => (e.id === env.id ? env : e)) : [...this.ui.environments, env];
+    this.setUi({ environments: list });
+    // A changed SSH target needs a fresh connection.
+    if (env.kind === "ssh" && this.envs.get(env.id)) void this.envs.disconnect(env.id).then(() => this.connectEnv(env.id));
+  }
+
+  /** Forget a saved environment (custom environments built on it go too). */
+  deleteEnvironment(id: string) {
+    const gone = new Set([id, ...this.ui.environments.filter((e) => e.kind === "custom" && e.base === id).map((e) => e.id)]);
+    const { [id]: _drop, ...envWorkspaces } = this.ui.envWorkspaces;
+    this.setUi({ environments: this.ui.environments.filter((e) => !gone.has(e.id)), envWorkspaces, ...(gone.has(this.ui.codeEnvironment) ? { codeEnvironment: LOCAL_ENV, codeWorkspace: "" } : {}) });
+    if (this.envs.get(id)) void this.disconnectEnv(id);
+  }
+
+  /** Recent folders of an environment, newest first. */
+  recentIn(envId: string): string[] {
+    return envId === LOCAL_ENV ? this.ui.recentWorkspaces : (this.ui.envWorkspaces[envId] ?? []);
+  }
+
+  /** Remember `path` as the newest folder of `envId` (default: the picker's). */
+  addRecentWorkspace(path: string, envId = this.ui.codeEnvironment) {
+    const list = [path, ...this.recentIn(envId).filter((w) => !sameWorkspace(w, path))].slice(0, 8);
+    this.setUi(envId === LOCAL_ENV ? { recentWorkspaces: list } : { envWorkspaces: { ...this.ui.envWorkspaces, [envId]: list } });
+  }
+
+  /** A folder picker for `envId`: the OS dialog here, a remote folder browser elsewhere. */
+  pickFolderIn(envId = this.ui.codeEnvironment, title?: string): Promise<string | null> {
+    if (this.connectionId(envId) === LOCAL_ENV) return this.platform.pickFolder(title);
+    return new Promise((done) => {
+      this.folderBrowse = {
+        envId,
+        title: title ?? "",
+        done: (p) => {
+          this.folderBrowse = null;
+          this.changedNow();
+          done(p);
+        },
+      };
+      this.changedNow();
+    });
+  }
+
+  /** "Add SSH connection" / "New environment" / edit dialog (rendered by Root). */
+  envDialog: { kind: "ssh" | "custom"; edit?: SavedEnvironment } | null = null;
+
+  openEnvDialog(d: { kind: "ssh" | "custom"; edit?: SavedEnvironment } | null) {
+    this.envDialog = d;
+    this.changedNow();
+  }
+
+  /** The remote folder browser waiting for a choice (rendered by Root). */
+  folderBrowse: { envId: string; title: string; done: (path: string | null) => void } | null = null;
+
+  private dropEnvSessions(envId: string) {
+    const next = new Map(this.sessions);
+    for (const [id] of this.sessions) if (this.sessionEnv.get(id) === envId) next.delete(id);
+    this.sessions = next;
+    this.changed();
+  }
+
+  /** At start: WSL distros, then the environments that were connected last time. */
+  private async startEnvironments() {
+    if (!this.envs.supported) return;
+    this.wslDistros = await this.platform.environments!.wslDistros().catch(() => []);
+    this.changed();
+    const want = new Set([...this.ui.connectedEnvs, this.connectionId(this.ui.codeEnvironment)]);
+    for (const id of want) if (id !== LOCAL_ENV) void this.connectEnv(id);
+  }
+
+  private async onEnvReady(envId: string) {
+    try {
+      await this.clientFor(envId).workspace.subscribe({});
+    } catch (e) {
+      this.platform.log("warn", `workspace.subscribe (${envId}): ${errorMessage(e)}`);
+    }
+    for (const [id, s] of this.open) if (this.envOfSession(id) === envId) void s.open();
+    this.terminals.reattachAll();
+  }
+
   constructor(readonly platform: Platform) {
     super();
-    this.client = new GenieClient({ request: (m, p) => platform.request(m, p) });
+    this.client = new GenieClient({ request: (m, p) => this.route(m, p) });
+    this.envs = new EnvConnections(platform, (env, m) => this.onHost(m, env), () => this.changed());
     this.terminals = new Terminals({ client: this.client, persistTerminals: (terminals) => this.setUi({ terminals }) });
     this.devServers = new DevServers(this.client);
   }
@@ -364,6 +566,8 @@ export class App extends Emitter {
   setUi(patch: Partial<UiState>) {
     // Showing a panel tab brings a minimized panel back.
     if (patch.panelOpen === true && patch.panelMinimized === undefined) patch = { ...patch, panelMinimized: false };
+    // Opening the Browser pane (a link, a dev server, take over…) replaces its thumbnail.
+    if (patch.panelTab === "browser" && patch.panelOpen === true && patch.browserMini === undefined) patch = { ...patch, browserMini: false };
     // Picking a panel tab (header button, shortcut, a link opening the browser…) opens it in the strip.
     if (patch.panelTab && !patch.panelTabsOpen && !this.ui.panelTabsOpen.includes(patch.panelTab)) patch = { ...patch, panelTabsOpen: [...this.ui.panelTabsOpen, patch.panelTab] };
     // A folder opened again (it lands in the recent list) comes back to Projects.
@@ -417,21 +621,27 @@ export class App extends Emitter {
       activeSession: id,
       view: "main",
       ...(s && s.kind !== "unknown" ? { mode: s.kind } : {}),
-      // Opening a Code session (from search, a link…) switches to its project.
-      ...(s?.kind === "code" ? { codeWorkspace: s.workspace_id ?? "" } : {}),
+      // Opening a Code session (from search, a link…) switches to its project and environment.
+      ...(s?.kind === "code" ? { codeWorkspace: s.workspace_id ?? "", ...(this.connectionId(this.ui.codeEnvironment) !== this.envOfSession(id) ? { codeEnvironment: this.envOfSession(id) } : {}) } : {}),
     });
   }
 
-  /** Project folders known to Code mode: recently used ones plus every folder that has sessions. */
+  /** Is this session on the engine Code's environment picker is on? */
+  inCodeEnv(s: SessionSummary): boolean {
+    return this.envOfSession(s.session_id) === this.connectionId(this.ui.codeEnvironment);
+  }
+
+  /** Project folders known to Code mode in the current environment: recently used ones plus
+   * every folder that has sessions there. */
   get codeWorkspaces(): string[] {
     const out: string[] = [];
-    const hidden = this.ui.hiddenWorkspaces ?? [];
+    const hidden = this.ui.codeEnvironment === LOCAL_ENV ? (this.ui.hiddenWorkspaces ?? []) : [];
     const add = (w: string | null | undefined) => {
       if (w && !out.some((x) => sameWorkspace(x, w)) && !hidden.some((h) => sameWorkspace(h, w))) out.push(w);
     };
-    this.ui.recentWorkspaces.forEach(add);
+    this.recentIn(this.ui.codeEnvironment).forEach(add);
     [...this.sessions.values()]
-      .filter((s) => s.kind === "code" && !s.archived)
+      .filter((s) => s.kind === "code" && !s.archived && this.inCodeEnv(s))
       .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
       .forEach((s) => add(s.workspace_id));
     return out;
@@ -440,6 +650,11 @@ export class App extends Emitter {
   /** Take a folder off Code's Projects list (and the recent folders); its sessions stay. */
   removeWorkspace(w: string) {
     const here = sameWorkspace(this.ui.codeWorkspace, w);
+    if (this.ui.codeEnvironment !== LOCAL_ENV) {
+      const env = this.ui.codeEnvironment;
+      this.setUi({ envWorkspaces: { ...this.ui.envWorkspaces, [env]: this.recentIn(env).filter((r) => !sameWorkspace(r, w)) }, ...(here ? { codeWorkspace: "" } : {}) });
+      return;
+    }
     this.setUi({
       hiddenWorkspaces: [...this.ui.hiddenWorkspaces.filter((h) => !sameWorkspace(h, w)), w],
       recentWorkspaces: this.ui.recentWorkspaces.filter((r) => !sameWorkspace(r, w)),
@@ -449,7 +664,8 @@ export class App extends Emitter {
 
   // ---------- host messages ----------
 
-  private onHost(m: HostMessage) {
+  private onHost(m: HostMessage, env: string = LOCAL_ENV) {
+    if (env !== LOCAL_ENV) return this.onEnvHost(env, m);
     switch (m.kind) {
       case "status": {
         const { kind: _k, ...status } = m;
@@ -458,15 +674,32 @@ export class App extends Emitter {
         this.changedNow();
         break;
       }
+      default:
+        this.onEngineMessage(LOCAL_ENV, m);
+    }
+  }
+
+  /** A WSL/SSH engine's message: its own status card, the rest as for this computer's. */
+  private onEnvHost(env: string, m: HostMessage) {
+    if (m.kind === "status") {
+      if ((m.state === "ready" || m.state === "degraded") && !m.locked) void this.onEnvReady(env);
+      return;
+    }
+    this.onEngineMessage(env, m);
+  }
+
+  private onEngineMessage(env: string, m: Exclude<HostMessage, { kind: "status" }>) {
+    switch (m.kind) {
       case "batch":
-        for (const n of m.messages) this.onNotification(n.method, n.params);
+        for (const n of m.messages) this.onNotification(n.method, n.params, env);
         break;
       case "server_request":
-        this.onServerRequest(m.req_id, m.method, m.params);
+        this.onServerRequest(env, m.req_id, m.method, m.params);
         break;
       case "request_cancelled": {
-        const askId = this.reqAsks.get(m.req_id);
-        this.reqAsks.delete(m.req_id);
+        const key = reqKey(env, m.req_id);
+        const askId = this.reqAsks.get(key);
+        this.reqAsks.delete(key);
         if (askId) this.askReqs.delete(askId);
         break;
       }
@@ -505,7 +738,8 @@ export class App extends Emitter {
     }
     await this.refreshLists();
     // Re-open sessions that were open before a webview reload.
-    for (const s of this.open.values()) void s.open();
+    for (const [id, s] of this.open) if (this.envOfSession(id) === LOCAL_ENV) void s.open();
+    void this.startEnvironments();
   }
 
   async refreshLists() {
@@ -546,7 +780,7 @@ export class App extends Emitter {
     return usable[0]?.id ?? null;
   }
 
-  private onNotification(method: string, params: unknown) {
+  private onNotification(method: string, params: unknown, env: string = LOCAL_ENV) {
     switch (method) {
       case "event": {
         const env = params as SessionEventEnvelope;
@@ -579,9 +813,18 @@ export class App extends Emitter {
       }
       case "workspace.snapshot": {
         const p = params as WorkspaceSnapshot;
-        this.sessions = new Map(p.sessions.map((s) => [s.session_id, s]));
-        this.pendingAsks = p.pending_asks;
-        this.clients = p.clients;
+        // Each engine's snapshot replaces only its own sessions.
+        const next = new Map([...this.sessions].filter(([id]) => this.envOfSession(id) !== env));
+        for (const s of p.sessions) {
+          next.set(s.session_id, s);
+          if (env === LOCAL_ENV) this.sessionEnv.delete(s.session_id);
+          else this.sessionEnv.set(s.session_id, env);
+        }
+        this.sessions = next;
+        if (env === LOCAL_ENV) {
+          this.pendingAsks = p.pending_asks;
+          this.clients = p.clients;
+        }
         this.changed();
         return;
       }
@@ -592,7 +835,10 @@ export class App extends Emitter {
           this.sessions.delete(p.session.session_id);
           if (this.terminals.list(p.session.session_id).length) this.terminals.forgetSession(p.session.session_id);
         }
-        else this.sessions.set(p.session.session_id, p.session);
+        else {
+          this.sessions.set(p.session.session_id, p.session);
+          if (env !== LOCAL_ENV) this.sessionEnv.set(p.session.session_id, env);
+        }
         this.changed();
         return;
       }
@@ -625,15 +871,20 @@ export class App extends Emitter {
     }
   }
 
-  private onServerRequest(reqId: number, method: string, params: unknown) {
+  private respondTo(env: string, reqId: number, result: { ok: unknown } | { error: WireError }): Promise<void> {
+    return env === LOCAL_ENV ? this.platform.respond(reqId, result) : this.envs.respond(env, reqId, result);
+  }
+
+  private onServerRequest(env: string, reqId: number, method: string, params: unknown) {
     if (method !== "permission.ask") {
-      void this.platform.respond(reqId, { error: { code: -32601, message: `method not found: ${method}`, data: { kind: "method_not_found" } } });
+      void this.respondTo(env, reqId, { error: { code: -32601, message: `method not found: ${method}`, data: { kind: "method_not_found" } } });
       return;
     }
     const ask = (params as AskParams).ask;
     if (!ask?.id) return;
-    this.askReqs.set(ask.id, reqId);
-    this.reqAsks.set(reqId, ask.id);
+    if (env !== LOCAL_ENV) this.sessionEnv.set(ask.session_id, env);
+    this.askReqs.set(ask.id, { env, reqId });
+    this.reqAsks.set(reqKey(env, reqId), ask.id);
     // The turn is paused on us: tell the user if Genie isn't in front (05 §4 notifications).
     const title = this.sessions.get(ask.session_id)?.title;
     this.osNotify("Genie needs your approval", [ask.tool ?? ask.kind, title].filter(Boolean).join(" · "));
@@ -645,19 +896,19 @@ export class App extends Emitter {
 
   /** Answer an ask: as the reply to the daemon's request if it asked us, else `permission.respond`. */
   async answerAsk(ask: Ask, answer: AskAnswer) {
-    const reqId = this.askReqs.get(ask.id);
-    if (reqId != null) {
+    const req = this.askReqs.get(ask.id);
+    if (req) {
       this.askReqs.delete(ask.id);
-      this.reqAsks.delete(reqId);
+      this.reqAsks.delete(reqKey(req.env, req.reqId));
       try {
-        await this.platform.respond(reqId, { ok: answer });
+        await this.respondTo(req.env, req.reqId, { ok: answer });
         this.open.get(ask.session_id)?.dropAsk(ask.id);
         return;
       } catch {
         /* the request went stale (reconnect): fall through to permission.respond */
       }
     }
-    await this.client.permission.respond({ ask_id: ask.id, ...answer });
+    await this.clientFor(this.envOfSession(ask.session_id)).permission.respond({ ask_id: ask.id, ...answer });
     this.open.get(ask.session_id)?.dropAsk(ask.id);
   }
 
@@ -669,7 +920,10 @@ export class App extends Emitter {
     if (!s) {
       s = new SessionStore(this, id);
       this.open.set(id, s);
-      if (this.status.state === "ready" || this.status.state === "degraded") void s.open();
+      const env = this.envOfSession(id);
+      // The session-less Browser pane's id: browser events only, nothing to load.
+      if (id === STANDALONE_BROWSER) return s;
+      if (env === LOCAL_ENV ? this.status.state === "ready" || this.status.state === "degraded" : this.envs.isReady(env)) void s.open();
     }
     return s;
   }
@@ -685,10 +939,29 @@ export class App extends Emitter {
     return this.preferredModel();
   }
 
-  async createSession(opts: { kind: SessionKind; workspacePath?: string; worktree?: boolean; agent?: string | null; projectId?: string | null; /** false: create it without opening it (side chat). */ select?: boolean }) {
+  async createSession(opts: {
+    kind: SessionKind;
+    workspacePath?: string;
+    worktree?: boolean;
+    agent?: string | null;
+    projectId?: string | null;
+    /** false: create it without opening it (side chat). */ select?: boolean;
+    /** Code: the environment (default: the picker's). Chat always runs on this computer. */
+    environment?: string;
+  }) {
     const model = await this.defaultModel();
     if (!model) throw new Error("no_provider_configured");
-    const r = await this.client.session.create({
+    const envId = opts.kind === "code" ? (opts.environment ?? this.ui.codeEnvironment) : LOCAL_ENV;
+    const env = this.environment(envId);
+    const custom = env?.kind === "custom" ? env : null;
+    const conn = this.connectionId(envId);
+    if (conn !== LOCAL_ENV && !this.envs.isReady(conn)) {
+      await this.connectEnv(envId);
+      if (!this.envs.isReady(conn)) throw new Error(this.envs.get(conn)?.status.detail ?? `${this.environment(conn)?.name ?? "That environment"} isn't connected yet.`);
+    }
+    const r = await this.clientFor(envId).session.create({
+      ...(custom && Object.keys(custom.vars).length ? { env: custom.vars } : {}),
+      ...(custom?.setupScript.trim() ? { setup_script: custom.setupScript } : {}),
       kind: opts.kind,
       model,
       effort: this.ui.effort,
@@ -699,13 +972,11 @@ export class App extends Emitter {
       agent: opts.agent ?? null,
     });
     const summary: SessionSummary = { session_id: r.session_id, kind: opts.kind, status: "idle", updated_at: new Date().toISOString(), project_id: opts.projectId ?? null, workspace_id: opts.workspacePath ?? null, title: null };
+    if (conn !== LOCAL_ENV) this.sessionEnv.set(r.session_id, conn);
     if (!this.sessions.has(r.session_id)) {
       this.sessions = new Map(this.sessions).set(r.session_id, summary);
     }
-    if (opts.workspacePath) {
-      const recent = [opts.workspacePath, ...this.ui.recentWorkspaces.filter((w) => w !== opts.workspacePath)].slice(0, 8);
-      this.setUi({ recentWorkspaces: recent });
-    }
+    if (opts.workspacePath) this.addRecentWorkspace(opts.workspacePath, envId);
     if (opts.select === false) return r.session_id;
     if (opts.kind === "code") this.setUi({ codeWorkspace: opts.workspacePath ?? "" });
     this.selectSession(r.session_id);

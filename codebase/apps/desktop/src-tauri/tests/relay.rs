@@ -305,3 +305,52 @@ async fn reattach_replays_pending_asks() {
     assert_eq!(ans["id"], 5);
     assert!(ans["error"].is_object());
 }
+
+#[tokio::test]
+async fn custom_connector_reports_failure_then_connects_on_retry() {
+    let relay = Relay::new(tokio::runtime::Handle::current(), "desktop_test");
+    let sink = Arc::new(Collect::default());
+    relay.attach(sink.clone());
+    relay.start_flusher(Duration::from_millis(5));
+
+    let (conn, mut d) = connect().await;
+    let ready: Arc<Mutex<Option<Connection>>> = Arc::new(Mutex::new(Some(conn)));
+    let allow = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let calls = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let (r2, a2, c2) = (ready.clone(), allow.clone(), calls.clone());
+    relay.start_with("box".into(), move || {
+        let (ready, allow, calls) = (r2.clone(), a2.clone(), c2.clone());
+        async move {
+            calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if !allow.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err("Genie isn't installed on box.".to_string());
+            }
+            let conn = ready.lock().unwrap().take().ok_or("used")?;
+            Ok((conn, ()))
+        }
+    });
+
+    // One automatic retry, then the error card.
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+    let st = relay.status();
+    assert_eq!(st.state, ConnState::Failed);
+    assert_eq!(st.detail.as_deref(), Some("Genie isn't installed on box."));
+    let msgs = sink.take();
+    assert!(msgs.iter().any(|m| matches!(m, HostMessage::Status(s) if s.state == ConnState::Starting && s.detail.as_deref() == Some("Connecting to box…"))));
+
+    // Retry: the connector succeeds and the relay serves it.
+    allow.store(true, std::sync::atomic::Ordering::SeqCst);
+    relay.retry_now();
+    settle().await;
+    settle().await;
+    assert_eq!(relay.status().state, ConnState::Ready);
+
+    let r = relay.clone();
+    let req = tokio::spawn(async move { r.request("session.list", json!({})).await });
+    let got = d.recv().await;
+    assert_eq!(got["method"], "session.list");
+    d.reply(&got["id"], json!({"items": []})).await;
+    assert_eq!(req.await.unwrap().unwrap(), json!({"items": []}));
+    relay.shutdown();
+}

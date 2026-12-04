@@ -506,6 +506,18 @@
     },
     {
       "direction": "request",
+      "ident": "FsList",
+      "name": "fs.list",
+      "needs_lease": false,
+      "params": {
+        "$ref": "#/$defs/FsListParams"
+      },
+      "result": {
+        "$ref": "#/$defs/FsListResult"
+      }
+    },
+    {
+      "direction": "request",
       "ident": "TrustSet",
       "name": "trust.set",
       "needs_lease": false,

@@ -454,6 +454,73 @@ impl Relay {
         }
     }
 
+    /// Like [`Relay::start`], but each connection comes from `connector` instead of
+    /// `ensure` (an engine in WSL or over SSH, reached through `genie daemon bridge`).
+    /// Whatever the connector returns next to the connection (the bridge process) is
+    /// kept alive while it is served and dropped afterwards. An `Err` is the detail for
+    /// the error card; it is retried once on its own, then waits for **Retry**.
+    pub fn start_with<F, Fut, G>(self: &Arc<Self>, label: String, connector: F)
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<(Connection, G), String>> + Send + 'static,
+        G: Send + 'static,
+    {
+        let me = self.clone();
+        self.spawn(async move { me.run_with(label, connector).await });
+    }
+
+    async fn run_with<F, Fut, G>(self: Arc<Self>, label: String, connector: F)
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<(Connection, G), String>> + Send + 'static,
+        G: Send + 'static,
+    {
+        let mut failures = 0u32;
+        loop {
+            if self.shutdown.is_cancelled() {
+                return;
+            }
+            let mut st = HostStatus::new(ConnState::Starting);
+            st.detail = Some(format!("Connecting to {label}…"));
+            self.set_status(st);
+            let r = tokio::select! {
+                r = connector() => r,
+                () = self.shutdown.cancelled() => return,
+            };
+            match r {
+                Ok((conn, guard)) => {
+                    failures = 0;
+                    self.serve(conn, false).await;
+                    drop(guard);
+                }
+                Err(detail) => {
+                    failures += 1;
+                    if failures == 1 {
+                        tokio::select! {
+                            () = tokio::time::sleep(Duration::from_millis(500)) => {},
+                            () = self.shutdown.cancelled() => return,
+                        }
+                        continue;
+                    }
+                    let mut st = HostStatus::new(ConnState::Failed);
+                    st.detail = Some(detail);
+                    self.set_status(st);
+                    self.wait_retry(None).await;
+                    failures = 0;
+                    continue;
+                }
+            }
+            if self.shutdown.is_cancelled() {
+                return;
+            }
+            let mut st = HostStatus::new(ConnState::Reconnecting);
+            st.detail = Some(format!("Connection to {label} lost; reconnecting…"));
+            self.set_status(st);
+            // A bridge that connects and drops at once must not spin.
+            self.wait_retry(Some(Duration::from_secs(2))).await;
+        }
+    }
+
     async fn wait_retry(&self, max: Option<Duration>) {
         let wait = self.retry.notified();
         match max {

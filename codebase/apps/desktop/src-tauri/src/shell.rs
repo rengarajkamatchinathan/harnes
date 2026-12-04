@@ -15,6 +15,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::artifact;
 use crate::batch::BATCH_MS;
+use crate::env::{self as envs, EnvSpec, SshHost};
 use crate::host::{self, StateFile};
 use crate::relay::{HostInfo, HostMessage, Relay, Sink, WireError};
 
@@ -30,6 +31,11 @@ impl Sink for ChannelSink {
 
 struct App {
     relay: Arc<Relay>,
+    /// One relay per connected environment other than this computer (`host_env_*`).
+    envs: Mutex<HashMap<String, Arc<Relay>>>,
+    instance: String,
+    runtime: tokio::runtime::Handle,
+    batch_ms: u64,
     state: StateFile,
     artifacts: Mutex<HashMap<(String, u32), Arc<artifact::Rendered>>>,
     /// Set in `setup`: the embedded frontend (release) holds `artifact-runtime/`.
@@ -109,6 +115,108 @@ fn host_retry(app: State<'_, Arc<App>>) {
     app.relay.retry_now();
 }
 
+fn env_relay(app: &App, env_id: &str) -> Result<Arc<Relay>, WireError> {
+    app.envs
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(env_id)
+        .cloned()
+        .ok_or_else(|| {
+            WireError::kind(
+                genie_protocol::ErrorKind::InvalidState,
+                format!("environment {env_id} is not connected"),
+            )
+        })
+}
+
+/// Connect (or reconnect with a new spec) the engine of an environment other than this
+/// computer. Its messages arrive on `on_message`, its own Channel.
+#[tauri::command]
+fn host_env_connect(
+    app: State<'_, Arc<App>>,
+    env_id: String,
+    spec: EnvSpec,
+    on_message: Channel<HostMessage>,
+) -> HostInfo {
+    let relay = Relay::new(app.runtime.clone(), app.instance.clone());
+    let info = relay.attach(Arc::new(ChannelSink(on_message)));
+    relay.start_flusher(Duration::from_millis(app.batch_ms.max(1)));
+    let client = host::client_info(&app.instance);
+    let label = spec.label();
+    relay.start_with(label, move || {
+        let spec = spec.clone();
+        let client = client.clone();
+        async move { envs::connect(&spec, &client).await }
+    });
+    let old = app
+        .envs
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(env_id, relay);
+    if let Some(old) = old {
+        old.shutdown();
+    }
+    info
+}
+
+#[tauri::command]
+fn host_env_disconnect(app: State<'_, Arc<App>>, env_id: String) {
+    let old = app
+        .envs
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&env_id);
+    if let Some(old) = old {
+        old.shutdown();
+    }
+}
+
+#[tauri::command]
+async fn host_env_request(
+    app: State<'_, Arc<App>>,
+    env_id: String,
+    method: String,
+    params: Option<Value>,
+) -> Result<Value, WireError> {
+    let relay = env_relay(&app, &env_id)?;
+    relay
+        .request(&method, params.unwrap_or_else(|| json!({})))
+        .await
+}
+
+#[tauri::command]
+fn host_env_respond(
+    app: State<'_, Arc<App>>,
+    env_id: String,
+    req_id: u64,
+    result: Option<Value>,
+    error: Option<WireError>,
+) -> Result<(), WireError> {
+    let res = match error {
+        Some(e) => Err(e),
+        None => Ok(result.unwrap_or(Value::Null)),
+    };
+    env_relay(&app, &env_id)?.respond(req_id, res)
+}
+
+#[tauri::command]
+fn host_env_retry(app: State<'_, Arc<App>>, env_id: String) -> Result<(), WireError> {
+    env_relay(&app, &env_id)?.retry_now();
+    Ok(())
+}
+
+/// Installed WSL distros (Windows only; empty elsewhere or on error).
+#[tauri::command]
+async fn host_wsl_distros() -> Vec<String> {
+    envs::wsl_distros().await
+}
+
+/// Concrete hosts from `~/.ssh/config`.
+#[tauri::command]
+fn host_ssh_hosts() -> Vec<SshHost> {
+    envs::ssh_hosts()
+}
+
 #[tauri::command]
 fn host_open_external(url: String) -> Result<(), String> {
     host::check_external_url(&url)?;
@@ -170,8 +278,15 @@ async fn host_git_graph(path: String, limit: Option<u32>) -> Result<GitGraph, St
             "--format=%H%x1f%P%x1f%an%x1f%aI%x1f%D%x1f%s%x1f%b%x1e",
         ])?;
         let status = git(&["status", "--porcelain"]).unwrap_or_default();
-        let branch = git(&["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default().trim().to_string();
-        Ok(GitGraph { log, status, branch })
+        let branch = git(&["rev-parse", "--abbrev-ref", "HEAD"])
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        Ok(GitGraph {
+            log,
+            status,
+            branch,
+        })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -323,8 +438,7 @@ async fn serve_artifact(app: Arc<App>, path: String) -> Response<Vec<u8>> {
             None => respond(
                 StatusCode::NOT_FOUND,
                 "text/plain",
-                b"artifact runtime not built: run `bun run build:runtime` in codebase/"
-                    .to_vec(),
+                b"artifact runtime not built: run `bun run build:runtime` in codebase/".to_vec(),
             ),
         };
     }
@@ -390,6 +504,10 @@ pub fn run() -> Result<(), String> {
 
     let app = Arc::new(App {
         relay: relay.clone(),
+        envs: Mutex::new(HashMap::new()),
+        instance: instance.clone(),
+        runtime: rt.handle().clone(),
+        batch_ms,
         state: StateFile::new(&dir),
         artifacts: Mutex::new(HashMap::new()),
         handle: OnceLock::new(),
@@ -397,6 +515,7 @@ pub fn run() -> Result<(), String> {
         runtime_cache: Mutex::new(HashMap::new()),
     });
     let setup_app = app.clone();
+    let exit_app = app.clone();
     let scheme_app = app.clone();
 
     let result = tauri::Builder::default()
@@ -419,6 +538,13 @@ pub fn run() -> Result<(), String> {
             host_request,
             host_respond,
             host_retry,
+            host_env_connect,
+            host_env_disconnect,
+            host_env_request,
+            host_env_respond,
+            host_env_retry,
+            host_wsl_distros,
+            host_ssh_hosts,
             host_open_external,
             host_open_path,
             host_git_graph,
@@ -443,6 +569,16 @@ pub fn run() -> Result<(), String> {
         .run(tauri::generate_context!())
         .map_err(|e| e.to_string());
     relay.shutdown();
+    for r in exit_app
+        .envs
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .drain()
+        .map(|(_, r)| r)
+    {
+        r.shutdown();
+    }
+    drop(exit_app);
     drop(rt);
     result
 }

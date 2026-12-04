@@ -16,21 +16,22 @@ export type TrustStep = { step: "none" } | { step: "trust" } | { step: "definiti
 
 /** The engine says `path` is not an existing folder (moved, deleted, mistyped). Engines
  * without `workspace.check` answer "there": session.create still refuses a missing folder. */
-export async function workspaceMissing(app: App, path: string): Promise<boolean> {
+export async function workspaceMissing(app: App, path: string, envId: string = app.ui.codeEnvironment): Promise<boolean> {
   if (!path.trim()) return false;
   try {
-    return !(await app.client.workspace.check({ path })).exists;
+    return !(await app.clientFor(envId).workspace.check({ path })).exists;
   } catch {
     return false;
   }
 }
 
-export async function trustStep(app: App, path: string): Promise<TrustStep> {
+export async function trustStep(app: App, path: string, envId: string = app.ui.codeEnvironment): Promise<TrustStep> {
+  const client = app.clientFor(envId);
   try {
-    const trust = await app.client.trust.get({ path });
+    const trust = await client.trust.get({ path });
     if (trust.state === "unknown") return { step: "trust" };
     if (trust.state === "trusted") {
-      const pending = await app.client.trust.pending_definitions({ path }).catch(() => ({ items: [] }));
+      const pending = await client.trust.pending_definitions({ path }).catch(() => ({ items: [] }));
       if (pending.items.length) return { step: "definitions", items: pending.items };
     }
   } catch {
@@ -41,16 +42,18 @@ export async function trustStep(app: App, path: string): Promise<TrustStep> {
 
 /** The trust question and/or definition approvals for `path`. `onDone(true)`: go ahead and
  * start; `onDone(false)`: the user closed it, start nothing. */
-export function TrustFlow({ path, initial, onDone }: { path: string; initial: Exclude<TrustStep, { step: "none" }>; onDone: (go: boolean) => void }) {
+export function TrustFlow({ path, initial, onDone, envId }: { path: string; initial: Exclude<TrustStep, { step: "none" }>; onDone: (go: boolean) => void; envId?: string }) {
   const app = useApp();
+  // The engine that will run the session decides trust for its own folders.
+  const client = app.clientFor(envId ?? app.ui.codeEnvironment);
   const [defs, setDefs] = useState<PendingDefinition[] | null>(initial.step === "definitions" ? initial.items : null);
   const [err, setErr] = useState<string | null>(null);
 
   const decide = async (decision: "trust" | "once" | "deny") => {
     try {
-      await app.client.trust.set({ path, decision });
+      await client.trust.set({ path, decision });
       if (decision === "trust") {
-        const pending = await app.client.trust.pending_definitions({ path }).catch(() => ({ items: [] }));
+        const pending = await client.trust.pending_definitions({ path }).catch(() => ({ items: [] }));
         if (pending.items.length) return setDefs(pending.items);
       }
       onDone(true);
@@ -69,10 +72,10 @@ export function TrustFlow({ path, initial, onDone }: { path: string; initial: Ex
             </strong>
             <pre className="code diff">{d.diff}</pre>
             <div className="row">
-              <Button size="sm" variant="primary" onClick={() => void app.client.trust.approve_definition({ path, kind: d.kind, name: d.name, hash: d.hash, decision: "approve" }).then(() => setDefs((x) => (x ?? []).filter((y) => y !== d)))}>
+              <Button size="sm" variant="primary" onClick={() => void client.trust.approve_definition({ path, kind: d.kind, name: d.name, hash: d.hash, decision: "approve" }).then(() => setDefs((x) => (x ?? []).filter((y) => y !== d)))}>
                 {t("ask.approve")}
               </Button>
-              <Button size="sm" onClick={() => void app.client.trust.approve_definition({ path, kind: d.kind, name: d.name, hash: d.hash, decision: "skip" }).then(() => setDefs((x) => (x ?? []).filter((y) => y !== d)))}>
+              <Button size="sm" onClick={() => void client.trust.approve_definition({ path, kind: d.kind, name: d.name, hash: d.hash, decision: "skip" }).then(() => setDefs((x) => (x ?? []).filter((y) => y !== d)))}>
                 {t("ask.skip")}
               </Button>
             </div>
@@ -107,7 +110,7 @@ export function TrustFlow({ path, initial, onDone }: { path: string; initial: Ex
 
 export function NewCodeSession({ onClose, initialPath }: { onClose: () => void; initialPath?: string }) {
   const app = useApp();
-  const [path, setPath] = useState(initialPath ?? app.ui.recentWorkspaces[0] ?? "");
+  const [path, setPath] = useState(initialPath ?? app.recentIn(app.ui.codeEnvironment)[0] ?? "");
   const [worktree, setWorktree] = useState(false);
   const [agent, setAgent] = useState("");
   const [flow, setFlow] = useState<Exclude<TrustStep, { step: "none" }> | null>(null);
@@ -152,12 +155,12 @@ export function NewCodeSession({ onClose, initialPath }: { onClose: () => void; 
           <span>{t("code.folder")}</span>
           <div className="row">
             <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder={t("code.folderHint")} list="recent-workspaces" autoFocus />
-            <Button icon="folder" onClick={() => void app.platform.pickFolder(t("code.folder")).then((p) => p && setPath(p), () => {})}>
+            <Button icon="folder" onClick={() => void app.pickFolderIn(app.ui.codeEnvironment, t("code.folder")).then((p) => p && setPath(p), () => {})}>
               {t("code.chooseFolder")}
             </Button>
           </div>
           <datalist id="recent-workspaces">
-            {app.ui.recentWorkspaces.map((w) => (
+            {app.recentIn(app.ui.codeEnvironment).map((w) => (
               <option key={w} value={w} />
             ))}
           </datalist>

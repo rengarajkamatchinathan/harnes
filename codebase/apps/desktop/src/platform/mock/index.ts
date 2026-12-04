@@ -146,6 +146,32 @@ function siblingsOf(s: MockSession, path: Message[]): Record<string, string[]> {
   return out;
 }
 
+// `fs.list` over a small fixed tree (folders end in "/"): enough to drive the remote
+// folder picker without a disk.
+const MOCK_HOME = "/home/dev";
+const MOCK_TREE: Record<string, string[]> = {
+  "/": ["home/", "tmp/", "etc/"],
+  "/home": ["dev/"],
+  "/home/dev": ["projects/", ".config/", "notes.txt", ".bashrc"],
+  "/home/dev/projects": ["api/", "web/", "README.md"],
+  "/home/dev/projects/api": ["src/", "Cargo.toml"],
+  "/home/dev/projects/web": ["src/", "package.json"],
+  "/tmp": [],
+  "/etc": ["hosts"],
+};
+
+function mockFsList(path: string | null) {
+  let p = !path || path === "~" ? MOCK_HOME : path.startsWith("~/") ? `${MOCK_HOME}/${path.slice(2)}` : path;
+  p = p === "/" ? "/" : p.replace(/\/+$/, "");
+  const names = MOCK_TREE[p];
+  if (!names) throw err("invalid_params", `The folder ${p} doesn't exist.`, -32602);
+  const entries = names
+    .map((n) => ({ name: n.replace(/\/$/, ""), dir: n.endsWith("/") }))
+    .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  const parent = p === "/" ? null : p.slice(0, p.lastIndexOf("/")) || "/";
+  return { path: p, parent, home: MOCK_HOME, entries };
+}
+
 function err(kind: string, message: string, code = -32000): WireError {
   return { code, message, data: { kind } };
 }
@@ -610,6 +636,13 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
     },
     "session.list": () => ({ items: [...sessions.values()].map(summary) }),
     "session.create": (p) => {
+      // Same checks as the engine: valid variable names; a setup script needs a folder.
+      // A script containing "exit 1" stands for one that fails.
+      for (const name of Object.keys(p.env ?? {})) if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw err("invalid_params", `"${name}" is not a valid environment variable name`, -32602);
+      if (typeof p.setup_script === "string" && p.setup_script.trim()) {
+        if (!p.workspace_path) throw err("invalid_params", "a setup script needs a workspace_path to run in", -32602);
+        if (/\bexit\s+[1-9]/.test(p.setup_script)) throw err("invalid_state", "The setup script failed (exit code 1):\nmock setup failure", -32000);
+      }
       const id = uid("ses");
       const s: MockSession = {
         info: { session_id: id, kind: p.kind ?? "chat", model: p.model, effort: p.effort ?? null, mode: p.mode ?? "default", head_seq: 0, status: "idle", created_at: now(), updated_at: now(), incognito: !!p.incognito, project_id: p.project_id ?? null, workspace_id: p.workspace_path ?? null, title: null, web_search: p.web_search ?? true, code_execution: p.code_execution ?? false },
@@ -950,6 +983,7 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
     "import.scan": () => ({ report: { items: [] } }),
     // No real disk here: paths with a "missing" segment stand for a moved or deleted folder.
     "workspace.check": (p) => ({ path: p.path, exists: !/[\\/]missing([\\/]|$)/.test(p.path) }),
+    "fs.list": (p) => mockFsList(p.path ?? null),
     "trust.get": (p) => ({ path: p.path, state: trusted.has(p.path) ? "trusted" : "unknown" }),
     "trust.set": (p) => {
       if (p.decision === "revoke") trusted.delete(p.path);

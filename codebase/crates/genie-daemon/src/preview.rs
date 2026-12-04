@@ -114,7 +114,9 @@ pub(crate) fn dispatch(
                 configs,
                 entries,
                 suggestions,
-                launch_file: root.as_deref().map(|r| genie_tools::preview::LaunchFile::relative(r).to_string()),
+                launch_file: root
+                    .as_deref()
+                    .map(|r| genie_tools::preview::LaunchFile::relative(r).to_string()),
                 auto_verify,
                 config_error,
             })

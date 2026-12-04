@@ -625,7 +625,40 @@ export function SearchMenu({
     keepFocus.current = !!it.keepFocus;
     it.onSelect?.();
   };
-  const row = (it: MenuItem) => (
+  const row = (it: MenuItem): ReactElement => (it.submenu ? subRow(it, it.submenu) : itemRow(it));
+  // A row that opens a nested list ("Choose environment ›"), group labels as in `Menu`.
+  const subRow = (it: MenuItem, sub: MenuItem[]) => (
+    <Fragment key={it.id}>
+      {it.separatorBefore && <RMenu.Separator className="g-menu__sep" />}
+      <RMenu.Sub>
+        <RMenu.SubTrigger className="g-menu__item g-menu__item--sub" disabled={it.disabled} title={it.title}>
+          {it.icon && <Icon name={it.icon} />}
+          <span className="g-menu__text">
+            <span className="g-menu__label-text">{it.label}</span>
+          </span>
+          {it.value && <span className="g-menu__value">{it.value}</span>}
+          <Icon name="chevronRight" />
+        </RMenu.SubTrigger>
+        <RMenu.Portal>
+          <RMenu.SubContent className="g-menu__list g-menu__list--sub" sideOffset={6} collisionPadding={8} loop>
+            {sub.map((s, i) => (
+              <Fragment key={s.id}>
+                {s.group && s.group !== sub[i - 1]?.group && (
+                  <>
+                    {i > 0 && <RMenu.Separator className="g-menu__sep" />}
+                    <RMenu.Label className="g-menu__label">{s.group}</RMenu.Label>
+                  </>
+                )}
+                {s.separatorBefore && i > 0 && <RMenu.Separator className="g-menu__sep" />}
+                {itemRow(s)}
+              </Fragment>
+            ))}
+          </RMenu.SubContent>
+        </RMenu.Portal>
+      </RMenu.Sub>
+    </Fragment>
+  );
+  const itemRow = (it: MenuItem) => (
     <RMenu.Item key={it.id} className={cx("g-menu__item", it.danger && "g-menu__item--danger")} disabled={it.disabled} title={it.title} onSelect={() => pick(it)}>
       {it.icon && it.icon !== "check" && <Icon name={it.icon} />}
       <span className="g-menu__text">
@@ -712,7 +745,23 @@ export function SearchMenu({
               )}
             </div>
             <RMenu.Separator className="g-menu__sep g-search-menu__sep" />
-            {rows.length > 0 ? <div className="g-search-menu__rows">{rows.map(row)}</div> : <div className="g-search-menu__empty">{query.trim() ? noMatch : empty}</div>}
+            {rows.length > 0 ? (
+              <div className="g-search-menu__rows">
+                {rows.map((it, i) => (
+                  <Fragment key={it.id}>
+                    {it.group && it.group !== rows[i - 1]?.group && (
+                      <>
+                        {i > 0 && <RMenu.Separator className="g-menu__sep" />}
+                        <RMenu.Label className="g-menu__label">{it.group}</RMenu.Label>
+                      </>
+                    )}
+                    {row(it)}
+                  </Fragment>
+                ))}
+              </div>
+            ) : (
+              <div className="g-search-menu__empty">{query.trim() ? noMatch : empty}</div>
+            )}
             {actions.length > 0 && <div className="g-search-menu__actions">{actions.map(row)}</div>}
           </RMenu.Content>
         </RMenu.Portal>

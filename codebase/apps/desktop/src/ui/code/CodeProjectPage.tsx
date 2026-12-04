@@ -10,6 +10,7 @@ import { folderName, TitlebarControls } from "../Sidebar";
 import { useShell } from "../shell";
 import { GenieMark } from "../GenieMark";
 import { GitGraph } from "./GitGraph";
+import { LOCAL_ENV } from "../../state/environments";
 import { countBySession, linkCommits, type SessionWindow } from "./commitLinks";
 import type { Commit } from "./gitLayout";
 
@@ -172,7 +173,7 @@ export function CodeProjectPage({ path }: { path: string }) {
               </div>
             </aside>
           </div>
-          {path && <GitGraph path={path} onCommits={onCommits} linked={{ links, title, filter, onClearFilter: () => setFilter(null) }} />}
+          {path && app.connectionId(app.ui.codeEnvironment) === LOCAL_ENV && <GitGraph path={path} onCommits={onCommits} linked={{ links, title, filter, onClearFilter: () => setFilter(null) }} />}
         </div>
       </div>
       <Dialog

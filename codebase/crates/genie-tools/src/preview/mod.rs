@@ -315,7 +315,9 @@ impl DevServers {
         // A detected script (the Browser pane's Run list) is saved to launch.json first,
         // as Claude Desktop does.
         if f.get(name).is_none()
-            && let Some(d) = detect::detect(&self.root(session_id)?).into_iter().find(|d| d.config.name == name)
+            && let Some(d) = detect::detect(&self.root(session_id)?)
+                .into_iter()
+                .find(|d| d.config.name == name)
         {
             self.save_config(session_id, d.config.clone())?;
             return self.start_config(session_id, d.config, cancel).await;
@@ -369,9 +371,11 @@ impl DevServers {
         }
         let port = choose_port(&cfg, &cwd)?;
 
-        let mut env = Env::inherit()
-            .with("BROWSER", "none")
-            .with("FORCE_COLOR", "0");
+        let mut env = Env::inherit();
+        for (k, v) in self.dirs.session_env(session_id) {
+            env = env.with(k, v);
+        }
+        env = env.with("BROWSER", "none").with("FORCE_COLOR", "0");
         if let Some(p) = port {
             env = env.with("PORT", p.to_string());
         }

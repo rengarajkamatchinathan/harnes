@@ -61,8 +61,40 @@ export interface WireError {
   data?: { kind?: string; [k: string]: unknown } | null;
 }
 
+/** Where an environment's engine runs; mirrors `EnvSpec` in `src-tauri/src/env.rs`. */
+export type EnvSpec =
+  | { kind: "wsl"; distro: string; genie_path?: string | null }
+  | { kind: "ssh"; host: string; user?: string | null; port?: number | null; identity_file?: string | null; genie_path?: string | null };
+
+/** A `Host` block from `~/.ssh/config` (wildcard patterns left out). */
+export interface SshConfigHost {
+  alias: string;
+  host?: string | null;
+  user?: string | null;
+  port?: number | null;
+  identity_file?: string | null;
+}
+
+/**
+ * Engines other than this computer's (Code environments: WSL, SSH). Each has its own relay
+ * and message stream, keyed by environment id; the shapes are the local ones.
+ */
+export interface EnvironmentHost {
+  connect(envId: string, spec: EnvSpec, onMessage: (m: HostMessage) => void): Promise<HostInfo>;
+  disconnect(envId: string): Promise<void>;
+  request(envId: string, method: string, params: unknown): Promise<unknown>;
+  respond(envId: string, reqId: number, result: { ok: unknown } | { error: WireError }): Promise<void>;
+  retry(envId: string): Promise<void>;
+  /** Installed WSL distributions (Windows only; [] elsewhere). */
+  wslDistros(): Promise<string[]>;
+  /** Hosts from `~/.ssh/config`, for "Add SSH connection". */
+  sshHosts(): Promise<SshConfigHost[]>;
+}
+
 export interface Platform {
   readonly kind: "tauri" | "mock";
+  /** Code environments other than this computer; absent where the host can't reach them. */
+  readonly environments?: EnvironmentHost;
   /** Start receiving host messages (status first). Call again after nothing; idempotent per page. */
   connect(onMessage: (m: HostMessage) => void): Promise<HostInfo>;
   /** One JSON-RPC request to the daemon; rejects with a `WireError`. */

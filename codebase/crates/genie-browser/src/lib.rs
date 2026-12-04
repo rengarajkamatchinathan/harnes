@@ -26,6 +26,7 @@ pub mod console;
 pub mod discover;
 pub mod host;
 pub mod input;
+pub mod network;
 pub mod read;
 pub mod screencast;
 pub mod sensitive;

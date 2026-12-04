@@ -30,6 +30,9 @@ impl ChildRegistrar for Registry {
             overlay: s.overlay.clone(),
             worktree_name: None,
             headless: s.headless,
+            // A subagent's commands run with the same variables as its parent's.
+            env: s.env.clone(),
+            setup_ran: false,
         };
         let mut info = self.create_with(child_id, &p, Some(parent_id.to_string()), extra);
         if let Some(t) = &s.title {

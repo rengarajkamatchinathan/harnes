@@ -231,6 +231,9 @@ impl Services {
                     path: p.path,
                 })
             }),
+            n if n == m::FsList::NAME => {
+                params::<m::FsList>(r).and_then(|p| to_result(&crate::fs_list::list(&p)?))
+            }
             n if n == m::TrustGet::NAME => params::<m::TrustGet>(r).and_then(|p| {
                 let path = canonical(&p.path);
                 to_result(&TrustGetResult {
@@ -422,7 +425,10 @@ impl Services {
                 .get("session_id")
                 .and_then(Value::as_str)
                 .unwrap_or("");
-            if let Err(e) = crate::server::with_lease(state, conn, sid) {
+            // The Browser pane with no session open browses on its own: nothing to lease.
+            if sid != genie_protocol::api::browser::STANDALONE_SESSION
+                && let Err(e) = crate::server::with_lease(state, conn, sid)
+            {
                 return Handled::Now(Err(e));
             }
         }

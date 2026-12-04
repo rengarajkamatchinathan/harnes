@@ -136,6 +136,16 @@ pub struct CreateParams {
     /// Per-chat provider code execution toggle (D35; default off).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code_execution: Option<bool>,
+    /// Environment variables for the session's processes (shell tool, terminals, dev
+    /// servers, hooks), set on top of the inherited environment. Names must be valid
+    /// variable names. Kept with the session; values are never logged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env: Option<BTreeMap<String, String>>,
+    /// A setup script run once when the session is created, in its working directory
+    /// (the worktree, if one was made), with `env` applied. A non-zero exit fails
+    /// `session.create` and nothing is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup_script: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -420,4 +430,34 @@ pub struct ToolInfo {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ToolsListResult {
     pub tools: Vec<ToolInfo>,
+}
+
+#[cfg(test)]
+mod env_tests {
+    #![allow(clippy::unwrap_used)] // test code
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn create_params_env_and_setup_are_optional_and_round_trip() {
+        // Old clients: neither field.
+        let old: CreateParams =
+            serde_json::from_value(json!({ "kind": "code", "model": "m" })).unwrap();
+        assert_eq!(old.env, None);
+        assert_eq!(old.setup_script, None);
+        let v = serde_json::to_value(&old).unwrap();
+        assert!(v.get("env").is_none() && v.get("setup_script").is_none());
+
+        let p = CreateParams {
+            kind: SessionKind::Code,
+            model: "m".into(),
+            env: Some(BTreeMap::from([("A".into(), "1".into())])),
+            setup_script: Some("npm ci".into()),
+            ..CreateParams::default()
+        };
+        let v = serde_json::to_value(&p).unwrap();
+        assert_eq!(v["env"], json!({ "A": "1" }));
+        assert_eq!(v["setup_script"], json!("npm ci"));
+        assert_eq!(serde_json::from_value::<CreateParams>(v).unwrap(), p);
+    }
 }

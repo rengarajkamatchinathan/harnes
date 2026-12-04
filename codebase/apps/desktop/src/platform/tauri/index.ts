@@ -5,7 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
-import type { CliInstall, HostInfo, HostMessage, Platform, WireError } from "../types";
+import type { CliInstall, HostInfo, HostMessage, Platform, SshConfigHost, WireError } from "../types";
 
 export function createTauriPlatform(): Platform {
   let os = "";
@@ -19,6 +19,22 @@ export function createTauriPlatform(): Platform {
       return info;
     },
     request: (method, params) => invoke("host_request", { method, params: params ?? {} }),
+    environments: {
+      async connect(envId, spec, onMessage) {
+        const ch = new Channel<HostMessage>();
+        ch.onmessage = onMessage;
+        return invoke<HostInfo>("host_env_connect", { envId, spec, onMessage: ch });
+      },
+      disconnect: (envId) => invoke("host_env_disconnect", { envId }),
+      request: (envId, method, params) => invoke("host_env_request", { envId, method, params: params ?? {} }),
+      async respond(envId, reqId, result) {
+        const args = "ok" in result ? { envId, reqId, result: result.ok ?? null, error: null } : { envId, reqId, result: null, error: result.error as WireError };
+        await invoke("host_env_respond", args);
+      },
+      retry: (envId) => invoke("host_env_retry", { envId }),
+      wslDistros: () => invoke<string[]>("host_wsl_distros").catch(() => []),
+      sshHosts: () => invoke<SshConfigHost[]>("host_ssh_hosts").catch(() => []),
+    },
     async respond(reqId, result) {
       const args = "ok" in result ? { reqId, result: result.ok ?? null, error: null } : { reqId, result: null, error: result.error as WireError };
       await invoke("host_respond", args);

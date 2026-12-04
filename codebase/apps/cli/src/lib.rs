@@ -7,6 +7,7 @@
 //! * [`cmd`]: subcommands (§2.2) and `genie chat` (§3).
 
 pub mod args;
+pub mod bridge;
 pub mod cmd;
 pub mod connect;
 pub mod errors;

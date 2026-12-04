@@ -14,6 +14,7 @@ import type { BrowserControl, BrowserStatus, FindResult, HitResult, InputEvent, 
 import { Banner, Button, EmptyState, Icon, IconButton, Input, Menu, type MenuItem } from "@genie/ui";
 import { plural, t } from "../../i18n";
 import { useEmitter } from "../../state/emitter";
+import { STANDALONE_BROWSER } from "../../state/app";
 import { isBusy } from "../../state/sessionModel";
 import { useApp, useSession } from "../context";
 
@@ -153,10 +154,48 @@ export function addressText(url: string | undefined): string {
   return !url || url === "about:blank" ? "" : url;
 }
 
+/** A tab's icon: the page's favicon once the daemon has read it, else a globe. */
+export function TabIcon({ tab, size = 16 }: { tab?: Pick<TabInfo, "favicon"> | null; size?: number }) {
+  return tab?.favicon ? <img className="browser__favicon" src={tab.favicon} width={size} height={size} alt="" draggable={false} /> : <Icon name="globe" size={size - 2} />;
+}
+
+/** ⋯ Viewport: the page fills the pane (`responsive`) or keeps a device's size, scaled to fit. */
+export const VIEWPORTS: { id: string; w?: number; h?: number }[] = [
+  { id: "responsive" },
+  { id: "desktop", w: 1280, h: 800 },
+  { id: "laptop", w: 1440, h: 900 },
+  { id: "tablet", w: 768, h: 1024 },
+  { id: "mobile", w: 390, h: 844 },
+];
+export function viewportPreset(id: string): { w: number; h: number } | null {
+  const v = VIEWPORTS.find((x) => x.id === id);
+  return v?.w && v.h ? { w: v.w, h: v.h } : null;
+}
+
+/** A fixed-size page shown in a `panel`-sized box: scaled down to fit, never up. */
+export function fitBox(panel: { w: number; h: number }, page: { w: number; h: number }) {
+  const k = Math.min(1, panel.w / page.w, panel.h / page.h);
+  return { width: Math.floor(page.w * k), height: Math.floor(page.h * k) };
+}
+
+/** A file name for a screenshot of `url`. */
+export function screenshotName(url: string | undefined, now = new Date()): string {
+  let host = "page";
+  try {
+    if (url) host = new URL(url).hostname.replace(/^www\./, "") || host;
+  } catch {
+    /* not a URL */
+  }
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${host} ${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ${p(now.getHours())}.${p(now.getMinutes())}.${p(now.getSeconds())}.png`;
+}
+
+export { STANDALONE_BROWSER };
+
 /** Streams this window stopped: their frames (still in the session model) are not shown or acked. */
 const deadStreams = new Set<string>();
 
-export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In the panel stack: maximize and close the pane. */ pane?: { maximized: boolean; onMaximize: () => void; onClose: () => void } }) {
+export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In the panel stack: maximize and close the pane. */ pane?: { maximized: boolean; onMinimize?: () => void; onMaximize: () => void; onClose: () => void } }) {
   const app = useApp();
   const store = useSession(sessionId);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -205,10 +244,14 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
       ro.disconnect();
     };
   }, []);
+  // ⋯ Viewport: a preset keeps the page at a device's size whatever the pane's.
+  const preset = viewportPreset(app.ui.browserViewport);
+  const pageW = preset?.w ?? size?.w;
+  const pageH = preset?.h ?? size?.h;
   useEffect(() => {
-    if (!size) return;
-    void app.client.browser.viewport({ session_id: sessionId, ...viewportFor(size.w, size.h, zoom) }).catch(() => {});
-  }, [app, sessionId, size, zoom]);
+    if (!pageW || !pageH) return;
+    void app.client.browser.viewport({ session_id: sessionId, ...viewportFor(pageW, pageH, zoom) }).catch(() => {});
+  }, [app, sessionId, pageW, pageH, zoom]);
 
   const model = store?.model;
   const raw = model?.browser.frame ?? null;
@@ -224,7 +267,8 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
   const hasTab = tabs.length > 0 || !!frame;
   const fail = (e: unknown) => app.toast({ title: app.describeError(e), tone: "danger" });
   // Element select (Cmd/Ctrl+Shift+S): hover outlines an element, a click adds it to the message.
-  const selecting = app.selectingElement && !!frame;
+  const standalone = sessionId === STANDALONE_BROWSER;
+  const selecting = app.selectingElement && !!frame && !standalone;
   const [hover, setHover] = useState<InspectResult | null>(null);
   const inspecting = useRef(false);
   useEffect(() => {
@@ -238,14 +282,24 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
   useEffect(() => {
     app.client.browser.status({}).then(setStatus).catch(() => setStatus(null));
   }, [app]);
-  // ⋮ Keep cookies (t47): a user setting the daemon reads when it quits.
+  // ⋯ Keep cookies (t47): a user setting the daemon reads when it quits. ⋯ Local network
+  // access: read by the daemon per request (`genie-browser` `network`).
   const [keepCookies, setKeepCookies] = useState(true);
+  const [localNetwork, setLocalNetwork] = useState<"blocked" | "allowed">("blocked");
   useEffect(() => {
     app.client.config
-      .get({ keys: ["browser.keepCookies"] })
-      .then((r) => setKeepCookies(r.values["browser.keepCookies"] !== false))
+      .get({ keys: ["browser.keepCookies", "browser.localNetwork"] })
+      .then((r) => {
+        setKeepCookies(r.values["browser.keepCookies"] !== false);
+        setLocalNetwork(r.values["browser.localNetwork"] === "allowed" ? "allowed" : "blocked");
+      })
       .catch(() => {});
   }, [app]);
+  const setUserConfig = (key: string, value: unknown, then: () => void) =>
+    void app.client.config
+      .set({ key, value, scope: "user" })
+      .then(then)
+      .catch(fail);
 
   // One stream per visible tab; it follows the agent's active tab. Frames come at the
   // viewport's size (above), up to 2× SA-23's 1280×800 for a large panel.
@@ -596,7 +650,22 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
       .finally(() => setPopping(false));
   };
 
-  if (status && !status.installed.length) return <EmptyState icon="globe" title={t("browser.noneTitle")} hint={t("browser.noneHint")} />;
+  const noBrowser = !!status && !status.installed.length;
+  const pageUrl = addressText(activeTab?.url);
+  const copyLink = () =>
+    void navigator.clipboard
+      ?.writeText(pageUrl)
+      .then(() => app.toast({ title: t("browser.linkCopied"), tone: "success" }))
+      .catch(fail);
+  const saveScreenshot = () => {
+    const c = canvas.current;
+    if (!c || !frame) return;
+    const b64 = c.toDataURL("image/png").split(",")[1] ?? "";
+    app.platform
+      .saveFile(screenshotName(activeTab?.url), { base64: b64 })
+      .then((path) => app.toast({ title: t("browser.screenshotSaved", { path }), tone: "success" }))
+      .catch(fail);
+  };
 
   const pill = { idle: t("browser.idle"), agent: t("browser.agent"), user: t("browser.user"), handoff: t("browser.handoff"), waiting: t("browser.waiting") }[state];
   return (
@@ -625,7 +694,7 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
                     .catch(fail)
                 }
               >
-                <Icon name="globe" size={14} />
+                <TabIcon tab={tb} />
                 <span className="browser__tab-title">{tb.title || addressText(tb.url) || t("browser.newTab")}</span>
               </button>
               <IconButton className="browser__tab-close" icon="x" size="sm" label={t("browser.closeTab")} tooltip={false} onClick={() => closeTab(tb.tab_id)} />
@@ -646,35 +715,51 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
           align="right"
           trigger={(p) => <IconButton {...p} icon="more" size="sm" label={t("browser.more")} />}
           items={[
+            { id: "external", icon: "external", label: t("browser.openExternal"), disabled: !pageUrl, onSelect: () => void app.platform.openExternal(pageUrl).catch(fail) },
+            { id: "copy-link", icon: "copy", label: t("browser.copyPageLink"), disabled: !pageUrl, onSelect: copyLink },
+            { id: "screenshot", icon: "image", label: t("browser.saveScreenshot"), disabled: !frame, onSelect: saveScreenshot },
             inControl
-              ? { id: "handback", icon: "hand", label: t("browser.handBack"), onSelect: handBack }
-              : { id: "takeover", icon: "hand", label: t("browser.takeOver"), disabled: !hasTab, onSelect: takeOver },
+              ? { id: "handback", icon: "hand", label: t("browser.handBack"), separatorBefore: true, onSelect: handBack }
+              : { id: "takeover", icon: "hand", label: t("browser.takeOver"), separatorBefore: true, disabled: !hasTab, onSelect: takeOver },
             { id: "stop", icon: "stop", label: t("browser.stop"), disabled: !busy, onSelect: () => void app.client.browser.stop({ session_id: sessionId }).catch(fail) },
-            ...(app.ui.mode === "code" ? devServerItems(app, sessionId, fail) : []),
+            ...(app.ui.mode === "code" && !standalone ? devServerItems(app, sessionId, fail) : []),
             { id: "find", icon: "search", label: t("browser.findInPage"), shortcut: `${cmdKey}F`, separatorBefore: true, disabled: !frame || !interactive, keepFocus: true, onSelect: openFind },
             { id: "zoom-in", label: t("browser.zoomIn"), shortcut: `${cmdKey}+`, disabled: !hasTab, onSelect: () => zoomBy(1) },
             { id: "zoom-out", label: t("browser.zoomOut"), shortcut: `${cmdKey}−`, disabled: !hasTab, onSelect: () => zoomBy(-1) },
             {
-              id: "cookies",
-              label: t("browser.keepCookies"),
+              id: "viewport",
+              label: t("browser.viewport"),
+              value: viewportLabel(app.ui.browserViewport),
               separatorBefore: true,
-              hint: t("browser.keepCookiesHint"),
-              checked: keepCookies,
-              onSelect: () => {
-                const v = !keepCookies;
-                app.client.config
-                  .set({ key: "browser.keepCookies", value: v, scope: "user" })
-                  .then(() => setKeepCookies(v))
-                  .catch(fail);
-              },
+              submenu: VIEWPORTS.map((v) => ({
+                id: `viewport:${v.id}`,
+                label: viewportLabel(v.id),
+                hint: v.w ? `${v.w} × ${v.h}` : undefined,
+                checked: app.ui.browserViewport === v.id,
+                onSelect: () => app.setUi({ browserViewport: v.id }),
+              })),
             },
             {
               id: "links",
               label: t("browser.openLinksHere"),
+              separatorBefore: true,
               checked: app.ui.browserOpenLinks,
               onSelect: () => app.setUi({ browserOpenLinks: !app.ui.browserOpenLinks, browserLinkAsked: true }),
             },
-            ...(app.ui.mode === "code"
+            { id: "sites", label: t("browser.manageSites"), onSelect: () => app.setUi({ view: "settings", settingsSection: "capabilities", settingsItem: null }) },
+            {
+              id: "local-network",
+              label: t("browser.localNetwork"),
+              value: localNetwork === "allowed" ? t("browser.allowed") : t("browser.blocked"),
+              submenu: (["blocked", "allowed"] as const).map((v) => ({
+                id: `local-network:${v}`,
+                label: v === "allowed" ? t("browser.allowed") : t("browser.blocked"),
+                hint: v === "allowed" ? t("browser.localNetworkAllowedHint") : t("browser.localNetworkBlockedHint"),
+                checked: localNetwork === v,
+                onSelect: () => setUserConfig("browser.localNetwork", v, () => setLocalNetwork(v)),
+              })),
+            },
+            ...(app.ui.mode === "code" && !standalone
               ? [
                   {
                     id: "verify",
@@ -685,11 +770,21 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
                   },
                 ]
               : []),
+            { id: "popout", icon: "external", label: popping ? t("browser.popOutBusy") : t("browser.popOut"), disabled: popping || !hasTab, onSelect: popOut },
+            {
+              id: "cookies",
+              label: t("browser.keepCookies"),
+              value: keepCookies ? t("browser.cookiesAlways") : t("browser.cookiesUntilQuit"),
+              separatorBefore: true,
+              submenu: [
+                { id: "cookies:quit", label: t("browser.cookiesUntilQuit"), hint: t("browser.keepCookiesHint"), checked: !keepCookies, onSelect: () => setUserConfig("browser.keepCookies", false, () => setKeepCookies(false)) },
+                { id: "cookies:always", label: t("browser.cookiesAlways"), checked: keepCookies, onSelect: () => setUserConfig("browser.keepCookies", true, () => setKeepCookies(true)) },
+              ],
+            },
             {
               id: "clear",
               label: t("browser.clearData"),
-              icon: "trash",
-              separatorBefore: true,
+              danger: true,
               onSelect: () =>
                 void app.client.browser.data
                   .clear({ what: "all" })
@@ -698,7 +793,11 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
             },
           ]}
         />
-        <IconButton icon="pip" size="sm" disabled={popping || !hasTab} label={popping ? t("browser.popOutBusy") : t("browser.popOut")} onClick={popOut} />
+        {pane?.onMinimize ? (
+          <IconButton icon="pip" size="sm" label={t("browser.minimize")} onClick={pane.onMinimize} />
+        ) : (
+          <IconButton icon="pip" size="sm" disabled={popping || !hasTab} label={popping ? t("browser.popOutBusy") : t("browser.popOut")} onClick={popOut} />
+        )}
         {pane && <IconButton icon={pane.maximized ? "minimize" : "expand"} size="sm" label={pane.maximized ? t("panel.restore") : t("panel.maximize")} onClick={pane.onMaximize} />}
         <IconButton icon="x" size="sm" label={t("browser.closePane")} onClick={pane ? pane.onClose : () => app.setUi({ panelOpen: false })} />
       </div>
@@ -764,7 +863,7 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
           size="sm"
           className={app.selectingElement ? "is-on" : ""}
           aria-pressed={app.selectingElement}
-          disabled={!frame}
+          disabled={!frame || standalone}
           label={t("browser.selectElement")}
           shortcut={/Mac/i.test(navigator.platform) ? "⌘⇧S" : "Ctrl+Shift+S"}
           onClick={() => app.setSelectingElement(!app.selectingElement)}
@@ -799,13 +898,14 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
           <IconButton icon="x" size="sm" label={t("browser.findClose")} onClick={closeFind} />
         </div>
       )}
-      <div className="browser__view" ref={view}>
-        {frame ? (
+      <div className={`browser__view ${preset ? "is-fixed" : ""}`} ref={view}>
+        {/* A blank new tab shows "Browse the web", not a white page. */}
+        {frame && (pageUrl || !activeTab) ? (
           <canvas
             ref={canvas}
             className={`browser__canvas ${inControl ? "is-controlled" : ""} ${selecting ? "is-selecting" : ""}`}
             aria-label={pill}
-            style={interactive && !selecting ? { cursor } : undefined}
+            style={{ ...(interactive && !selecting ? { cursor } : {}), ...(preset && size ? fitBox(size, preset) : {}) }}
             onClick={(e) => selecting && pickAt(e)}
             onMouseDown={(e) => {
               if (selecting) return e.preventDefault();
@@ -831,8 +931,13 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
               if (!selecting) openMenu(e);
             }}
           />
+        ) : noBrowser ? (
+          <EmptyState icon="globe" title={t("browser.noneTitle")} hint={t("browser.noneHint")} />
         ) : (
-          <RunList sessionId={sessionId} fallback={<EmptyState icon="globe" title={t("browser.idleTitle")} hint={stream && hasTab ? t("browser.loading") : t("browser.idleHint")} />} />
+          (() => {
+            const idle = <EmptyState icon="globe" title={t("browser.idleTitle")} hint={stream && hasTab && pageUrl ? t("browser.loading") : t("browser.idleHint")} />;
+            return standalone ? idle : <RunList sessionId={sessionId} fallback={idle} />;
+          })()
         )}
         {linkHover && !ctx && interactive && !selecting && <div className="browser__status">{linkHover}</div>}
         {ctx && (
@@ -915,6 +1020,10 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
       )}
     </div>
   );
+}
+
+function viewportLabel(id: string): string {
+  return t(`browser.viewport.${VIEWPORTS.some((v) => v.id === id) ? id : "responsive"}` as Parameters<typeof t>[0]);
 }
 
 /** ⋯ menu rows for the session's dev servers: Open / Stop or Start, then Stop all. */

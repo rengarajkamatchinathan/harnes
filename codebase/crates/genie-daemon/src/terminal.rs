@@ -216,9 +216,14 @@ fn open(
     p: genie_protocol::api::browser::TerminalOpenParams,
 ) -> Result<Value, RpcError> {
     let dir = folder(state, &p.session_id, p.cwd.as_deref())?;
+    // The session's own variables (`session.create.env`) on top of the inherited ones.
+    let mut env = Env::inherit();
+    for (k, v) in state.registry().extra(&p.session_id).env {
+        env = env.with(k, v);
+    }
     let spec = shell_spec(p.shell.as_deref())?
         .cwd(dir)
-        .env(Env::inherit())
+        .env(env)
         .size(p.cols.max(2), p.rows.max(1));
     let pty = Pty::spawn(spec).map_err(|e| {
         RpcError::new(

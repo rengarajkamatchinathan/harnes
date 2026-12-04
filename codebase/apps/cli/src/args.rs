@@ -396,6 +396,9 @@ pub enum DaemonAction {
         #[arg(long, short = 'n', default_value_t = 50)]
         lines: usize,
     },
+    /// Relay the protocol between stdin/stdout and this machine's engine (starting it if
+    /// needed). The desktop runs this inside WSL or over SSH to reach that engine.
+    Bridge,
 }
 
 #[derive(Debug, Subcommand)]
@@ -463,6 +466,14 @@ mod tests {
         assert!(matches!(
             c.command,
             Some(Command::Daemon { action: None, .. })
+        ));
+        let c = parse(&["daemon", "bridge"]);
+        assert!(matches!(
+            c.command,
+            Some(Command::Daemon {
+                action: Some(DaemonAction::Bridge),
+                ..
+            })
         ));
     }
 

@@ -8,6 +8,7 @@ import { drivenElsewhere } from "../../state/sessionModel";
 import type { MessageView } from "../../state/sessionModel";
 import { useApp, useSession } from "../context";
 import { AskCard } from "./AskCard";
+import { BrowserMini } from "../panel/BrowserMini";
 import { Composer, ModelPicker } from "./Composer";
 import { SessionUsage } from "./Usage";
 import { ContextBanner } from "./ContextMeter";
@@ -17,11 +18,12 @@ import { CodeMascot } from "../code/CodeMascot";
 import { ComposerMascot } from "../code/ComposerMascot";
 import { NO_MASCOT } from "../code/mascots";
 import { useShell } from "../shell";
-import { DockToggles } from "../panel/RightPanel";
-import { sameWorkspace } from "../../state/app";
+import { DockToggles, paneShown } from "../panel/RightPanel";
+import { LOCAL_ENV } from "../../state/environments";
 import { Transcript } from "./Transcript";
 import { RewindDialog, WorktreeFooter } from "../code/CodeExtras";
 import { TrustFlow, trustStep, workspaceMissing, type TrustStep } from "../code/NewCodeSession";
+import { EnvironmentMenu, EnvironmentStatus } from "../code/Environments";
 
 const MODES: Mode[] = ["default", "accept_edits", "plan", "bypass"];
 
@@ -174,7 +176,9 @@ function ProjectSearchMenu({ current, onNew, trigger }: { current: string | null
     void app.platform.pickFolder(t("code.folder")).then(
       (p) => {
         if (!p) return;
-        app.setUi({ mode: "code", codeWorkspace: p, activeSession: null, view: "main", recentWorkspaces: [p, ...app.ui.recentWorkspaces.filter((w) => !sameWorkspace(w, p))].slice(0, 8) });
+        // The OS picker chose a folder on this computer.
+        app.addRecentWorkspace(p, LOCAL_ENV);
+        app.setUi({ mode: "code", codeEnvironment: LOCAL_ENV, codeWorkspace: p, activeSession: null, view: "main" });
       },
       () => {},
     );
@@ -224,13 +228,16 @@ function EmptyCode({ noProvider }: { noProvider: boolean }) {
     };
   }, [app, path]);
   const pick = () =>
-    void app.platform.pickFolder(t("code.folder")).then(
+    void app.pickFolderIn(app.ui.codeEnvironment, t("code.folder")).then(
       (p) => {
         if (!p) return;
-        app.setUi({ codeWorkspace: p, recentWorkspaces: [p, ...app.ui.recentWorkspaces.filter((w) => !sameWorkspace(w, p))].slice(0, 8) });
+        app.addRecentWorkspace(p);
+        app.setUi({ codeWorkspace: p });
       },
       () => {},
     );
+  const envId = app.ui.codeEnvironment;
+  const [worktree, setWorktree] = useState(false);
   return (
     <div className="chat">
       <Header>
@@ -244,6 +251,7 @@ function EmptyCode({ noProvider }: { noProvider: boolean }) {
           <div className="folder-card__box folder-card__box--picker">
             <CodeProjectPicker app={app} variant="card" />
           </div>
+          <EnvironmentStatus app={app} />
           {missing && (
             <div className="folder-card__box folder-card__missing" role="alert">
               <div className="folder-card__missing-head">
@@ -294,14 +302,14 @@ function EmptyCode({ noProvider }: { noProvider: boolean }) {
             }
             if (path) {
               // First open of a folder: the trust question (D43). Closing it keeps the draft.
-              const step = await trustStep(app, path);
+              const step = await trustStep(app, path, envId);
               if (step.step !== "none") {
                 const go = await new Promise<boolean>((done) => setAsk({ path, step, done }));
                 setAsk(null);
                 if (!go) return null;
               }
             }
-            const id = await app.createSession({ kind: "code", workspacePath: path || undefined });
+            const id = await app.createSession({ kind: "code", workspacePath: path || undefined, worktree: worktree && !!path, environment: envId });
             if (app.ui.codeMode !== "default") await app.client.session.update({ session_id: id, mode: app.ui.codeMode }).catch(() => {});
             const s = app.session(id);
             await waitLoaded(s);
@@ -309,19 +317,12 @@ function EmptyCode({ noProvider }: { noProvider: boolean }) {
           }}
         />
         <div className="composer-foot">
-          <Menu
-            label={t("code.environment")}
-            placement="up"
-            items={[{ id: "local", label: t("code.thisComputer"), icon: "computer", checked: true, onSelect: () => {} }]}
-            trigger={(p) => (
-              <button className="textbtn composer-foot__item" {...p}>
-                <Icon name="computer" size={14} />
-                <span className="composer-foot__label">{t("code.thisComputer")}</span>
-                <Icon name="chevronDown" size={12} />
-              </button>
-            )}
-          />
+          <EnvironmentMenu app={app} />
           <CodeProjectPicker app={app} variant="inline" />
+          <label className="composer-foot__item composer-foot__check" title={t("code.worktree")}>
+            <input type="checkbox" checked={worktree} disabled={!path} onChange={(e) => setWorktree(e.target.checked)} />
+            <span className="composer-foot__label">{t("code.worktreeShort")}</span>
+          </label>
           <span className="grow" />
           <ModelPicker store={null} />
           <Menu
@@ -337,7 +338,7 @@ function EmptyCode({ noProvider }: { noProvider: boolean }) {
           />
         </div>
       </div>
-      {ask && <TrustFlow path={ask.path} initial={ask.step} onDone={ask.done} />}
+      {ask && <TrustFlow path={ask.path} initial={ask.step} onDone={ask.done} envId={envId} />}
     </div>
   );
 }
@@ -496,10 +497,11 @@ function SessionView({ id }: { id: string }) {
       {store.loading && !m.messages.length ? (
         <div className="chat__empty muted">{t("common.loading")}</div>
       ) : (
-        <Transcript store={store} compact={code} onRewind={code ? setRewind : undefined} lead={code ? <SessionLead workspace={info?.workspace_id ?? null} onError={fail} /> : undefined} />
+        <Transcript store={store} compact={code} onRewind={code ? setRewind : undefined} lead={code ? <SessionLead sessionId={id} workspace={info?.workspace_id ?? null} onError={fail} /> : undefined} />
       )}
 
       <div className="chat__bottom">
+        {app.ui.browserMini && !paneShown(app.ui, "browser") && <BrowserMini key={id} sessionId={id} />}
         {code && app.ui.codeMascot !== NO_MASCOT && !elsewhere && <ComposerMascot key={store.id} store={store} />}
         {m.subagents.size > 0 && (
           <div className="subagents">
@@ -559,19 +561,21 @@ function SessionView({ id }: { id: string }) {
  * reference: where the session runs, in place of the composer-footer pickers once it has begun.
  * The folder opens a small menu (show in Finder, copy path).
  */
-function SessionLead({ workspace, onError }: { workspace: string | null; onError: (e: unknown) => void }) {
+function SessionLead({ sessionId, workspace, onError }: { sessionId: string; workspace: string | null; onError: (e: unknown) => void }) {
   const app = useApp();
   const name = workspace ? folderName(workspace) : "";
+  const envId = app.envOfSession(sessionId);
+  const local = envId === LOCAL_ENV;
   return (
     <div className="session-lead">
-      <span>{t("code.startedOn")}</span>
+      <span>{local ? t("code.startedOn") : t("code.startedOnEnv", { name: app.environment(envId)?.name ?? envId })}</span>
       {name && workspace && (
         <>
           <span aria-hidden>·</span>
           <Menu
             label={t("code.folder")}
             items={[
-              { id: "reveal", label: /Mac/i.test(navigator.platform) ? t("code.revealFolder") : t("code.revealFolderOther"), icon: "folder", onSelect: () => void app.platform.openPath(workspace).catch(onError) },
+              ...(local ? [{ id: "reveal", label: /Mac/i.test(navigator.platform) ? t("code.revealFolder") : t("code.revealFolderOther"), icon: "folder" as const, onSelect: () => void app.platform.openPath(workspace).catch(onError) }] : []),
               { id: "copy", label: t("code.copyPath"), icon: "copy", onSelect: () => void navigator.clipboard?.writeText(workspace) },
             ]}
             trigger={(p) => (

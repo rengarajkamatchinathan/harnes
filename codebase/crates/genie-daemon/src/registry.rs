@@ -28,6 +28,10 @@ pub struct Extra {
     pub worktree_name: Option<String>,
     /// Created by a headless client.
     pub headless: bool,
+    /// `session.create.env`: variables for the session's processes.
+    pub env: std::collections::BTreeMap<String, String>,
+    /// `session.create.setup_script` ran (and passed) when the session was created.
+    pub setup_ran: bool,
 }
 
 /// Called when a session appears or goes away outside `session.create/delete` (child
@@ -66,6 +70,10 @@ struct Meta {
     worktree_name: Option<String>,
     #[serde(default)]
     headless: bool,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    env: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    setup_ran: bool,
 }
 
 fn store_kind(k: genie_protocol::common::SessionKind) -> genie_store::sessions::SessionKind {
@@ -132,6 +140,8 @@ impl Registry {
                         overlay: None,
                         worktree_name: m.worktree_name,
                         headless: m.headless,
+                        env: m.env,
+                        setup_ran: m.setup_ran,
                     },
                 );
                 map.insert(id, info);
@@ -269,6 +279,8 @@ impl Registry {
             workspace: x.workspace,
             worktree_name: x.worktree_name,
             headless: x.headless,
+            env: x.env,
+            setup_ran: x.setup_ran,
         };
         let row = match serde_json::to_value(&meta) {
             Ok(meta) => genie_store::sessions::MetaRow { meta, ..row },
@@ -514,6 +526,7 @@ impl SettingsSource for Registry {
             headless: x.headless,
             web_search_off: !s.web_search,
             code_execution: s.code_execution,
+            env: x.env,
         })
     }
 

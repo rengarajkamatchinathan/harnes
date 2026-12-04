@@ -105,12 +105,19 @@ pub struct BrowserInputParams {
     pub event: InputEvent,
 }
 
+/// The `session_id` of the Browser pane opened with no session (plain browsing): it has
+/// no chat behind it, so its calls need no session lease.
+pub const STANDALONE_SESSION: &str = "browser:standalone";
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct TabInfo {
     pub tab_id: String,
     pub url: String,
     pub title: String,
     pub active: bool,
+    /// The page's icon as a `data:image/…` URL, once read (absent until then, or none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub favicon: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

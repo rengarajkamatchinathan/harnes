@@ -45,21 +45,24 @@ fn watch_artifacts_setting(hub: Arc<ConfigHub>, artifacts: Arc<ArtifactHub>, roo
     use genie_core::config::HubEvent;
     use tokio::sync::broadcast::error::RecvError;
     let mut rx = hub.subscribe();
-    root.child("artifacts-setting").spawn_cancellable(async move {
-        loop {
-            match rx.recv().await {
-                Ok(HubEvent::Config { keys, .. } | HubEvent::Policy { keys }) => {
-                    if keys.is_empty() || keys.iter().any(|k| k == ARTIFACTS_KEY || k == "artifacts") {
-                        artifacts.set_enabled(artifacts_on(&hub));
+    root.child("artifacts-setting")
+        .spawn_cancellable(async move {
+            loop {
+                match rx.recv().await {
+                    Ok(HubEvent::Config { keys, .. } | HubEvent::Policy { keys }) => {
+                        if keys.is_empty()
+                            || keys.iter().any(|k| k == ARTIFACTS_KEY || k == "artifacts")
+                        {
+                            artifacts.set_enabled(artifacts_on(&hub));
+                        }
                     }
+                    Ok(_) => {}
+                    // Missed events: just re-read the current value.
+                    Err(RecvError::Lagged(_)) => artifacts.set_enabled(artifacts_on(&hub)),
+                    Err(RecvError::Closed) => break,
                 }
-                Ok(_) => {}
-                // Missed events: just re-read the current value.
-                Err(RecvError::Lagged(_)) => artifacts.set_enabled(artifacts_on(&hub)),
-                Err(RecvError::Closed) => break,
             }
-        }
-    });
+        });
 }
 
 /// Wire artifacts, memory state, projects/retrieval, attachments and chat search into the
@@ -573,7 +576,12 @@ mod artifacts_setting_tests {
     async fn user_setting_turns_artifacts_off_and_back_on_live() {
         let dir = tempfile::tempdir().unwrap();
         let hub = Arc::new(
-            ConfigHub::new(dir.path().to_path_buf(), dir.path().join("trust.json"), None).unwrap(),
+            ConfigHub::new(
+                dir.path().to_path_buf(),
+                dir.path().join("trust.json"),
+                None,
+            )
+            .unwrap(),
         );
         assert!(artifacts_on(&hub), "on by default");
 
@@ -586,12 +594,17 @@ mod artifacts_setting_tests {
             }
         };
 
-        hub.set(ARTIFACTS_KEY, Value::Bool(false), ConfigScope::User, None).unwrap();
+        hub.set(ARTIFACTS_KEY, Value::Bool(false), ConfigScope::User, None)
+            .unwrap();
         settle().await;
         assert!(!artifacts_on(&hub));
-        assert!(!artifacts.enabled(), "the running engine follows the setting");
+        assert!(
+            !artifacts.enabled(),
+            "the running engine follows the setting"
+        );
 
-        hub.set(ARTIFACTS_KEY, Value::Bool(true), ConfigScope::User, None).unwrap();
+        hub.set(ARTIFACTS_KEY, Value::Bool(true), ConfigScope::User, None)
+            .unwrap();
         settle().await;
         assert!(artifacts.enabled());
     }

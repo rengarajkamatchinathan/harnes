@@ -864,6 +864,10 @@ fn dispatch(state: &Arc<DaemonState>, conn: &Arc<Conn>, r: Request) -> Option<Re
     if let Some(res) = crate::code::dispatch(state, conn, &r) {
         return res;
     }
+    // `session.create` with a setup script (and no worktree): run it first, in a task.
+    if let Some(res) = create_with_setup(state, conn, &r) {
+        return res;
+    }
     // Terminal tabs (02 §6.7).
     if let Some(res) = crate::terminal::dispatch(state, conn, &r) {
         return Some(res);
@@ -1207,6 +1211,98 @@ pub(crate) fn workspace_exists(path: &str) -> Result<(), RpcError> {
     .with_data(serde_json::json!({ "reason": "workspace_missing", "path": path })))
 }
 
+/// `session.create.env`: every name must be a valid variable name. Values are never
+/// echoed back or logged.
+pub(crate) fn check_env(p: &sp::CreateParams) -> Result<(), RpcError> {
+    for name in p.env.iter().flat_map(|e| e.keys()) {
+        if !genie_tools::shell::setup::valid_env_name(name) {
+            return Err(RpcError::invalid_params(format!(
+                "{name:?} is not a valid environment variable name (letters, digits and _, not starting with a digit)"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn setup_script(p: &sp::CreateParams) -> Option<&str> {
+    p.setup_script.as_deref().filter(|s| !s.trim().is_empty())
+}
+
+/// Checks done before a setup script runs: valid env names, and a folder to run it in.
+pub(crate) fn check_setup(p: &sp::CreateParams) -> Result<(), RpcError> {
+    check_env(p)?;
+    if setup_script(p).is_some() {
+        match p.workspace_path.as_deref().filter(|w| !w.trim().is_empty()) {
+            Some(w) => workspace_exists(w)?,
+            None => {
+                return Err(RpcError::invalid_params(
+                    "a setup script needs a workspace_path to run in",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Run `p.setup_script` (if any) in `dir` with `p.env`. Its failure is the error
+/// `session.create` returns.
+pub(crate) async fn run_setup(p: &sp::CreateParams, dir: &std::path::Path) -> Result<(), RpcError> {
+    let Some(script) = setup_script(p) else {
+        return Ok(());
+    };
+    let env = p.env.clone().unwrap_or_default();
+    tracing::info!(dir = %dir.display(), vars = env.len(), "running session setup script");
+    genie_tools::shell::setup::run_setup_script(
+        script,
+        dir,
+        &env,
+        None,
+        genie_tools::shell::setup::SETUP_TIMEOUT,
+        &tokio_util::sync::CancellationToken::new(),
+    )
+    .await
+    .map_err(|message| {
+        RpcError::new(ErrorKind::InvalidState, message)
+            .with_data(json!({ "reason": "setup_failed" }))
+    })
+}
+
+/// `session.create` with a setup script and no worktree (worktrees: `code.rs`): run the
+/// script in the folder, then create the session. Nothing is created when it fails.
+fn create_with_setup(
+    state: &Arc<DaemonState>,
+    conn: &Arc<Conn>,
+    r: &Request,
+) -> Option<Option<Response>> {
+    if r.method != m::SessionCreate::NAME {
+        return None;
+    }
+    let p = params::<m::SessionCreate>(r).ok()?;
+    setup_script(&p)?;
+    let headless = conn.client.client_kind == genie_protocol::ClientKind::Headless;
+    let (st, c, id) = (state.clone(), conn.clone(), r.id.clone());
+    conn.scope()
+        .child("session-create")
+        .spawn_cancellable(async move {
+            let res = async {
+                check_setup(&p)?;
+                let dir = std::path::PathBuf::from(crate::services::canonical(
+                    p.workspace_path.as_deref().unwrap_or_default(),
+                ));
+                run_setup(&p, &dir).await?;
+                session_create(&st, &p, None, headless)
+            }
+            .await;
+            c.respond(match res {
+                Ok(v) => Response::ok(id, v),
+                Err(e) => Response::err(id, e),
+            });
+        });
+    Some(None)
+}
+
+/// Create the session record. A `setup_script` in `p` must already have run (see
+/// [`create_with_setup`]); here it is only recorded.
 pub(crate) fn session_create(
     state: &Arc<DaemonState>,
     p: &sp::CreateParams,
@@ -1216,6 +1312,7 @@ pub(crate) fn session_create(
     if p.model.trim().is_empty() {
         return Err(RpcError::invalid_params("model is required"));
     }
+    check_env(p)?;
     // A Code session runs every tool in its folder: one that was moved or deleted would
     // only show up later as failing tools, so refuse it here with a clear reason.
     if let Some(w) = p.workspace_path.as_deref().filter(|w| !w.trim().is_empty()) {
@@ -1239,6 +1336,8 @@ pub(crate) fn session_create(
         overlay,
         worktree_name: p.worktree_name.clone(),
         headless,
+        env: p.env.clone().unwrap_or_default(),
+        setup_ran: setup_script(p).is_some(),
     };
     let h = state.engine.create_session();
     let info = state.registry.create_with(h.id(), p, parent.clone(), extra);

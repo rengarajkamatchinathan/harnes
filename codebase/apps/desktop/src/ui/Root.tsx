@@ -15,6 +15,7 @@ import { stepZoom } from "./settings/schema";
 import { FirstRun } from "./FirstRun";
 import { ProjectPage, ProjectsPage } from "./ProjectPage";
 import { CodeProjectPage } from "./code/CodeProjectPage";
+import { EnvironmentDialogs } from "./code/Environments";
 import { HandoffView, useHandoffImport } from "./Handoff";
 
 export function Root() {
@@ -278,6 +279,7 @@ function Shell() {
         {app.linkAsk && <p className="muted link-ask__url">{app.linkAsk.href}</p>}
       </Dialog>
       {ui.view === "settings" && <SettingsPage />}
+      <EnvironmentDialogs />
       <Toasts />
       {handoffImport.input}
     </div>

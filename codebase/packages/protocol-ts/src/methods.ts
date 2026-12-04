@@ -44,6 +44,7 @@ export interface Requests {
   "policy.effective": { params: T.Empty; result: T.PolicyEffectiveResult };
   "trust.get": { params: T.PathParams; result: T.TrustGetResult };
   "workspace.check": { params: T.PathParams; result: T.WorkspaceCheckResult };
+  "fs.list": { params: T.FsListParams; result: T.FsListResult };
   "trust.set": { params: T.TrustSetParams; result: T.Empty };
   "trust.pending_definitions": { params: T.PathParams; result: T.PendingDefinitionsResult };
   "trust.approve_definition": { params: T.ApproveDefinitionParams; result: T.Empty };
@@ -227,6 +228,7 @@ export const METHODS: readonly { name: string; direction: MethodDirection; needs
   { name: "policy.effective", direction: "request", needsLease: false },
   { name: "trust.get", direction: "request", needsLease: false },
   { name: "workspace.check", direction: "request", needsLease: false },
+  { name: "fs.list", direction: "request", needsLease: false },
   { name: "trust.set", direction: "request", needsLease: false },
   { name: "trust.pending_definitions", direction: "request", needsLease: false },
   { name: "trust.approve_definition", direction: "request", needsLease: false },
@@ -462,6 +464,9 @@ export class GenieClient {
   readonly files = {
     read: (params: T.SessionPathParams): Promise<T.FilesReadResult> => this.t.request("files.read", params) as Promise<T.FilesReadResult>,
     tree: (params: T.SessionPathParams): Promise<T.FilesTreeResult> => this.t.request("files.tree", params) as Promise<T.FilesTreeResult>,
+  };
+  readonly fs = {
+    list: (params: T.FsListParams): Promise<T.FsListResult> => this.t.request("fs.list", params) as Promise<T.FsListResult>,
   };
   readonly git = {
     commit: (params: T.GitCommitParams): Promise<T.GitCommitResult> => this.t.request("git.commit", params) as Promise<T.GitCommitResult>,

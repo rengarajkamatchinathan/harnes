@@ -373,6 +373,7 @@ async fn run_daemon(
 
 async fn daemon_action(channel: Channel, action: DaemonAction) -> Result<u8> {
     match action {
+        DaemonAction::Bridge => genie_cli::bridge::run(channel).await,
         DaemonAction::Status { json } => {
             let st = status_shared(channel).await?;
             print_status(&st, json)?;

@@ -58,6 +58,9 @@ pub struct BrowserConfig {
     /// **Keep cookies** (ticket 47; default on). Off: cookies are cleared when the daemon
     /// exits, and once when the browser first starts in a daemon's life (after a crash).
     pub keep_cookies: Option<Flag>,
+    /// **Local network access** (⋯ menu): `true` lets public pages reach local addresses.
+    /// Unset or `false`: blocked ([`crate::network`]).
+    pub local_network: Option<Flag>,
 }
 
 impl Default for BrowserConfig {
@@ -69,6 +72,7 @@ impl Default for BrowserConfig {
             load_timeout: Duration::from_secs(20),
             downloads_dir: None,
             keep_cookies: None,
+            local_network: None,
         }
     }
 }
@@ -214,6 +218,8 @@ struct Shared {
     lost: Vec<(TabHandle, Instant)>,
     /// The active tab when tabs started going away (`lost`).
     lost_active: Option<(String, Instant)>,
+    /// Tab icons per tab: (origin read for, `data:` URL or `None` when it has none).
+    icons: HashMap<String, (String, Option<String>)>,
 }
 
 #[derive(Default)]
@@ -443,6 +449,17 @@ pub(crate) async fn attach_page(c: &CdpClient, target: &str) -> Result<String, C
     {
         tracing::warn!(error = %e, "file chooser interception unavailable");
     }
+    // Local network access: requests to local addresses pause for `crate::network::allow`.
+    if let Err(e) = c
+        .call_in(
+            Some(&sid),
+            "Fetch.enable",
+            crate::network::fetch_enable_params(),
+        )
+        .await
+    {
+        tracing::warn!(error = %e, "local network guard unavailable");
+    }
     // Console messages, exceptions and browser log entries (`browser_console`).
     for domain in ["Runtime.enable", "Log.enable"] {
         if let Err(e) = c.call_in(Some(&sid), domain, json!({})).await {
@@ -536,10 +553,14 @@ impl Browser {
             }
             let me = self.me.clone();
             let mut rx = c.subscribe();
+            let conn = c.clone();
             self.tasks.spawn(async move {
                 loop {
                     match rx.recv().await {
                         Ok(e) => match me.upgrade() {
+                            Some(b) if e.method == "Fetch.requestPaused" => {
+                                b.answer_paused(&conn, e)
+                            }
                             Some(b) => b.on_download_event(&e),
                             None => break,
                         },
@@ -551,6 +572,33 @@ impl Browser {
             *w = Some(c.clone());
         }
         Ok(c)
+    }
+
+    fn local_network_allowed(&self) -> bool {
+        self.cfg.local_network.as_ref().is_some_and(Flag::get)
+    }
+
+    /// A request to a local address paused (`Fetch.enable` in `attach_page`): continue it
+    /// or fail it as blocked, per **Local network access**.
+    fn answer_paused(&self, c: &CdpClient, e: CdpEvent) {
+        let Some(id) = e.params["requestId"].as_str().map(String::from) else {
+            return;
+        };
+        let ok = crate::network::allow(&e.params, self.local_network_allowed());
+        let c = c.clone();
+        self.tasks.spawn(async move {
+            let (method, params) = if ok {
+                ("Fetch.continueRequest", json!({"requestId": id}))
+            } else {
+                (
+                    "Fetch.failRequest",
+                    json!({"requestId": id, "errorReason": "BlockedByClient"}),
+                )
+            };
+            if let Err(err) = c.call_in(e.session_id.as_deref(), method, params).await {
+                tracing::debug!(error = %err, method, "answering a paused request failed");
+            }
+        });
     }
 
     fn on_download_event(&self, e: &CdpEvent) {
@@ -1087,14 +1135,33 @@ impl Browser {
                 Some(c) => target_info(c, &t.target_id).await.unwrap_or_default(),
                 None => Default::default(),
             };
+            let mut favicon = None;
             if is_web(&url) {
                 s.with(|g| g.urls.insert(t.tab_id.clone(), url.clone()));
+                let origin = origin_of(&url);
+                let cached = s.with(|g| g.icons.get(&t.tab_id).cloned()).flatten();
+                match cached {
+                    Some((o, icon)) if o == origin => favicon = icon,
+                    _ => {
+                        if let Some(c) = c.clone() {
+                            // Read once per tab and origin, off the poll; the next one shows it.
+                            s.with(|g| g.icons.insert(t.tab_id.clone(), (origin.clone(), None)));
+                            let (s2, tab, cdp) =
+                                (s.clone(), t.tab_id.clone(), t.cdp_session.clone());
+                            self.tasks.spawn(async move {
+                                let icon = read_favicon(&c, &cdp).await;
+                                s2.with(|g| g.icons.insert(tab, (origin, icon)));
+                            });
+                        }
+                    }
+                }
             }
             tabs.push(TabInfo {
                 active: active.as_deref() == Some(t.tab_id.as_str()),
                 tab_id: t.tab_id,
                 url,
                 title,
+                favicon,
             });
         }
         TabsResult { tabs }
@@ -1460,6 +1527,26 @@ impl Browser {
         self.sync_casts(&s.id).await;
         Ok(())
     }
+}
+
+/// The page's icon (its `<link rel=icon>`, else `/favicon.ico`) read in the page as a
+/// `data:image/…` URL: the panel's CSP loads no remote images. `None` when it has none,
+/// it is over 64 KB, or the page doesn't answer within 2 s.
+const FAVICON_JS: &str = "(async () => { try {     const l = [...document.querySelectorAll('link[rel~=\"icon\" i]')].map((x) => x.href).find(Boolean);     const r = await fetch(l || new URL('/favicon.ico', location.href).href, { credentials: 'omit' });     if (!r.ok) return ''; const b = await r.blob();     if (b.size > 65536 || !b.type.startsWith('image/')) return '';     return await new Promise((res) => { const f = new FileReader(); f.onload = () => res(String(f.result)); f.onerror = () => res(''); f.readAsDataURL(b); });   } catch { return ''; } })()";
+
+async fn read_favicon(c: &CdpClient, cdp_session: &str) -> Option<String> {
+    let call = c.call_in(
+        Some(cdp_session),
+        "Runtime.evaluate",
+        json!({"expression": FAVICON_JS, "awaitPromise": true, "returnByValue": true}),
+    );
+    let r = tokio::time::timeout(Duration::from_secs(2), call)
+        .await
+        .ok()?
+        .ok()?;
+    let v = r["result"]["value"].as_str()?;
+    // Page-controlled: only a modest image data URL is passed on.
+    (v.starts_with("data:image/") && v.len() <= 96 * 1024).then(|| v.to_string())
 }
 
 /// What the user typed in the address bar → a URL to open, or `None` when it isn't a web

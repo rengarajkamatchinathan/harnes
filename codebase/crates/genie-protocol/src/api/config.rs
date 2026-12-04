@@ -73,6 +73,33 @@ pub struct WorkspaceCheckResult {
     pub exists: bool,
 }
 
+/// `fs.list`: one folder's entries, for picking a folder on the engine's machine (a WSL
+/// distro or an SSH host, where the OS folder dialog can't look).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FsListParams {
+    /// Absolute path, or `~`/`~/…`. Missing or null: the user's home folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FsListResult {
+    /// The listed folder, absolute, without a Windows `\\?\` prefix.
+    pub path: String,
+    /// Its parent; null at a root.
+    pub parent: Option<String>,
+    /// The user's home folder on the engine's machine.
+    pub home: String,
+    /// Folders first, then files; each sorted case-insensitively.
+    pub entries: Vec<FsEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FsEntry {
+    pub name: String,
+    pub dir: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TrustDecision {
@@ -286,4 +313,38 @@ pub struct DeleteAllParams {
 pub struct DeleteAllResult {
     pub sessions_deleted: u64,
     pub audit_cleared: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)] // test code
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn fs_list_round_trip() {
+        let p: FsListParams = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(p.path, None);
+        assert_eq!(serde_json::to_value(&p).unwrap(), json!({}));
+        let p: FsListParams = serde_json::from_value(json!({ "path": null })).unwrap();
+        assert_eq!(p.path, None);
+        let r = FsListResult {
+            path: "/home/a".into(),
+            parent: Some("/home".into()),
+            home: "/home/a".into(),
+            entries: vec![FsEntry {
+                name: "src".into(),
+                dir: true,
+            }],
+        };
+        let v = serde_json::to_value(&r).unwrap();
+        assert_eq!(
+            v,
+            json!({
+                "path": "/home/a", "parent": "/home", "home": "/home/a",
+                "entries": [{ "name": "src", "dir": true }]
+            })
+        );
+        assert_eq!(serde_json::from_value::<FsListResult>(v).unwrap(), r);
+    }
 }

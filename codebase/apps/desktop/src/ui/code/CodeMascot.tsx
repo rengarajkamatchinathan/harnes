@@ -342,7 +342,7 @@ export function CodeMascot({ id }: { id: string }) {
   if (id === NO_MASCOT) return <GenieMark size={30} />;
   return (
     <span ref={ref} className="kit-host">
-      <PenguinSprite asleep={asleep} vibe />
+      <PenguinSprite size={52} asleep={asleep} vibe />
     </span>
   );
 }

@@ -17,7 +17,7 @@ import { agentMood, ambient } from "./mascotBrain";
 import { ANCHORS, type PropId } from "./mascots";
 
 /** Screen px per sprite pixel. */
-const CELL = 3;
+const CELL = 2;
 /** Gap kept from the stack's left and right corners. */
 const INSET = 12;
 const ENTRANCES = ["hop", "slide", "poof", "drop", "walk"] as const;

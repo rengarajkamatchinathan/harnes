@@ -83,9 +83,9 @@ export function description(s: Json | undefined): string | undefined {
   return typeof s?.description === "string" ? s.description : undefined;
 }
 
-export type SectionId = "general" | "appearance" | "code" | "genie" | "models" | "providers" | "capabilities" | "connectors" | "permissions" | "usage" | "privacy" | "developer" | "account";
+export type SectionId = "general" | "appearance" | "code" | "environments" | "genie" | "models" | "providers" | "capabilities" | "connectors" | "permissions" | "usage" | "privacy" | "developer" | "account";
 
-export const SECTIONS: SectionId[] = ["general", "appearance", "code", "genie", "models", "providers", "capabilities", "connectors", "permissions", "usage", "privacy", "developer", "account"];
+export const SECTIONS: SectionId[] = ["general", "appearance", "code", "environments", "genie", "models", "providers", "capabilities", "connectors", "permissions", "usage", "privacy", "developer", "account"];
 
 /** Sections listed in the left column; Account opens from the profile row at its foot. */
 export const NAV_SECTIONS: SectionId[] = SECTIONS.filter((s) => s !== "account");

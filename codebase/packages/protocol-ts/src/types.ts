@@ -488,12 +488,24 @@ export interface CreateParams {
   /** Per-chat provider code execution toggle (D35; default off). */
   code_execution?: boolean | null;
   effort?: string | null;
+  /**
+   * Environment variables for the session's processes (shell tool, terminals, dev
+   * servers, hooks), set on top of the inherited environment. Names must be valid
+   * variable names. Kept with the session; values are never logged.
+   */
+  env?: Record<string, string> | null;
   incognito?: boolean;
   kind: SessionKind;
   mode?: Mode | null;
   model: string;
   project_id?: string | null;
   settings?: SessionSettingsOverlay | null;
+  /**
+   * A setup script run once when the session is created, in its working directory
+   * (the worktree, if one was made), with `env` applied. A non-zero exit fails
+   * `session.create` and nothing is kept.
+   */
+  setup_script?: string | null;
   /** Per-chat provider web search toggle (06 §8; default on). */
   web_search?: boolean | null;
   workspace_path?: string | null;
@@ -747,6 +759,31 @@ export interface FindResult {
 export interface ForkParams {
   message_id: string;
   session_id: string;
+}
+
+export interface FsEntry {
+  dir: boolean;
+  name: string;
+}
+
+/**
+ * `fs.list`: one folder's entries, for picking a folder on the engine's machine (a WSL
+ * distro or an SSH host, where the OS folder dialog can't look).
+ */
+export interface FsListParams {
+  /** Absolute path, or `~`/`~/…`. Missing or null: the user's home folder. */
+  path?: string | null;
+}
+
+export interface FsListResult {
+  /** Folders first, then files; each sorted case-insensitively. */
+  entries: FsEntry[];
+  /** The user's home folder on the engine's machine. */
+  home: string;
+  /** Its parent; null at a root. */
+  parent?: string | null;
+  /** The listed folder, absolute, without a Windows `\\?\` prefix. */
+  path: string;
 }
 
 export interface GetParams {
@@ -1930,6 +1967,8 @@ export interface TabIdResult {
 
 export interface TabInfo {
   active: boolean;
+  /** The page's icon as a `data:image/…` URL, once read (absent until then, or none). */
+  favicon?: string | null;
   tab_id: string;
   title: string;
   url: string;

@@ -152,7 +152,8 @@ impl Tool for ShellTool {
             out: cfg.temp_dir.join(format!("{stem}.out")),
             cwd: cfg.temp_dir.join(format!("{stem}.cwd")),
         };
-        let spec = build_spec(&choice, &command, &cwd, &files.cwd, cfg);
+        let session_env = cfg.dirs.session_env(&session);
+        let spec = build_spec(&choice, &command, &cwd, &files.cwd, cfg, session_env);
         let mut child =
             spawn_pipe(spec, cfg.spawn_hook.as_deref()).map_err(|e| ToolError::Failed {
                 message: e.to_string(),
@@ -465,6 +466,7 @@ fn build_spec(
     cwd: &Path,
     cwd_file: &Path,
     cfg: &super::ShellConfig,
+    session_env: std::collections::BTreeMap<String, String>,
 ) -> PipeSpec {
     let s = script(choice.kind, command, cwd_file);
     let args: Vec<String> = match choice.kind {
@@ -486,12 +488,24 @@ fn build_spec(
     PipeSpec::new(choice.program.clone())
         .args(args)
         .cwd(cwd)
-        .env(cfg.env.clone())
+        .env(with_session_env(cfg.env.clone(), session_env))
         .stdin(StdinMode::Null)
 }
 
+/// The session's variables go on top of the configured environment, except the ones
+/// the tool itself relies on (pagers off, no git prompts), which stay.
+fn with_session_env(
+    mut env: genie_process::pipe::Env,
+    session_env: std::collections::BTreeMap<String, String>,
+) -> genie_process::pipe::Env {
+    for (k, v) in session_env {
+        env.set.entry(k).or_insert(v);
+    }
+    env
+}
+
 /// `-EncodedCommand`: base64 of UTF-16LE (no quoting issues on any OS).
-fn encode_ps(script: &str) -> String {
+pub(crate) fn encode_ps(script: &str) -> String {
     let bytes: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
     base64(&bytes)
 }

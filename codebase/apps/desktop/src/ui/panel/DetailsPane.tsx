@@ -7,6 +7,8 @@ import { useApp, useAsync, useSession } from "../context";
 import { folderName } from "../Sidebar";
 import { ContextBreakdown } from "../chat/ContextMeter";
 import { DockToggles } from "./RightPanel";
+import { envIcon } from "../code/Environments";
+import { LOCAL_ENV } from "../../state/environments";
 
 export function DetailsPane() {
   const app = useApp();
@@ -20,6 +22,9 @@ export function DetailsPane() {
 
   const code = ui.mode === "code";
   const workspace = code ? (sid ? (info?.workspace_id ?? "") : ui.codeWorkspace) : "";
+  // Where it runs: the session's engine, or (nothing open yet) the picker's environment.
+  const env = (code && sid ? app.environment(app.envOfSession(sid)) : code ? app.codeEnv : undefined) ?? app.environments[0]!;
+  const local = env.id === LOCAL_ENV || app.connectionId(env.id) === LOCAL_ENV;
   const project = !code ? app.projects.find((p) => p.project_id === (sid ? info?.project_id : ui.activeProject)) : undefined;
 
   const usage = sid ? store?.model.usage : undefined;
@@ -40,15 +45,22 @@ export function DetailsPane() {
         <section className="details__section">
           <h3 className="details__heading">{t("details.environment")}</h3>
           <div className="details__row">
-            <Icon name="computer" />
-            <span className="details__text">{t("code.thisComputer")}</span>
+            <Icon name={envIcon(env)} />
+            <span className="details__text">{env.name}</span>
           </div>
           {code ? (
             workspace ? (
-              <button className="details__row details__row--link" title={t("details.reveal", { path: workspace })} onClick={() => void app.platform.openPath(workspace).catch(() => {})}>
-                <Icon name="folder" />
-                <span className="details__text">{folderName(workspace)}</span>
-              </button>
+              local ? (
+                <button className="details__row details__row--link" title={t("details.reveal", { path: workspace })} onClick={() => void app.platform.openPath(workspace).catch(() => {})}>
+                  <Icon name="folder" />
+                  <span className="details__text">{folderName(workspace)}</span>
+                </button>
+              ) : (
+                <div className="details__row" title={workspace}>
+                  <Icon name="folder" />
+                  <span className="details__text">{folderName(workspace)}</span>
+                </div>
+              )
             ) : (
               <div className="details__row">
                 <Icon name="folder" />

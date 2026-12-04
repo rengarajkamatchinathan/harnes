@@ -12,6 +12,7 @@
 mod agents;
 mod blobs;
 mod code;
+mod fs_list;
 mod keystore;
 mod lease;
 mod listener;
@@ -561,6 +562,14 @@ fn build_engine(
                         h.value(None, "browser.keepCookies")
                             .and_then(|v| v.as_bool())
                             .unwrap_or(true)
+                    }))
+                }),
+                // ⋯ Local network access; read per request, default blocked.
+                local_network: hub.clone().map(|h| {
+                    genie_browser::Flag(Arc::new(move || {
+                        h.value(None, "browser.localNetwork")
+                            .and_then(|v| v.as_str().map(|s| s == "allowed"))
+                            .unwrap_or(false)
                     }))
                 }),
                 ..Default::default()

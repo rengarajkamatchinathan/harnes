@@ -12,6 +12,7 @@ import { useApp, useAsync } from "../context";
 import { ProfileFooter } from "../Sidebar";
 import { coerce, controlFor, description, keySchema, matches, NAV_SECTIONS, sectionOf, SECTIONS, uiKeys, type Control, type KeyMeta, type SectionId } from "./schema";
 import { AccountSection, AppearanceSection, CapabilitiesSection, CodeSection, ConnectorsSection, DeveloperSection, GeneralSection, GenieSection, PrivacySection, UsageSection } from "./Sections";
+import { EnvironmentsSection } from "./EnvironmentsSection";
 import { ProvidersSection, providerMeta } from "./ProvidersSection";
 import { ModelsSection } from "./ModelsSection";
 import { ModelLogsCard, ModelLogsPage } from "./ModelLogs";
@@ -35,6 +36,7 @@ const SCHEMA_GROUP: Partial<Record<SectionId, MsgKey>> = {
 const LEDE: Partial<Record<SectionId, MsgKey>> = {
   models: "settings.lede.models",
   providers: "providers.lede",
+  environments: "env.settings.lede",
 };
 
 /** Hand-built settings, so search finds them too (schema keys are searched directly). */
@@ -50,6 +52,8 @@ const HAND_BUILT: { section: SectionId; label: MsgKey; hint?: MsgKey }[] = [
   { section: "appearance", label: "appearance.fontSize", hint: "appearance.fontSizeHint" },
   { section: "appearance", label: "appearance.chatFont", hint: "appearance.chatFontHint" },
   { section: "code", label: "code.mascot.title", hint: "code.mascot.hint" },
+  { section: "environments", label: "env.addSsh", hint: "env.ssh.note" },
+  { section: "environments", label: "env.new", hint: "env.custom.varsHint" },
   { section: "genie", label: "memory.saved" },
   { section: "models", label: "models.list", hint: "settings.lede.models" },
   { section: "models", label: "modelLogs.title", hint: "modelLogs.recordHint" },
@@ -102,6 +106,7 @@ export function SettingsPage() {
     general: () => <GeneralSection updates={fields} onAccount={() => go("account")} />,
     appearance: () => <AppearanceSection />,
     code: () => <CodeSection />,
+    environments: () => <EnvironmentsSection />,
     genie: () => (
       <>
         {fields}
@@ -230,6 +235,7 @@ export const SECTION_ICON: Record<SectionId, IconName> = {
   general: "settings",
   appearance: "palette",
   code: "terminal",
+  environments: "server",
   genie: "memory",
   models: "model",
   providers: "key",

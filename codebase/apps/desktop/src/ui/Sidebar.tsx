@@ -8,6 +8,8 @@ import { Badge, Button, Dialog, Icon, IconButton, Input, Menu, SearchMenu, Switc
 import { t } from "../i18n";
 import { sameWorkspace, type App } from "../state/app";
 import { useApp } from "./context";
+import { environmentActions, environmentItems, envIcon } from "./code/Environments";
+import { LOCAL_ENV } from "../state/environments";
 import { NewCodeSession, workspaceMissing } from "./code/NewCodeSession";
 import { CommandPalette, modKey } from "./CommandPalette";
 import { SIDEBAR_DEFAULT, SIDEBAR_MIN, useShell } from "./shell";
@@ -239,7 +241,8 @@ export function Sidebar({ hidden = false }: { hidden?: boolean }) {
 
   // Side chats belong to their Code session's panel, not the chat list.
   const sideChatIds = useMemo(() => new Set(Object.values(ui.sideChats)), [ui.sideChats]);
-  const items = useMemo(() => [...app.sessions.values()].filter((s) => s.kind === ui.mode && !s.archived && !sideChatIds.has(s.session_id)), [app.sessions, ui.mode, sideChatIds]);
+  // Code lists the sessions of the environment its picker is on.
+  const items = useMemo(() => [...app.sessions.values()].filter((s) => s.kind === ui.mode && !s.archived && !sideChatIds.has(s.session_id) && (s.kind !== "code" || app.inCodeEnv(s))), [app, app.sessions, ui.mode, ui.codeEnvironment, sideChatIds]);
   const isNew = ui.view === "main" && !ui.activeSession;
   const startNew = () => app.setUi({ activeSession: null, view: "main", activeProject: null });
   const go = (section: string) => () => app.openDeepLink(`genie://settings/${section}`);
@@ -367,10 +370,10 @@ export function CodeProjectPicker({ app, variant = "sidebar" }: { app: App; vari
   const known = app.codeWorkspaces;
   const choose = (w: string) => app.setUi({ codeWorkspace: w, activeSession: null, view: "main" });
   const open = () =>
-    void app.platform.pickFolder(t("code.folder")).then(
+    void app.pickFolderIn(app.ui.codeEnvironment, t("code.folder")).then(
       (p) => {
         if (!p) return;
-        app.setUi({ recentWorkspaces: [p, ...app.ui.recentWorkspaces.filter((w) => !sameWorkspace(w, p))].slice(0, 8) });
+        app.addRecentWorkspace(p);
         choose(p);
       },
       () => {},
@@ -395,6 +398,8 @@ export function CodeProjectPicker({ app, variant = "sidebar" }: { app: App; vari
       actions={[
         ...(current ? [{ id: "none", label: t("code.noProject"), icon: "x" as const, onSelect: () => choose("") }] : []),
         { id: "open", label: t("picker.addFolder"), icon: "folderPlus", onSelect: open },
+        // As in Claude Desktop's folder card: switch environment without leaving the picker.
+        ...(variant === "card" ? [{ id: "env", label: t("env.choose"), icon: envIcon(app.codeEnv), value: app.codeEnv.name, separatorBefore: true, submenu: [...environmentItems(app), ...environmentActions(app).map((a, i) => ({ ...a, separatorBefore: i === 0 }))] }] : []),
       ]}
       trigger={(p) => (
         <button className={`codeproj codeproj--${variant}`} title={current || t("code.noProject")} {...p}>
@@ -480,8 +485,8 @@ function ProjectSection({ w, app, sessions, missing, fresh }: { w: string; app: 
             align="right"
             className="row-menu"
             items={[
-              { id: "reveal", label: t("code.showInFolder"), icon: "folder", disabled: missing, onSelect: () => void app.platform.openPath(w).catch(fail) },
-              { id: "remove", label: t("code.removeNamed", { name }), icon: "x", separatorBefore: true, onSelect: () => app.removeWorkspace(w) },
+              ...(app.connectionId(app.ui.codeEnvironment) === LOCAL_ENV ? [{ id: "reveal", label: t("code.showInFolder"), icon: "folder" as const, disabled: missing, onSelect: () => void app.platform.openPath(w).catch(fail) }] : []),
+              { id: "remove", label: t("code.removeNamed", { name }), icon: "x", separatorBefore: app.connectionId(app.ui.codeEnvironment) === LOCAL_ENV, onSelect: () => app.removeWorkspace(w) },
             ]}
             trigger={(p) => <IconButton icon="more" size="sm" label={t("row.actions")} className="sidebar__heading-more" {...p} />}
           />

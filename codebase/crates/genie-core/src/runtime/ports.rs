@@ -46,6 +46,8 @@ pub struct SessionSettings {
     pub web_search_off: bool,
     /// The chat's provider code execution toggle is on (D35; off by default).
     pub code_execution: bool,
+    /// `session.create.env`: variables for the session's processes.
+    pub env: std::collections::BTreeMap<String, String>,
 }
 
 /// The session-only CLI layer (D23 layer 2), already read from `--settings <file>` and

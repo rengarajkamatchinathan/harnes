@@ -348,6 +348,7 @@ fn create_with_worktree(
         .child("session-create")
         .spawn_cancellable(async move {
             let res = async {
+                crate::server::check_setup(&p)?;
                 let ws = PathBuf::from(crate::services::canonical(&ws));
                 let want = match choice {
                     WorktreeChoice::New => true,
@@ -374,6 +375,19 @@ fn create_with_worktree(
                         }
                         Err(e) => return Err(state_err(e)),
                     }
+                }
+                // The setup script runs in the worktree (or the main checkout). If it
+                // fails, the new worktree goes too: nothing of the session is left.
+                let dir = created
+                    .as_ref()
+                    .map_or_else(|| ws.clone(), |w| w.workspace.clone());
+                if let Err(e) = crate::server::run_setup(&p2, &dir).await {
+                    if let Some(w) = &created
+                        && let Err(d) = worktree::finish(w, Finish::Discard).await
+                    {
+                        tracing::warn!(error = %d, "worktree of a failed setup not removed");
+                    }
+                    return Err(e);
                 }
                 let v = crate::server::session_create(&st, &p2, None, headless)?;
                 if let Some(w) = created

@@ -24,6 +24,7 @@
 
 pub mod scan;
 pub mod select;
+pub mod setup;
 mod tool;
 
 use std::collections::HashMap;
@@ -52,9 +53,15 @@ pub const SERVER_PROBE: Duration = Duration::from_millis(1_500);
 /// The longest timeout the model may request.
 pub const MAX_TIMEOUT: Duration = Duration::from_secs(600);
 
-/// Where a session's first shell call starts (workspace root or worktree).
+/// Where a session's first shell call starts (workspace root or worktree), and the
+/// environment variables its processes get on top of the inherited ones.
 pub trait SessionDirs: Send + Sync {
     fn initial_cwd(&self, session_id: &str) -> Option<PathBuf>;
+
+    /// The session's own variables (`session.create.env`); empty by default.
+    fn session_env(&self, _session_id: &str) -> std::collections::BTreeMap<String, String> {
+        std::collections::BTreeMap::new()
+    }
 }
 
 /// Every session starts in the same directory (tests, single-workspace hosts).
