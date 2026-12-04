@@ -293,7 +293,9 @@ impl Tool for MemorySearch {
         Self::NAME
     }
     fn description(&self, _env: &ToolEnv) -> Cow<'_, str> {
-        Cow::Borrowed("Search saved memory entries (global and this project's).")
+        Cow::Borrowed(
+            "Search saved memory (global and this project's) for entries the memory index in              your prompt doesn't show. Don't search for what the index already lists.",
+        )
     }
     fn input_schema(&self) -> &Value {
         &self.schema

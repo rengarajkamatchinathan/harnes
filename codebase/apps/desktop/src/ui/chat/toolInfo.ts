@@ -10,6 +10,8 @@ export interface ToolSummary {
   /** Opens the artifact panel. */
   artifact?: boolean;
   memory?: boolean;
+  /** For memory tools: a read (`memory_search`, `memory_get`) changes nothing. */
+  memoryRead?: boolean;
   browser?: boolean;
   /** Generated images to show inline (`image_generate`). */
   images?: GeneratedImage[];
@@ -67,7 +69,7 @@ export function summarizeTool(name: string, input: unknown, outcome: ToolOutcome
     if (outcome === "ok" && images.length) return { icon: "image", title: images.length > 1 ? `Generated ${images.length} images` : "Generated an image", images };
     return { icon: "image", title: prompt ? `Image · ${prompt}` : "Image generation" };
   }
-  if (name.startsWith("memory_")) return { icon: "memory", title: "Memory updated", memory: true };
+  if (name.startsWith("memory_")) return memorySummary(name, inp, outcome, result);
   if (name.startsWith("artifact_")) return { icon: "file", title: str(inp.title) || "Artifact", artifact: true };
   if (name.startsWith("browser_")) return { icon: "globe", title: `Browser · ${name.slice(8).replace(/_/g, " ")}`, browser: true };
   if (name === "preview_start") {
@@ -147,6 +149,8 @@ export function toolActivity(name: string): string {
   if (name === "preview_start") return "Starting a dev server";
   if (name === "preview_stop") return "Stopping a dev server";
   if (name === "preview_logs") return "Reading server logs";
+  if (name === "memory_search") return "Searching memory";
+  if (name === "memory_get") return "Reading memory";
   if (name.startsWith("memory_")) return "Updating memory";
   if (name.startsWith("artifact_")) return "Creating an artifact";
   if (name === "todo_write") return "Planning";
@@ -211,4 +215,26 @@ export function toolGroupSummary(names: string[], inputs: unknown[] = []): strin
   const rest = order.slice(3).reduce((a, k) => a + (counts.get(k) ?? 0), 0);
   const out = rest > 0 ? `${shown.join(", ")}, and ${plural(rest, "1 more action", "# more actions")}` : shown.join(", ");
   return out ? out[0].toUpperCase() + out.slice(1) : "";
+}
+
+/** Memory chips say what happened: a search or read changes nothing, so it isn't "updated". */
+function memorySummary(name: string, inp: Record<string, unknown>, outcome: ToolOutcome | null, result: unknown): ToolSummary {
+  const failed = outcome === "error";
+  if (name === "memory_search") {
+    let n: number | null = null;
+    try {
+      const raw = Array.isArray(result) ? result.map((b) => (b && typeof b === "object" && typeof (b as { text?: unknown }).text === "string" ? (b as { text: string }).text : "")).join("") : result;
+      const v = typeof raw === "string" ? JSON.parse(raw) : raw;
+      if (v && typeof v === "object" && Array.isArray((v as { results?: unknown }).results)) n = (v as { results: unknown[] }).results.length;
+    } catch {
+      /* not JSON: no count */
+    }
+    const q = typeof inp.query === "string" ? ` “${inp.query.length > 40 ? `${inp.query.slice(0, 39)}…` : inp.query}”` : "";
+    const found = n === null ? "" : n === 0 ? " · no matches" : ` · ${n} found`;
+    return { icon: "memory", title: `Searched memory${q}${found}`, memory: true, memoryRead: true };
+  }
+  if (name === "memory_get") return { icon: "memory", title: failed ? "Couldn't read memory" : "Read a memory", memory: true, memoryRead: true };
+  if (name === "memory_save") return { icon: "memory", title: failed ? "Memory not saved" : "Memory saved", memory: true };
+  if (name === "memory_delete") return { icon: "memory", title: failed ? "Memory not deleted" : "Memory deleted", memory: true };
+  return { icon: "memory", title: failed ? "Memory not updated" : "Memory updated", memory: true };
 }

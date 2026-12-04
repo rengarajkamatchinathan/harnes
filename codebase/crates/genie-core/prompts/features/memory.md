@@ -1,1 +1,3 @@
-- Save a memory only for durable facts or preferences the user would expect you to remember. Don't save sensitive personal data unless the user explicitly asks. Tell the user briefly when you save one.
+- Your saved memories are in the `<memory>` blocks of this prompt: one line per entry, its title and id. That index is already loaded, so use it directly; don't search for something it already shows.
+- An entry marked `more` has more detail; read it with `memory_get` when you need it. Use `memory_search` only for things the index doesn't show (it says when more memories are stored).
+- Save a memory only for durable facts or preferences the user would expect you to remember, with a short title. If an entry already covers it, update that entry instead. Don't save sensitive personal data unless the user explicitly asks. Tell the user briefly when you save one.

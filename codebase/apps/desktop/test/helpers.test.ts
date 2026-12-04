@@ -339,3 +339,16 @@ describe("image_generate tool rows", () => {
     expect(sectionOf("imageGeneration.model")).toBe("capabilities");
   });
 });
+
+describe("memory tool chips", () => {
+  it("say what happened: reads aren't updates", () => {
+    const s = summarizeTool("memory_search", { query: "pets" }, "ok", '{"results":[]}');
+    expect([s.title, s.memoryRead]).toEqual(["Searched memory “pets” · no matches", true]);
+    expect(summarizeTool("memory_search", { query: "cats" }, "ok", [{ type: "text", text: '{"results":[{"id":"m"}]}' }]).title).toBe("Searched memory “cats” · 1 found");
+    expect(summarizeTool("memory_get", { id: "m" }, "ok").title).toBe("Read a memory");
+    expect(summarizeTool("memory_save", { text: "x" }, "ok")).toMatchObject({ title: "Memory saved", memory: true });
+    expect(summarizeTool("memory_save", { text: "x" }, "error").title).toBe("Memory not saved");
+    expect(summarizeTool("memory_update", { id: "m" }, "ok").memoryRead).toBeUndefined();
+    expect(summarizeTool("memory_delete", { id: "m" }, "ok").title).toBe("Memory deleted");
+  });
+});

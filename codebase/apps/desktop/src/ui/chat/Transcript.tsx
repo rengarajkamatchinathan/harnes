@@ -511,8 +511,8 @@ function ToolRow({ part, model, busy, compact, nested }: { part: PartView; model
   if (sum.memory)
     return (
       <div className="memory-chip">
-        <Badge tone="accent">
-          <Icon name="memory" /> {t("tool.memory")}
+        <Badge tone={sum.memoryRead || tool?.outcome === "error" ? "neutral" : "accent"}>
+          <Icon name="memory" /> {sum.title}
         </Badge>
         <button className="linklike" onClick={() => app.openDeepLink("genie://settings/genie/memory")}>
           View
