@@ -84,6 +84,10 @@ export interface UiState {
   codeMascot: string;
   /** The last pet picked, which F8 brings back after hiding it. */
   codeMascotLast: string;
+  /** Each pet's outfit (ui/code/wardrobe.ts PetLook), by pet id; read through lookFor(). */
+  codePetLooks: Record<string, unknown>;
+  /** Nicknames given in the pet studio, by pet id (missing: the pet's own name). */
+  codePetNames: Record<string, string>;
   /** How much the session mascot moves on its own: Lively, Calm, or Still (no motion). */
   codeMascotActivity: "lively" | "calm" | "still";
   /** How it gets from the empty-page card down to the prompt input. */
@@ -178,6 +182,8 @@ const DEFAULT_UI: UiState = {
   codeMode: "default",
   codeMascot: "penguin",
   codeMascotLast: "penguin",
+  codePetLooks: {},
+  codePetNames: {},
   codeMascotActivity: "lively",
   codeMascotEntrance: "fly",
   codeMascotPerch: 1,

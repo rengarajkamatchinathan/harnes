@@ -1586,6 +1586,18 @@
     },
     {
       "direction": "request",
+      "ident": "MemoryPreview",
+      "name": "memory.preview",
+      "needs_lease": false,
+      "params": {
+        "$ref": "#/$defs/MemoryPreviewParams"
+      },
+      "result": {
+        "$ref": "#/$defs/MemoryPreviewResult"
+      }
+    },
+    {
+      "direction": "request",
       "ident": "BlobPutBegin",
       "name": "blob.put.begin",
       "needs_lease": false,

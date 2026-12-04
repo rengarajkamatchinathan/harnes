@@ -9,7 +9,7 @@
 //! - [`package`]: `.zip`/`.skill` import with traversal, size and zip-bomb guards;
 //! - [`directory`]: signed skills directory (`directory.list/install`);
 //! - [`command`]: Markdown slash commands (`$ARGUMENTS`, `$1..$N`, `@file`, `` !`cmd` ``);
-//! - [`tools`]: data and bodies for the engine's `skill` / `skill_read` tools.
+//! - [`tools`]: data and bodies for the engine's `skill` / `skill_read` / `skill_save` tools.
 //!
 //! Dependency rule (01 §2.1 rule 3): this crate depends on `genie-protocol` only. The
 //! `Tool` impls, file watching and permission checks are wired by `genie-core`.
@@ -32,5 +32,5 @@ pub use command::{CommandFile, CommandScope, Expanded, load_commands};
 pub use directory::{DirectoryTransport, SignedFeed, SkillDirectory};
 pub use error::SkillError;
 pub use manifest::SkillManifest;
-pub use package::{ImportLimits, ImportOptions, InstalledSkill};
+pub use package::{ImportLimits, ImportOptions, InstalledSkill, SkillTextFile};
 pub use scan::{Skill, SkillRoot, SkillRoots, SkillSource};

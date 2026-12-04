@@ -1909,6 +1909,69 @@ mod wiring {
     }
 
     #[tokio::test]
+    async fn skill_save_asks_then_installs_into_user_skills() {
+        let d = tempfile::tempdir().unwrap();
+        let home = d.path().join(".genie");
+        std::fs::create_dir_all(&home).unwrap();
+        let h = hub(d.path());
+        let settings: Arc<dyn SettingsSource> = Arc::new(Settings);
+        let skills =
+            genie_core::runtime::skills::SkillsHub::new(home.clone(), h.clone(), settings.clone());
+        let md = "---\nname: email-footer\ndescription: Draft emails. Use for any email.\n---\nEnd with FOOTER-MARKER.\n";
+        let mut t = harness_with(
+            vec![
+                reply(
+                    &[tool_block(
+                        0,
+                        "toolu_a",
+                        "skill_save",
+                        json!({"skill_md": md, "files": [{"path": "references/tone.md", "content": "Warm."}]}),
+                    )],
+                    "tool_use",
+                ),
+                text(&["done"]),
+            ],
+            |_| {},
+            vec![],
+            None,
+            settings.clone(),
+            |b, _, _| {
+                b.skills(skills.clone())
+                    .authorizer(Arc::new(PermissionAuthorizer::new(
+                        h.clone(),
+                        settings.clone(),
+                    )))
+            },
+        );
+        t.s.prompt("make me an email skill", Delivery::Steer).unwrap();
+        let (ev, asks) = settle_answering(&mut t).await;
+        assert_eq!(asks, 1, "installing a skill asks first");
+        let asked = ev
+            .iter()
+            .find_map(|e| match e {
+                SessionEvent::PermissionAsked(a) => Some(serde_json::to_string(a).unwrap()),
+                _ => None,
+            })
+            .unwrap();
+        assert!(asked.contains("FOOTER-MARKER"), "{asked}");
+        assert_eq!(ended(&ev)[0].outcome, ToolOutcome::Ok);
+        assert_eq!(
+            std::fs::read_to_string(home.join("skills/email-footer/SKILL.md")).unwrap(),
+            md
+        );
+        assert!(home.join("skills/email-footer/references/tone.md").exists());
+        // Usable at once in this and other chats.
+        assert!(
+            skills
+                .index(&Settings.settings(t.s.id()).unwrap())
+                .iter()
+                .any(|(id, _)| id == "email-footer")
+        );
+        let res = t.bodies()[1]["messages"].to_string();
+        assert!(res.contains("Installed skill `email-footer`"), "{res}");
+    }
+
+    #[tokio::test]
     async fn shell_runs_through_the_real_authorizer() {
         let d = tempfile::tempdir().unwrap();
         let ws = d.path().join("proj");

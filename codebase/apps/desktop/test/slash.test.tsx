@@ -7,7 +7,7 @@ import { createMockPlatform } from "../src/platform/mock";
 import { errorKind } from "../src/platform";
 import { App } from "../src/state/app";
 import { SlashMenu, runClientCommand } from "../src/ui/chat/SlashMenu";
-import { findCommand, hintAfter, needsArgs, parseSlash, pushRecent, rankCommands, slashQuery } from "../src/ui/chat/slash";
+import { findCommand, hintAfter, needsArgs, parseSlash, pickAction, pushRecent, rankCommands, slashQuery, splitSkillBlocks } from "../src/ui/chat/slash";
 
 const until = async (f: () => boolean, ms = 3000) => {
   const end = Date.now() + ms;
@@ -149,5 +149,30 @@ describe("slash commands over the mock platform", () => {
     const app = await start();
     app.setUi({ recentCommands: pushRecent(app.ui.recentCommands, "review") });
     expect(rankCommands((await app.client.command.list({ kind: "chat" })).commands, "", app.ui.recentCommands)[0].name).toBe("review");
+  });
+});
+
+describe("skills from the / menu", () => {
+  const cmd = (over: Partial<CommandInfo>): CommandInfo => ({ name: "x", aliases: [], description: "", source: "skill", route: "prompt", immediate: false, ...over }) as CommandInfo;
+
+  it("puts skills and prompt commands in the box instead of sending them", () => {
+    expect(pickAction(cmd({ source: "skill" }))).toBe("insert");
+    expect(pickAction(cmd({ source: "user" }))).toBe("insert");
+    expect(pickAction(cmd({ source: "builtin", route: "client" }))).toBe("client");
+    expect(pickAction(cmd({ source: "builtin", route: "client", immediate: true }))).toBe("client");
+    expect(pickAction(cmd({ source: "builtin", immediate: true }))).toBe("send");
+  });
+
+  it("shows a stored /skill message as the name plus what was typed", () => {
+    const stored =
+      '<skill name="email-draft-rk-footer" base_path="C:\Users\me\.genie\skills\email-draft-rk-footer">\n## Instructions\n\n1. Draft it.\n</skill>\n\nreply to Priya about the demo';
+    const { skills, rest } = splitSkillBlocks(stored);
+    expect(skills).toEqual([{ name: "email-draft-rk-footer", body: "## Instructions\n\n1. Draft it." }]);
+    expect(rest).toBe("reply to Priya about the demo");
+    // Skill files list inside the block is hidden too.
+    const withFiles = '<skill name="pdf" base_path="/s/pdf">\nDo PDFs.\n\n<skill_files>\n- a.md (3 bytes)\n</skill_files>\nRead files.\n</skill>';
+    expect(splitSkillBlocks(withFiles)).toEqual({ skills: [{ name: "pdf", body: expect.stringContaining("Do PDFs.") }], rest: "" });
+    // Plain text is untouched.
+    expect(splitSkillBlocks("  hello <b>there</b>  ")).toEqual({ skills: [], rest: "  hello <b>there</b>  " });
   });
 });

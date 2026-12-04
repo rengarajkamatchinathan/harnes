@@ -13,7 +13,7 @@ use genie_core::runtime::projects::{ProjectError, ProjectsConfig, ProjectsHub, e
 use genie_core::runtime::{ModelResolver, RuntimeBuilder};
 use genie_protocol::api::project::{
     ArtifactGetResult, ArtifactListResult, ArtifactSummary, FileIdResult, MemoryItem,
-    MemoryListResult, MemoryState, ProjectFileInfo, ProjectFileListResult, ProjectIdResult,
+    MemoryListResult, MemoryPreviewResult, MemoryPreviewScope, MemoryState, ProjectFileInfo, ProjectFileListResult, ProjectIdResult,
     ProjectInfo, ProjectListResult,
 };
 use genie_protocol::api::session::{
@@ -168,8 +168,15 @@ fn memory_item(m: genie_store::memory::Memory) -> MemoryItem {
         memory_id: m.id,
         scope: m.scope,
         text: m.text,
-        updated_at: genie_protocol::rfc3339_ms(u64::try_from(m.updated).unwrap_or(0)),
+        updated_at: ts(m.updated),
+        created_at: Some(ts(m.created)),
+        last_used_at: m.last_used.map(ts),
+        source_session: m.source_session,
     }
+}
+
+fn ts(ms: i64) -> String {
+    genie_protocol::rfc3339_ms(u64::try_from(ms).unwrap_or(0))
 }
 
 /// `project.file.list`: the project's knowledge files, oldest first.
@@ -282,6 +289,7 @@ pub(crate) fn dispatch(svc: &Services, r: &Request) -> Option<Result<Value, RpcE
         m::MemoryDelete::NAME,
         m::MemorySetState::NAME,
         m::MemoryReset::NAME,
+        m::MemoryPreview::NAME,
         m::BlobPutBegin::NAME,
         m::BlobPutChunk::NAME,
         m::BlobPutEnd::NAME,
@@ -440,6 +448,35 @@ pub(crate) fn dispatch(svc: &Services, r: &Request) -> Option<Result<Value, RpcE
             ctl.set_on(on)
                 .map_err(|e| RpcError::new(ErrorKind::InternalError, e))?;
             to_result(&Empty {})
+        }),
+        n if n == m::MemoryPreview::NAME => params::<m::MemoryPreview>(r).and_then(|p| {
+            let ctl = svc
+                .memory_ctl
+                .clone()
+                .ok_or_else(|| not_implemented(name))?;
+            let project = p.project_id.as_deref().filter(|s| !s.is_empty());
+            to_result(&MemoryPreviewResult {
+                state: if ctl.user_state_on() {
+                    MemoryState::On
+                } else {
+                    MemoryState::Paused
+                },
+                allowed: ctl.is_allowed(),
+                cap_bytes: u32::try_from(genie_core::runtime::memory_ctl::PROMPT_BYTES)
+                    .unwrap_or(u32::MAX),
+                scopes: ctl
+                    .index(project)
+                    .into_iter()
+                    .map(|s| MemoryPreviewScope {
+                        scope: s.scope,
+                        label: s.label.to_string(),
+                        text: s.source.map(|x| x.text).unwrap_or_default(),
+                        included: s.included,
+                        total: u32::try_from(s.total).unwrap_or(u32::MAX),
+                        bytes: u32::try_from(s.bytes).unwrap_or(u32::MAX),
+                    })
+                    .collect(),
+            })
         }),
         n if n == m::MemoryReset::NAME => params::<m::MemoryReset>(r).and_then(|p| {
             store

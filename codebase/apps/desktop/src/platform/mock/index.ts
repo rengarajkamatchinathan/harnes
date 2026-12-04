@@ -292,7 +292,10 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
     ];
   };
   const projects = [{ project_id: "prj_demo", name: "Demo project", instructions: "", starred: true }];
-  const memory = [{ memory_id: "mem_1", scope: "user", text: "Prefers TypeScript examples.", updated_at: now() }];
+  const memory: { memory_id: string; scope: string; text: string; updated_at: string; created_at?: string; last_used_at?: string; source_session?: string }[] = [
+    { memory_id: "mem_1", scope: "global", text: "Prefers TypeScript examples.", updated_at: now(), created_at: now() },
+    { memory_id: "mem_2", scope: "prj_demo", text: "The demo project targets Windows first.", updated_at: now(), created_at: now() },
+  ];
   const providers: { id: string; kind: string; status: string; credentials: { credential_id: string; kind: string; label: string; active: boolean; hint: string }[]; endpoint?: string }[] = [
     { id: "mock", kind: "openai_chat", status: "ready", credentials: [{ credential_id: "cred_1", kind: "key", label: "Mock key", active: true, hint: "abcd" }] },
     { id: "anthropic", kind: "anthropic", status: "needs_auth", credentials: [] },
@@ -849,6 +852,35 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
     },
     "memory.update": () => ({}),
     "memory.set_state": () => ({}),
+    // Mirrors MemoryControl::index: per scope, entries newest first, capped at 8 KiB.
+    "memory.preview": (p) => {
+      const cap = 8 * 1024;
+      const scopes: [string, string][] = [["global", "global"]];
+      if (p.project_id) scopes.push([p.project_id, "project"]);
+      return {
+        state: "on",
+        allowed: true,
+        cap_bytes: cap,
+        scopes: scopes.map(([scope, label]) => {
+          const all = memory.filter((m) => m.scope === scope);
+          const lines: string[] = [];
+          const included: string[] = [];
+          let bytes = 0;
+          for (const m of all) {
+            const line = `${m.text.trim()} (id: ${m.memory_id})`;
+            if (bytes + line.length > cap) {
+              lines.push("(more memories are stored; use `memory_search` to find them)");
+              break;
+            }
+            bytes += line.length;
+            lines.push(line);
+            included.push(m.memory_id);
+          }
+          const text = lines.length ? [`<memory scope="${label}">`, ...lines.map((l) => `- ${l}`), "</memory>"].join("\n") : "";
+          return { scope, label, text, included, total: all.length, bytes };
+        }),
+      };
+    },
     "mcp.list": () => ({ servers: [{ name: "files", scope: "user", status: "connected", tools: 4 }] }),
     "mcp.resources": (p) => ({ items: p.name === "files" ? [{ uri: "file:///notes/todo.md", name: "todo.md", mimeType: "text/markdown" }, { uriTemplate: "file:///{path}", name: "any file" }] : [] }),
     "mcp.prompts": (p) => ({ items: p.name === "files" ? [{ name: "summarize", description: "Summarize a file", arguments: [{ name: "path", required: true }, { name: "style" }] }] : [] }),

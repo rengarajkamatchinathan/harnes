@@ -337,6 +337,7 @@ code { font-size: 0.92em; }
    pixel props sit in an SVG overlay over the box. */
 .pg--3d { position: relative; }
 .pg__canvas { position: absolute; display: block; pointer-events: none; }
+.pg__canvas > canvas, .pet-stage__canvas > canvas { display: block; width: 100%; height: 100%; }
 .pg__overlay { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .pg__rig, .pg__bank, .pg__peng, .pg__nod, .pg__drum, .pg__wave, .pg__iris, .pg__jaw, .pg__mouth, .pg__blink, .pg__flame, .pg__note, .pg__prop, .pg__swirl, .pg__front { transform-box: fill-box; }
 .pg__peng, .pg__nod, .pg__drum, .pg__wave, .pg__iris, .pg__jaw, .pg__front, .pg__rig { transition: transform .35s ease, opacity .25s ease; }
@@ -544,6 +545,59 @@ code { font-size: 0.92em; }
 .cm-balloon__close:focus-visible, .cm:focus-visible { outline: 2px solid var(--genie-accent); outline-offset: 2px; border-radius: 6px; }
 @keyframes cm-balloon-in { from { opacity: 0; transform: translateY(4px) scale(.96); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .cm-balloon { animation: none; } }
+
+/* ── Settings → Code: the pet studio (PetStudio.tsx). One panel: the pet's view on the left, the
+   wardrobe's item grid in the middle, the slot rail on the right edge. Theme tokens throughout. ── */
+.studio { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 520px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
+.studio__view { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-4); background: radial-gradient(70% 45% at 50% 62%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%), var(--bg-subtle); }
+.studio__view--off .pet-stage__row { opacity: .45; filter: grayscale(.8); }
+.studio__note { margin: 0; max-width: 320px; font-size: var(--text-xs); color: var(--text-muted); text-align: center; line-height: var(--line-normal); }
+.studio__label { font-size: var(--text-sm); font-weight: 600; color: var(--text); }
+.studio__pick { align-self: stretch; display: flex; align-items: center; gap: var(--space-3); margin-top: auto; padding-top: var(--space-3); }
+
+.pet-name { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; }
+.pet-name__text { font-size: var(--text-lg); font-weight: 600; }
+.pet-name__kind { font-size: var(--text-sm); color: var(--text-muted); }
+.pet-name__input { width: 200px; text-align: center; }
+
+.pet-stage__row { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-6); }
+.pet-stage__view { position: relative; cursor: grab; touch-action: none; border-radius: var(--radius-md); }
+.pet-stage__view::after { content: ""; position: absolute; left: 18%; right: 18%; bottom: 2%; height: 9%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--text) 14%, transparent), transparent); pointer-events: none; }
+.pet-stage__view:active { cursor: grabbing; }
+.pet-stage__canvas { position: absolute; z-index: 1; display: block; pointer-events: none; }
+.pet-stage__view:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* The closet: item grid + slot rail. */
+.studio__closet { display: flex; border-left: 1px solid var(--border); }
+.studio__items { display: flex; flex-direction: column; gap: var(--space-3); width: 300px; padding: var(--space-3) var(--space-3) var(--space-4); max-height: 560px; overflow-y: auto; }
+.studio__head { display: flex; align-items: center; gap: 2px; min-height: 28px; }
+.studio__head .studio__label { flex: 1; }
+.studio__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.studio__item { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 0 0 4px; border: 0; border-radius: var(--radius-md); background: none; color: var(--text-muted); font: inherit; font-size: var(--text-xs); cursor: pointer; }
+.studio__item .studio__thumb { width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--border-subtle); transition: box-shadow var(--dur-fast) var(--ease); }
+.studio__item:hover { color: var(--text); }
+.studio__item:hover .studio__thumb { box-shadow: inset 0 0 0 1px var(--border); }
+.studio__item[aria-checked="true"] { color: var(--text); }
+.studio__item[aria-checked="true"] .studio__thumb { box-shadow: 0 0 0 2px var(--accent); }
+.studio__item-label { padding: 0 2px; text-align: center; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.studio__check { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); }
+.studio__thumb { display: block; width: 40px; height: 40px; flex: none; border-radius: var(--radius-sm); background: var(--surface-hover); overflow: hidden; }
+.studio__thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+.studio__rail { display: flex; flex-direction: column; gap: 2px; width: 76px; padding: var(--space-2) 6px; border-left: 1px solid var(--border-subtle); background: var(--bg-subtle); }
+.studio__slot { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border: 0; border-radius: var(--radius-md); background: none; color: var(--text-muted); font: inherit; font-size: 11px; cursor: pointer; }
+.studio__slot .studio__thumb { width: 44px; height: 44px; }
+.studio__slot:hover { color: var(--text); background: var(--surface-hover); }
+.studio__slot[aria-selected="true"] { color: var(--text); background: var(--surface-active); }
+.studio__slot[aria-selected="true"]::before { content: ""; position: absolute; left: -6px; top: 10px; bottom: 10px; width: 3px; border-radius: 0 2px 2px 0; background: var(--accent); }
+.studio__item:focus-visible, .studio__slot:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* Narrow windows: the closet goes under the view. */
+@container (max-width: 640px) {
+  .studio { grid-template-columns: 1fr; }
+  .studio__closet { border-left: 0; border-top: 1px solid var(--border); }
+  .studio__items { flex: 1; width: auto; max-height: none; }
+}
 @keyframes cm-puff { from { opacity: .9; transform: translate(0, 0) scale(.6); } to { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.3); } }
 /* Still: no motion at all, only the pose and props. */
 .cm--still, .cm--still * { animation: none !important; transition: none !important; }

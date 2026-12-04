@@ -3911,11 +3911,31 @@
     },
     "MemoryItem": {
       "properties": {
+        "created_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_used_at": {
+          "description": "When a turn last used it; absent if never.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "memory_id": {
           "type": "string"
         },
         "scope": {
           "type": "string"
+        },
+        "source_session": {
+          "description": "The chat that saved it.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "text": {
           "type": "string"
@@ -3943,6 +3963,94 @@
       },
       "required": [
         "items"
+      ],
+      "type": "object"
+    },
+    "MemoryPreviewParams": {
+      "description": "`memory.preview`: the memory index as a session's prompt would carry it (06 §6).",
+      "properties": {
+        "project_id": {
+          "description": "A Chat project whose memory joins global memory, as in a chat in that project.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "MemoryPreviewResult": {
+      "properties": {
+        "allowed": {
+          "description": "False when admin policy turns memory off; the prompt then carries none.",
+          "type": "boolean"
+        },
+        "cap_bytes": {
+          "description": "Per-scope byte cap.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/MemoryPreviewScope"
+          },
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/MemoryState",
+          "description": "The user's switch."
+        }
+      },
+      "required": [
+        "state",
+        "allowed",
+        "cap_bytes",
+        "scopes"
+      ],
+      "type": "object"
+    },
+    "MemoryPreviewScope": {
+      "properties": {
+        "bytes": {
+          "description": "Bytes of entries counted against the cap.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "included": {
+          "description": "Ids that made it into the block, in prompt order.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "label": {
+          "description": "`global` or `project`: the `<memory scope=…>` label.",
+          "type": "string"
+        },
+        "scope": {
+          "description": "`global` or the project id.",
+          "type": "string"
+        },
+        "text": {
+          "description": "The exact block put in the prompt; empty when the scope has no memories.",
+          "type": "string"
+        },
+        "total": {
+          "description": "Memories stored in this scope.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "scope",
+        "label",
+        "text",
+        "included",
+        "total",
+        "bytes"
       ],
       "type": "object"
     },

@@ -17,7 +17,8 @@ use genie_core::{EngineBuilder, TaskScope, TurnCtx, TurnError, TurnRunner};
 use genie_daemon::{DaemonConfig, DaemonState, Registry, Services, serve_stream};
 use genie_protocol::api::project::{
     ArtifactGetParams, ArtifactListParams, BLOB_CHUNK_BYTES, BlobGetParams, BlobPutBeginParams,
-    BlobPutChunkParams, BlobPutPathParams, IndexMode, MemoryIdParams, MemoryScopeParams,
+    BlobPutChunkParams, BlobPutPathParams, IndexMode, MemoryIdParams, MemoryPreviewParams,
+    MemoryScopeParams,
     MemorySetStateParams, MemoryState, MemoryUpdateParams, ProjectCreateParams,
     ProjectFileAddParams, ProjectFileRemoveParams, ProjectIdParams, ProjectUpdateParams,
     UploadIdParams,
@@ -513,6 +514,72 @@ async fn memory_methods_and_state() {
         .await
         .unwrap();
     assert!(all.items.is_empty());
+}
+
+/// `memory.preview` returns the prompt's memory blocks; `memory.list` carries the detail fields.
+#[tokio::test]
+async fn memory_preview_matches_prompt_index() {
+    let mem = daemon();
+    let c = connect(&mem).await;
+    let (g, p) = mem
+        .store
+        .write(|tx| {
+            let g = genie_store::memory::add(tx, "global", "Likes tea", Some("ses_1"), None)?;
+            let p = genie_store::memory::add(tx, "prj_x", "Uses Rust", None, None)?;
+            Ok((g, p))
+        })
+        .unwrap();
+
+    let only_global = c
+        .call::<m::MemoryPreview>(MemoryPreviewParams::default())
+        .await
+        .unwrap();
+    assert_eq!(only_global.state, MemoryState::On);
+    assert!(only_global.allowed);
+    assert_eq!(only_global.cap_bytes, 8 * 1024);
+    assert_eq!(only_global.scopes.len(), 1);
+    let s = &only_global.scopes[0];
+    assert_eq!((s.label.as_str(), s.total), ("global", 1));
+    assert_eq!(s.included, vec![g.id.clone()]);
+    assert_eq!(
+        s.text,
+        format!("<memory scope=\"global\">
+- Likes tea (id: {})
+</memory>", g.id)
+    );
+    // Same text the prompt builder produces.
+    let src = mem.memory.index(None)[0].source.clone().unwrap();
+    assert_eq!(s.text, src.text);
+
+    let with_project = c
+        .call::<m::MemoryPreview>(MemoryPreviewParams {
+            project_id: Some("prj_x".into()),
+        })
+        .await
+        .unwrap();
+    assert_eq!(with_project.scopes.len(), 2);
+    assert_eq!(with_project.scopes[1].label, "project");
+    assert_eq!(with_project.scopes[1].included, vec![p.id]);
+
+    // Paused still previews, and says so.
+    mem.memory.set_on(false).unwrap();
+    let paused = c
+        .call::<m::MemoryPreview>(MemoryPreviewParams::default())
+        .await
+        .unwrap();
+    assert_eq!(paused.state, MemoryState::Paused);
+    assert_eq!(paused.scopes[0].included.len(), 1);
+
+    let list = c
+        .call::<m::MemoryList>(MemoryScopeParams {
+            scope: Some("global".into()),
+        })
+        .await
+        .unwrap();
+    let item = &list.items[0];
+    assert!(item.created_at.as_deref().is_some_and(|t| t.ends_with('Z')));
+    assert_eq!(item.last_used_at, None);
+    assert_eq!(item.source_session.as_deref(), Some("ses_1"));
 }
 
 /// A session with two text messages and an artifact with a version on each.

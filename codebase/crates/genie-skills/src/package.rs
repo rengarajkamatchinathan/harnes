@@ -328,3 +328,114 @@ fn swap_in(tmp: &Path, dest: &Path) -> Result<(), SkillError> {
     }
     Ok(())
 }
+
+/// One text file of a skill written by the agent (`skill_save`): a path relative to the
+/// skill folder (`/`-separated) and its contents.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillTextFile {
+    pub path: String,
+    pub content: String,
+}
+
+/// Validates a skill given as text files and installs it into `dest_root/<name>` with the
+/// same atomic swap as [`import`]. `SKILL.md` is required; the id is its frontmatter
+/// `name`. No install marker is written: the folder is a plain user skill the user can edit.
+/// `permits(id)` is the policy allowlist check.
+pub fn install_files(
+    files: &[SkillTextFile],
+    dest_root: &Path,
+    replace: bool,
+    limits: &ImportLimits,
+    permits: &dyn Fn(&str) -> bool,
+) -> Result<InstalledSkill, SkillError> {
+    if files.len() > limits.max_entries {
+        return Err(bad(format!("more than {} files", limits.max_entries)));
+    }
+    let mut seen = BTreeSet::new();
+    let mut total: u64 = 0;
+    for f in files {
+        safe_relative(&f.path).map_err(|_| bad(format!("unsafe path `{}`", f.path)))?;
+        let norm = f.path.trim_start_matches("./").to_string();
+        if !seen.insert(norm) {
+            return Err(bad(format!("`{}` is given twice", f.path)));
+        }
+        let size = f.content.len() as u64;
+        if size > limits.max_file {
+            return Err(SkillError::TooLarge {
+                what: f.path.clone(),
+                size,
+                limit: limits.max_file,
+            });
+        }
+        total += size;
+        if total > limits.max_total {
+            return Err(SkillError::TooLarge {
+                what: "skill".into(),
+                size: total,
+                limit: limits.max_total,
+            });
+        }
+    }
+    let md = files
+        .iter()
+        .find(|f| f.path.trim_start_matches("./") == SKILL_FILE)
+        .ok_or_else(|| bad("SKILL.md is required"))?;
+    if md.content.len() as u64 > MAX_SKILL_MD {
+        return Err(SkillError::TooLarge {
+            what: SKILL_FILE.into(),
+            size: md.content.len() as u64,
+            limit: MAX_SKILL_MD,
+        });
+    }
+    let (manifest, _) = manifest::parse_skill_md(&md.content).map_err(SkillError::Invalid)?;
+    let id = manifest.name;
+    if !permits(&id) {
+        return Err(SkillError::Blocked(id));
+    }
+    let dest = dest_root.join(&id);
+    let exists = dest.exists();
+    if exists && !replace {
+        return Err(SkillError::AlreadyExists(id));
+    }
+
+    let mut hasher = Sha256::new();
+    let mut sorted: Vec<&SkillTextFile> = files.iter().collect();
+    sorted.sort_by(|a, b| a.path.cmp(&b.path));
+    for f in &sorted {
+        hasher.update(f.path.as_bytes());
+        hasher.update([0]);
+        hasher.update(f.content.as_bytes());
+        hasher.update([0]);
+    }
+
+    fs::create_dir_all(dest_root)?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = dest_root.join(format!(".tmp-{id}-{}-{stamp}", std::process::id()));
+    let result = (|| -> Result<(), SkillError> {
+        for f in &sorted {
+            let out = tmp.join(safe_relative(&f.path)?);
+            if let Some(parent) = out.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(out, &f.content)?;
+        }
+        swap_in(&tmp, &dest)
+    })();
+    if let Err(e) = result {
+        let _ = fs::remove_dir_all(&tmp);
+        return Err(e);
+    }
+    Ok(InstalledSkill {
+        id,
+        path: dest,
+        sha256: hex::encode(hasher.finalize()),
+        files: sorted
+            .iter()
+            .map(|f| f.path.trim_start_matches("./").to_string())
+            .collect(),
+        replaced: exists,
+    })
+}

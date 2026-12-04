@@ -1103,14 +1103,50 @@ export interface MemoryIdParams {
 }
 
 export interface MemoryItem {
+  created_at?: string | null;
+  /** When a turn last used it; absent if never. */
+  last_used_at?: string | null;
   memory_id: string;
   scope: string;
+  /** The chat that saved it. */
+  source_session?: string | null;
   text: string;
   updated_at: string;
 }
 
 export interface MemoryListResult {
   items: MemoryItem[];
+}
+
+/** `memory.preview`: the memory index as a session's prompt would carry it (06 §6). */
+export interface MemoryPreviewParams {
+  /** A Chat project whose memory joins global memory, as in a chat in that project. */
+  project_id?: string | null;
+}
+
+export interface MemoryPreviewResult {
+  /** False when admin policy turns memory off; the prompt then carries none. */
+  allowed: boolean;
+  /** Per-scope byte cap. */
+  cap_bytes: number;
+  scopes: MemoryPreviewScope[];
+  /** The user's switch. */
+  state: MemoryState;
+}
+
+export interface MemoryPreviewScope {
+  /** Bytes of entries counted against the cap. */
+  bytes: number;
+  /** Ids that made it into the block, in prompt order. */
+  included: string[];
+  /** `global` or `project`: the `<memory scope=…>` label. */
+  label: string;
+  /** `global` or the project id. */
+  scope: string;
+  /** The exact block put in the prompt; empty when the scope has no memories. */
+  text: string;
+  /** Memories stored in this scope. */
+  total: number;
 }
 
 export interface MemoryScopeParams {

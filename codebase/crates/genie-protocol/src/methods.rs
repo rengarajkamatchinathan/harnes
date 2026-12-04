@@ -268,6 +268,7 @@ methods! {
     MemoryDelete = "memory.delete", Request, false, project::MemoryIdParams => Empty;
     MemorySetState = "memory.set_state", Request, false, project::MemorySetStateParams => Empty;
     MemoryReset = "memory.reset", Request, false, project::MemoryScopeParams => Empty;
+    MemoryPreview = "memory.preview", Request, false, project::MemoryPreviewParams => project::MemoryPreviewResult;
     BlobPutBegin = "blob.put.begin", Request, false, project::BlobPutBeginParams => project::UploadIdResult;
     BlobPutChunk = "blob.put.chunk", Request, false, project::BlobPutChunkParams => Empty;
     BlobPutEnd = "blob.put.end", Request, false, project::UploadIdParams => project::BlobPutResult;

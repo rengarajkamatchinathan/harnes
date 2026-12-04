@@ -9,10 +9,37 @@ export const NO_MASCOT = "none";
 /** Settings value for the penguin. Any value but NO_MASCOT shows a pet, so older picks carry over. */
 export const PENGUIN = "penguin";
 
-/** The pets offered in Settings → Code, in menu order. A new pet: add it here and draw it in
- *  CodeMascot.tsx (PenguinSprite picks the drawing). */
-export const PETS: readonly { id: string; label: MsgKey }[] = [{ id: PENGUIN, label: "code.pet.penguin" }];
+/** Where a slot's accessories sit on a pet, relative to where they were modelled (on the penguin):
+ *  an offset in the attach point's own units, a uniform scale, and a tilt (radians about z). */
+export interface Fit {
+  at: [number, number, number];
+  scale: number;
+  tilt: number;
+}
+const FIT_AS_MODELLED: Fit = { at: [0, 0, 0], scale: 1, tilt: 0 };
+
+export interface Pet {
+  id: string;
+  /** The species, e.g. "Penguin". */
+  label: MsgKey;
+  /** Its name until you rename it. */
+  name: MsgKey;
+  /** How hats, glasses and neckwear fit it (penguin3d.ts applies these). */
+  fit: { hat: Fit; glasses: Fit; neck: Fit };
+}
+
+/** The pets offered in Settings → Code, in order. A new pet: add it here (with its fit) and draw
+ *  it in CodeMascot.tsx (PenguinSprite picks the drawing). */
+export const PETS: readonly Pet[] = [
+  {
+    id: PENGUIN,
+    label: "code.pet.penguin",
+    name: "code.pet.penguin.name",
+    fit: { hat: FIT_AS_MODELLED, glasses: FIT_AS_MODELLED, neck: FIT_AS_MODELLED },
+  },
+];
 export const isPet = (id: string) => PETS.some((p) => p.id === id);
+export const petById = (id: string): Pet => PETS.find((p) => p.id === id) ?? PETS[0];
 /** The key that shows or hides the penguin from anywhere (handled in Root.tsx). */
 export const MASCOT_KEY = "F8";
 /** The setting after pressing MASCOT_KEY: off, or back to the last pet picked. */

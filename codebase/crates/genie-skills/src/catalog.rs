@@ -520,6 +520,68 @@ impl SkillCatalog {
         Ok(installed)
     }
 
+    /// `skill_save`: installs a skill written as text files into the user root
+    /// (`~/.genie/skills/<name>`), then rescans so it is usable straight away. Fails if the
+    /// skill does not load after the rescan, so "saved" always means "available".
+    pub fn save(
+        &mut self,
+        files: &[package::SkillTextFile],
+        replace: bool,
+    ) -> Result<InstalledSkill, SkillError> {
+        if self.policy.disable_user_upload || self.policy.directory_only {
+            return Err(SkillError::Policy(
+                "adding skills is disabled by your organisation".into(),
+            ));
+        }
+        let root = self
+            .user_root()
+            .ok_or_else(|| SkillError::Policy("no user skills folder is configured".into()))?
+            .to_path_buf();
+        let installed = package::install_files(
+            files,
+            &root,
+            replace,
+            &package::ImportLimits::default(),
+            &|id| self.policy.permits_id(id),
+        )?;
+        self.rescan();
+        let err = match self.skills.get(&installed.id) {
+            Some(s) if s.dir() == Some(installed.path.as_path()) => return Ok(installed),
+            Some(s) => SkillError::Policy(format!(
+                "a {} skill named `{}` takes precedence over {}; pick another name",
+                s.source.as_str(),
+                installed.id,
+                installed.path.display(),
+            )),
+            None => {
+                let why = self
+                    .diagnostics
+                    .iter()
+                    .filter(|d| d.path.starts_with(&installed.path))
+                    .map(|d| d.message.clone())
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                SkillError::Invalid(vec![format!(
+                    "skill `{}` was written to {} but did not load{}",
+                    installed.id,
+                    installed.path.display(),
+                    if why.is_empty() {
+                        String::new()
+                    } else {
+                        format!(": {why}")
+                    }
+                )])
+            }
+        };
+        // Don't leave a folder behind that will never load (an update keeps its new text,
+        // which the user asked for, but still reports the problem).
+        if !installed.replaced {
+            let _ = fs::remove_dir_all(&installed.path);
+            self.rescan();
+        }
+        Err(err)
+    }
+
     /// Removes a user-scope skill folder (user, upload or directory source).
     pub fn uninstall(&mut self, id: &str) -> Result<(), SkillError> {
         let s = self

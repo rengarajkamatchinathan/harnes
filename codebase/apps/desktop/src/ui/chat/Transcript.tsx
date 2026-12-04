@@ -19,6 +19,7 @@ import { parseQuestions } from "./questions";
 import { UsageChip } from "./Usage";
 import { turnStats } from "./usageStats";
 import { registerTranscriptScroll } from "./scrollBus";
+import { splitSkillBlocks } from "./slash";
 
 export { UsageChip };
 import { type GeneratedImage, headTail, resultText, summarizeTool, toolActivity, toolGroupSummary } from "./toolInfo";
@@ -206,10 +207,12 @@ const MessageRow = memo(
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState("");
     const app = useAppStatic();
-    const text = msg.parts
+    const raw = msg.parts
       .filter((p) => p.kind === "text")
       .map((p) => p.text)
       .join("\n\n");
+    // A `/skill` message is stored with the skill's full text: show `/name` + what was typed.
+    const { skills: loadedSkills, rest: text } = msg.role === "user" ? splitSkillBlocks(raw) : { skills: [], rest: raw };
     const sib = siblingInfo(model, msg.id);
     const copy = () => void navigator.clipboard?.writeText(text);
     const isUser = msg.role === "user";
@@ -225,13 +228,20 @@ const MessageRow = memo(
             onSubmit={(e) => {
               e.preventDefault();
               setEditing(false);
-              void store.edit(msg, draft).catch((err) => app.toast({ title: app.describeError(err), tone: "danger" }));
+              void store.edit(msg, draft, loadedSkills.map((k) => k.name)).catch((err) => app.toast({ title: app.describeError(err), tone: "danger" }));
             }}
           >
+            {loadedSkills.length > 0 && (
+              <div className="row wrap">
+                {loadedSkills.map((k, i) => (
+                  <span key={i} className="slash-token">/{k.name}</span>
+                ))}
+              </div>
+            )}
             <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus aria-label={t("chat.edit")} />
             <div className="row end">
               <Button onClick={() => setEditing(false)}>{t("chat.cancel")}</Button>
-              <Button type="submit" variant="primary" disabled={!draft.trim()}>
+              <Button type="submit" variant="primary" disabled={!draft.trim() && !loadedSkills.length}>
                 {t("chat.save")}
               </Button>
             </div>
@@ -251,6 +261,11 @@ const MessageRow = memo(
                   {p.args ? ` ${p.args}` : ""}
                 </div>
               ))}
+            {loadedSkills.map((k, i) => (
+              <div key={`skill${i}`} className="bubble__text">
+                <span className="slash-token" title={k.body}>/{k.name}</span>
+              </div>
+            ))}
             {text && <div className="bubble__text">{text}</div>}
             {msg.input?.some((p) => p.type !== "text" && p.type !== "command") && (
               <div className="row wrap">

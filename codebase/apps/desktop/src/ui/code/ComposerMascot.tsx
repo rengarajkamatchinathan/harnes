@@ -18,7 +18,7 @@ import { t } from "../../i18n";
 import type { SessionStore } from "../../state/session";
 import { isBusy } from "../../state/sessionModel";
 import { useApp } from "../context";
-import { PenguinSprite, takeHandoff, type EyeState } from "./CodeMascot";
+import { PenguinSprite, takeHandoff, usePetLook, type EyeState } from "./CodeMascot";
 import { MascotBalloon, type BalloonAction } from "./MascotBalloon";
 import { ACTION_MS, agentMood, ambient, idleGap, idleStage, pickIdleAction, type IdleAction, type IdleStage } from "./mascotBrain";
 import { ANCHORS, MASCOT_KEY, NO_MASCOT, type PropId } from "./mascots";
@@ -109,6 +109,7 @@ function useReducedMotion(): boolean {
 
 export function ComposerMascot({ store }: { store: SessionStore }) {
   const app = useApp();
+  const { pet, look } = usePetLook();
   const m = store.model;
   const reduced = useReducedMotion();
   const level = reduced ? "still" : app.ui.codeMascotActivity;
@@ -503,6 +504,13 @@ export function ComposerMascot({ store }: { store: SessionStore }) {
         setStage("doze");
       },
     },
+    {
+      label: t("code.mascot.balloon.dress"),
+      onClick: () => {
+        setBalloon(null);
+        app.setUi({ view: "settings", settingsSection: "code", settingsItem: null });
+      },
+    },
     { label: t("code.mascot.balloon.hide"), onClick: leave },
   ];
   const toggleMenu = (focus: boolean) => setBalloon((b) => (b?.kind === "menu" ? null : { kind: "menu", focus, n: ++balloonN.current }));
@@ -740,7 +748,7 @@ export function ComposerMascot({ store }: { store: SessionStore }) {
         <span className="cm__clip" aria-hidden>
           <span className="cm__flip">
             <span className="cm__body">
-              <PenguinSprite size={spriteW} asleep={asleep} eyes={eyes} eyeShift={shownEyeShift * facing} props={props} action={pose} still={still} />
+              <PenguinSprite size={spriteW} asleep={asleep} eyes={eyes} eyeShift={shownEyeShift * facing} props={props} action={pose} still={still} pet={pet} look={look} />
             </span>
           </span>
         </span>

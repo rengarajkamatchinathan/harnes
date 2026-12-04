@@ -67,6 +67,7 @@ const HAND_BUILT: { section: SectionId; label: MsgKey; hint?: MsgKey }[] = [
   { section: "privacy", label: "privacy.deleteAll", hint: "privacy.deleteAllHint" },
   { section: "developer", label: "developer.daemon" },
   { section: "developer", label: "developer.copyDiagnostics" },
+  { section: "developer", label: "developer.memory.index", hint: "developer.memory.all" },
   { section: "account", label: "account.callYou", hint: "account.callYouHint" },
   { section: "account", label: "account.licenceLabel" },
 ];
@@ -216,7 +217,7 @@ export function SettingsPage() {
             <ModelLogsPage item={logsItem} />
           </div>
         ) : (
-          <div className="settings__inner">
+          <div className={`settings__inner ${section === "code" && !q ? "settings__inner--wide" : ""}`}>
             <header className="settings__header">
               <h1 className="settings__title">{q ? t("settings.search") : sectionName(section)}</h1>
               {lede && <p className="settings__lede">{t(lede)}</p>}

@@ -5,6 +5,9 @@
 // Not React: CodeMascot.tsx owns one per sprite, calls setState, and disposes it on unmount.
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { BOARD_PAINT, buildOutfit, disposePiece, type Outfit } from "./accessories3d";
+import { petById } from "./mascots";
+import { DEFAULT_LOOK, sameLook, type PetLook } from "./wardrobe";
 
 export interface Penguin3DState {
   action?: string;
@@ -23,6 +26,16 @@ export const CANVAS_SCALE = 1.5;
 export const CANVAS_OFFSET = { left: -0.25, top: -0.3 };
 /** World y of the top of the sprite box (the board's underside sits near its bottom). */
 const BOX_TOP = 2.64;
+
+/** What the camera frames: the whole pet in its sprite box, or a close-up for wardrobe thumbnails. */
+export type Framing = "full" | "hat" | "glasses" | "neck" | "board";
+/** Close-ups: centre height, height shown, and how far above the camera looks down (radians). */
+const CLOSE_UPS: Record<Exclude<Framing, "full">, { y: number; h: number; tilt: number }> = {
+  hat: { y: 1.95, h: 1.55, tilt: 0.12 },
+  glasses: { y: 1.62, h: 0.95, tilt: 0.05 },
+  neck: { y: 1.4, h: 1.45, tilt: 0.1 },
+  board: { y: 0.55, h: 3, tilt: 0.42 },
+};
 
 const GLOW = new THREE.Color("#FFC36B");
 const FPS = 30;
@@ -288,6 +301,19 @@ function poseFor(action: string, t: number, at: number, s: Penguin3DState): Join
       j.lid = 0.85;
       j.headRoll = Math.sin(t * 6) * 0.1;
       break;
+    case "hello": {
+      // Picked in the pet studio: crouch, hop with flippers up, land with a little squash.
+      const p = at / 0.9;
+      if (p >= 1) break;
+      const up = p < 0.2 ? 0 : Math.sin(((p - 0.2) / 0.8) * Math.PI);
+      j.rigY += 0.5 * up;
+      j.squash = p < 0.2 ? 1 - 0.12 * Math.sin((p / 0.2) * Math.PI) : 1 + 0.05 * up;
+      j.lRaise = 0.22 + 1.3 * up;
+      j.rRaise = 0.22 + 1.3 * up;
+      j.lid = 0.18 + 0.4 * up;
+      j.thrust = 1;
+      break;
+    }
   }
   if (s.asleep) {
     j.rigY = -0.2 + Math.sin((t * TAU) / 5) * 0.015;
@@ -316,6 +342,16 @@ export class Penguin3D {
   private flames: THREE.Mesh[] = [];
   private sparks: { mesh: THREE.Mesh; x: number; phase: number }[] = [];
   private glowMats: THREE.MeshStandardMaterial[] = [];
+  /** Everything tinted by the board's glow colour: flames, sparks (basic materials). */
+  private glowTints: THREE.MeshBasicMaterial[] = [];
+  private shellMat!: THREE.MeshPhysicalMaterial;
+  private underMat!: THREE.MeshPhysicalMaterial;
+  /** The headphone band and its sliders, hidden under a hat. */
+  private band: THREE.Object3D[] = [];
+  private outfit: Outfit = { hat: null, glasses: null, neck: null };
+  private look: PetLook = DEFAULT_LOOK;
+  private pet = "";
+  private framing: Framing = "full";
   private underLight: THREE.PointLight;
   private bounceLight: THREE.PointLight;
   private eyeMarks: { x: THREE.Object3D[]; swirl: THREE.Object3D[]; irises: THREE.Object3D[] } = { x: [], swirl: [], irises: [] };
@@ -365,11 +401,12 @@ export class Penguin3D {
   }
 
   private frameCamera() {
-    // The canvas covers CANVAS_SCALE × the box; aim at its centre from a little above.
-    const viewH = BOX * CANVAS_SCALE;
-    const centerY = BOX_TOP - (CANVAS_OFFSET.top + CANVAS_SCALE / 2) * BOX;
+    // Full: the canvas covers CANVAS_SCALE × the box; aim at its centre from a little above.
+    const close = this.framing === "full" ? null : CLOSE_UPS[this.framing];
+    const viewH = close ? close.h : BOX * CANVAS_SCALE;
+    const centerY = close ? close.y : BOX_TOP - (CANVAS_OFFSET.top + CANVAS_SCALE / 2) * BOX;
     const dist = viewH / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const tilt = 0.16;
+    const tilt = close ? close.tilt : 0.16;
     this.camera.position.set(0, centerY + Math.sin(tilt) * dist, Math.cos(tilt) * dist);
     this.camera.lookAt(0, centerY, 0);
   }
@@ -400,8 +437,11 @@ export class Penguin3D {
     };
     const sphere = new THREE.SphereGeometry(1, 40, 28);
 
+    // turn: the pet studio's turntable, under everything the poses move.
+    const turn = (p.turn = new THREE.Group());
+    S.add(turn);
     const rig = (p.rig = new THREE.Group());
-    S.add(rig);
+    turn.add(rig);
     const bank = (p.bank = new THREE.Group());
     rig.add(bank);
     const spin = (p.spin = new THREE.Group());
@@ -412,8 +452,10 @@ export class Penguin3D {
     const board = new THREE.Group();
     spin.add(board);
     const disc = new THREE.CylinderGeometry(1, 1, 1, 72);
-    mesh(disc, physical("#7A300A", { roughness: 0.5 }), board, [0, -0.13, 0], [1.26, 0.1, 0.56]);
-    mesh(disc, orange, board, [0, -0.04, 0], [1.36, 0.18, 0.63]);
+    this.underMat = physical("#7A300A", { roughness: 0.5 });
+    mesh(disc, this.underMat, board, [0, -0.13, 0], [1.26, 0.1, 0.56]);
+    this.shellMat = physical("#F2762E", { roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.15 });
+    mesh(disc, this.shellMat, board, [0, -0.04, 0], [1.36, 0.18, 0.63]);
     mesh(disc, physical("#26262C", { roughness: 0.95 }), board, [0, 0.055, 0], [1.2, 0.02, 0.52]);
     const rimRing = mesh(new THREE.TorusGeometry(1, 0.028, 8, 120), glow(), board, [0, -0.06, 0]);
     rimRing.rotation.x = Math.PI / 2;
@@ -423,13 +465,16 @@ export class Penguin3D {
       const ring = mesh(new THREE.TorusGeometry(0.15, 0.025, 8, 40), glow(), board, [x, -0.235, 0]);
       ring.rotation.x = Math.PI / 2;
       const flameMat = new THREE.MeshBasicMaterial({ color: GLOW, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
+      this.glowTints.push(flameMat);
       const flame = mesh(new THREE.ConeGeometry(0.14, 0.55, 24, 1, true), flameMat, board, [x, -0.5, 0]);
       flame.rotation.x = Math.PI;
       const core = mesh(new THREE.ConeGeometry(0.07, 0.3, 16, 1, true), new THREE.MeshBasicMaterial({ color: "#FFFFFF", transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }), board, [x, -0.38, 0]);
       core.rotation.x = Math.PI;
       this.flames.push(flame, core);
       for (let i = 0; i < 3; i++) {
-        const sp = mesh(new THREE.SphereGeometry(0.025, 8, 6), new THREE.MeshBasicMaterial({ color: GLOW, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), board, [x, -0.3, 0]);
+        const spMat = new THREE.MeshBasicMaterial({ color: GLOW, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+        this.glowTints.push(spMat);
+        const sp = mesh(new THREE.SphereGeometry(0.025, 8, 6), spMat, board, [x, -0.3, 0]);
         this.sparks.push({ mesh: sp, x, phase: Math.random() });
       }
     }
@@ -524,20 +569,83 @@ export class Penguin3D {
     // Headphones: a metal band over the head, glossy orange cups, black cushions, a status LED.
     const band = mesh(new THREE.TorusGeometry(0.5, 0.042, 14, 64, Math.PI), metal, head, [0, 0.24, -0.04]);
     band.rotation.x = -0.12;
+    this.band.push(band);
     for (const side of [-1, 1]) {
       const cup = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.13, 40), orange, head, [side * 0.52, 0.22, -0.02]);
       cup.rotation.z = Math.PI / 2;
       const cushion = mesh(new THREE.TorusGeometry(0.12, 0.045, 12, 32), physical("#17171B", { roughness: 0.8 }), head, [side * 0.44, 0.22, -0.02]);
       cushion.rotation.y = Math.PI / 2;
-      mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 12), metal, head, [side * 0.5, 0.42, -0.04]);
+      this.band.push(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 12), metal, head, [side * 0.5, 0.42, -0.04]));
     }
     mesh(new THREE.SphereGeometry(0.025, 10, 8), glow(), head, [0.6, 0.14, 0.08]);
   }
 
   setSize(px: number) {
-    const s = px * CANVAS_SCALE;
+    const s = this.framing === "full" ? px * CANVAS_SCALE : px;
     this.renderer.setSize(s, s, false);
     this.draw();
+  }
+
+  /** Dress the pet: hat, glasses, neckwear (fitted per pet) and board paint. */
+  setLook(look: PetLook, pet: string) {
+    if (pet === this.pet && sameLook(look, this.look)) return;
+    const prev = this.look;
+    const refit = pet !== this.pet;
+    this.look = look;
+    this.pet = pet;
+    if (refit || look.hat !== prev.hat || look.glasses !== prev.glasses || look.neck !== prev.neck) {
+      for (const k of ["hat", "glasses", "neck"] as const) disposePiece(this.outfit[k]);
+      this.outfit = buildOutfit(look, petById(pet).fit);
+      if (this.outfit.hat) this.parts.head.add(this.outfit.hat);
+      if (this.outfit.glasses) this.parts.head.add(this.outfit.glasses);
+      if (this.outfit.neck) this.parts.peng.add(this.outfit.neck);
+      // A hat goes over the headphones' band; the cups stay on as earmuffs.
+      for (const b of this.band) b.visible = !this.outfit.hat;
+    }
+    const paint = BOARD_PAINT[look.board];
+    this.shellMat.color.set(paint.shell);
+    this.shellMat.setValues(paint.shellOpts);
+    this.underMat.color.set(paint.under);
+    this.tintGlow(new THREE.Color(paint.glow));
+    this.draw();
+  }
+
+  private tintGlow(c: THREE.Color) {
+    for (const m of this.glowMats) {
+      m.color.copy(c);
+      m.emissive.copy(c);
+    }
+    for (const m of this.glowTints) m.color.copy(c);
+    this.underLight.color.copy(c).lerp(new THREE.Color("#FF8A3C"), 0.4);
+  }
+
+  /** Turn the whole pet about its vertical axis (the studio's turntable), in radians. */
+  setTurn(rad: number) {
+    this.parts.turn.rotation.y = rad;
+    if (!this.raf) this.draw();
+  }
+
+  /** Aim the camera at the whole pet or at one slot (for thumbnails). */
+  setFraming(f: Framing) {
+    this.framing = f;
+    this.frameCamera();
+  }
+
+  /** Draw one still frame now, in the rest pose (for thumbnails). */
+  snapshot(): string {
+    this.stop();
+    this.apply(poseFor("", 0, 1, { still: true }), 1);
+    this.draw();
+    return this.renderer.domElement.toDataURL("image/png");
+  }
+
+  /** Start `action` from its beginning, even if it is the current one. */
+  replay(action: string) {
+    this.action = action;
+    this.actionAt = this.clock;
+    this.state = { ...this.state, action };
+    if (this.state.still) this.setState(this.state);
+    else this.start();
   }
 
   setState(next: Penguin3DState) {
@@ -626,6 +734,7 @@ export class Penguin3D {
       f.position.y = -0.235 - 0.275 * len * (i % 2 ? 0.55 : 1);
       f.visible = thrust > 0.03;
     });
+    if (this.look.board === "holo" && t) this.tintGlow(new THREE.Color().setHSL((t * 0.08) % 1, 0.85, 0.72));
     for (const m of this.glowMats) m.emissiveIntensity = 0.4 + 1.8 * Math.max(0.15, thrust) * flick;
     this.underLight.intensity = 7 * thrust * flick;
     this.bounceLight.intensity = 0.5 + 1.4 * thrust;
@@ -655,6 +764,20 @@ export class Penguin3D {
     this.env.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
+    this.renderer.domElement.remove();
+  }
+}
+
+/** A penguin on a fresh canvas inside `host`. Each mount gets its own canvas: a canvas whose
+ *  context was lost (dispose) can't make another one, which React's dev double-mount would hit. */
+export function mountPenguin(host: HTMLElement): Penguin3D {
+  const canvas = document.createElement("canvas");
+  host.append(canvas);
+  try {
+    return new Penguin3D(canvas);
+  } catch (err) {
+    canvas.remove();
+    throw err;
   }
 }
 

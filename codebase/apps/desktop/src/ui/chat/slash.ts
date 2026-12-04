@@ -65,3 +65,39 @@ export function needsArgs(c: CommandInfo, args: string): boolean {
 export function hintAfter(c: CommandInfo | undefined, args: string): string | null {
   return c?.args_hint && !args ? c.args_hint : null;
 }
+
+/**
+ * What picking a menu row does. `client` built-ins open Genie UI; `immediate` ones run at
+ * once. Everything else (skills, your commands, connector prompts) is put in the box as
+ * `/name ` so the user can add context before sending, like Claude.
+ */
+export function pickAction(c: CommandInfo): "client" | "send" | "insert" {
+  if (c.route === "client") return "client";
+  return c.immediate ? "send" : "insert";
+}
+
+/** A skill the engine expanded into a user message (`<skill name="…">…</skill>`). */
+export interface SkillBlock {
+  name: string;
+  body: string;
+}
+
+const SKILL_BLOCK = /<skill name="([^"]*)"[^>]*>([\s\S]*?)<\/skill>/g;
+
+/**
+ * Splits a stored user message into the skills it loaded and what the user typed. The
+ * engine stores `/skill` messages with the skill's full text; the transcript shows a
+ * `/name` token instead, like the message looked when it was sent.
+ */
+export function splitSkillBlocks(text: string): { skills: SkillBlock[]; rest: string } {
+  const skills: SkillBlock[] = [];
+  const rest = text.replace(SKILL_BLOCK, (_m, name: string, body: string) => {
+    skills.push({ name: unescapeAttr(name), body: body.trim() });
+    return "";
+  });
+  return { skills, rest: skills.length ? rest.trim() : text };
+}
+
+function unescapeAttr(s: string): string {
+  return s.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+}

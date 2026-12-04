@@ -15,7 +15,7 @@ import { checksFor, sendGate, type BudgetCheck } from "../../state/budget";
 import { BudgetNotice, checkMessage, useBudgetChecks } from "../BudgetGuard";
 import { useDictation } from "./dictation";
 import { McpPromptPicker, McpResourcePicker, type McpResource } from "./McpPickers";
-import { findCommand, hintAfter, needsArgs, parseSlash, pushRecent, rankCommands, slashQuery } from "./slash";
+import { findCommand, hintAfter, needsArgs, parseSlash, pickAction, pushRecent, rankCommands, slashQuery } from "./slash";
 import { ChoiceDialog, CommandPicker, HelpDialog, SlashMenu, runClientCommand, useCommands, type CommandDialog } from "./SlashMenu";
 
 export interface ComposerProps {
@@ -350,15 +350,20 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
     }
   };
 
-  /** Enter or click on a menu row: run it, or insert it when a required argument is missing. */
+  /**
+   * Enter or click on a menu row. Skills and prompt commands go into the box as `/name ` so
+   * the user can add context and send with Enter; Genie UI commands and `immediate` ones run
+   * at once (unless a required argument is missing).
+   */
   const pick = (c: CommandInfo) => {
     setMenuClosedFor(null);
-    if (needsArgs(c, "")) {
+    const action = pickAction(c);
+    if (action === "insert" || needsArgs(c, "")) {
       setText(`/${c.name} `);
       taRef.current?.focus();
       return;
     }
-    if (c.route === "client") void runClient(c, "");
+    if (action === "client") void runClient(c, "");
     else void submit("steer", `/${c.name}`);
   };
 

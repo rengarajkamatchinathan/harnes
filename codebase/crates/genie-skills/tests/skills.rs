@@ -791,3 +791,133 @@ async fn directory_rejects_tampering() {
         Err(SkillError::Blocked(_))
     ));
 }
+
+fn save_input(md: &str, files: &[(&str, &str)], replace: bool) -> genie_skills::tools::SkillSaveInput {
+    serde_json::from_value(serde_json::json!({
+        "skill_md": md,
+        "files": files.iter().map(|(p, c)| serde_json::json!({"path": p, "content": c})).collect::<Vec<_>>(),
+        "replace": replace,
+    }))
+    .unwrap()
+}
+
+#[test]
+fn skill_save_installs_into_user_root_and_loads_at_once() {
+    let f = fixture();
+    let mut c = catalog(&f, false);
+    let md = skill_md("email-footer", "Draft emails with my footer. Use for any email.", "");
+    let out = genie_skills::tools::run_skill_save(
+        &mut c,
+        &save_input(&md, &[("references/style.md", "Be brief.")], false),
+    )
+    .unwrap();
+    assert!(out.starts_with("Installed skill `email-footer`"), "{out}");
+
+    let dir = f.home.join("skills/email-footer");
+    assert_eq!(fs::read_to_string(dir.join("SKILL.md")).unwrap(), md);
+    assert_eq!(
+        fs::read_to_string(dir.join("references/style.md")).unwrap(),
+        "Be brief."
+    );
+    // No install marker: it stays a plain, editable user skill.
+    assert!(!dir.join(genie_skills::scan::MARKER_FILE).exists());
+    let info = c.list().skills;
+    let s = info.iter().find(|s| s.id == "email-footer").unwrap();
+    assert_eq!(s.source, "user");
+    assert!(c.index().iter().any(|(id, _)| id == "email-footer"));
+    // Nothing was written to the workspace.
+    assert!(!f.ws.join("email-footer").exists());
+    // No temp folders left behind.
+    let leftovers: Vec<_> = fs::read_dir(f.home.join("skills"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name().to_string_lossy().starts_with(".tmp-"))
+        .collect();
+    assert!(leftovers.is_empty());
+
+    // A second catalog (another chat) sees it after a refresh.
+    let mut other = catalog(&f, false);
+    other.refresh();
+    assert!(other.get("email-footer").is_some());
+}
+
+#[test]
+fn skill_save_replace_and_errors() {
+    let f = fixture();
+    let mut c = catalog(&f, false);
+    let v1 = skill_md("notes", "Take notes. Use for notes.", "");
+    genie_skills::tools::run_skill_save(&mut c, &save_input(&v1, &[], false)).unwrap();
+
+    // Exists without replace.
+    let v2 = skill_md("notes", "Take better notes. Use for notes.", "");
+    let e = genie_skills::tools::run_skill_save(&mut c, &save_input(&v2, &[], false)).unwrap_err();
+    assert!(matches!(e, SkillError::AlreadyExists(ref id) if id == "notes"), "{e}");
+    let out = genie_skills::tools::run_skill_save(&mut c, &save_input(&v2, &[], true)).unwrap();
+    assert!(out.starts_with("Updated skill `notes`"), "{out}");
+    assert_eq!(
+        fs::read_to_string(f.home.join("skills/notes/SKILL.md")).unwrap(),
+        v2
+    );
+
+    // Bad frontmatter.
+    let e = genie_skills::tools::run_skill_save(&mut c, &save_input("# no frontmatter", &[], false))
+        .unwrap_err();
+    assert!(matches!(e, SkillError::Invalid(_)), "{e}");
+    let e = genie_skills::tools::run_skill_save(
+        &mut c,
+        &save_input(&skill_md("Bad Name", "x", ""), &[], false),
+    )
+    .unwrap_err();
+    assert!(matches!(e, SkillError::Invalid(_)), "{e}");
+
+    // Unsafe or duplicate extra files.
+    let ok = skill_md("safe", "Safe. Use always.", "");
+    for bad in ["../evil.md", "/abs.md", "C:/x.md", "a\\b.md", ".hidden", "SKILL.md"] {
+        let e = genie_skills::tools::run_skill_save(&mut c, &save_input(&ok, &[(bad, "x")], false))
+            .unwrap_err();
+        assert!(matches!(e, SkillError::Package(_)), "{bad}: {e}");
+    }
+    assert!(!f.home.join("skills/safe").exists());
+    assert!(!f.home.join("evil.md").exists());
+}
+
+#[test]
+fn skill_save_respects_policy_and_precedence() {
+    let f = fixture();
+    let md = skill_md("blocked", "Blocked. Use never.", "");
+    for policy in [
+        SkillPolicy {
+            disable_user_upload: true,
+            ..SkillPolicy::default()
+        },
+        SkillPolicy {
+            directory_only: true,
+            ..SkillPolicy::default()
+        },
+        SkillPolicy {
+            allowed: Some(vec!["pdf".into()]),
+            ..SkillPolicy::default()
+        },
+    ] {
+        let mut c = SkillCatalog::new(
+            SkillRoots::standard(&f.home, Some(&f.ws), false),
+            policy,
+            Arc::new(MemoryState::default()),
+        );
+        let e = genie_skills::tools::run_skill_save(&mut c, &save_input(&md, &[], false))
+            .unwrap_err();
+        assert!(matches!(e, SkillError::Policy(_) | SkillError::Blocked(_)), "{e}");
+    }
+    assert!(!f.home.join("skills/blocked").exists());
+
+    // A trusted project skill with the same name would hide it: say so instead of
+    // reporting success.
+    let mut c = catalog(&f, true);
+    let e = genie_skills::tools::run_skill_save(
+        &mut c,
+        &save_input(&skill_md("proj", "Mine. Use for proj.", ""), &[], false),
+    )
+    .unwrap_err();
+    assert!(e.to_string().contains("takes precedence"), "{e}");
+    assert!(!f.home.join("skills/proj").exists(), "rolled back");
+}

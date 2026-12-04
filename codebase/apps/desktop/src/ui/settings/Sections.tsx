@@ -4,10 +4,11 @@ import { useState, type ReactNode } from "react";
 import type { MemoryItem } from "@genie/protocol";
 import { applyAppearance, Badge, Banner, Button, Dialog, IconButton, Input, Segmented, Select, SettingRow, SettingsGroup, Stepper, Switch, Textarea, type ChatFont, type Density, type ThemePref } from "@genie/ui";
 import { formatCost, formatTokens, t } from "../../i18n";
-import { isPet, MASCOT_KEY, NO_MASCOT, PENGUIN, PETS } from "../code/mascots";
+import { PetStudio } from "../code/PetStudio";
 import { errorKind, type CliInstall } from "../../platform";
 import { useApp, useAsync } from "../context";
 import { DeleteAllData } from "./ManageSections";
+import { MemoryInspector } from "./MemoryInspector";
 import { OverallBudget } from "../BudgetGuard";
 import { stepZoom, ZOOM_STEPS } from "./schema";
 
@@ -131,18 +132,9 @@ export function AppearanceSection() {
   );
 }
 
-/** Settings → Code: which pet keeps you company in Code sessions. */
+/** Settings → Code: the pet studio (pick a pet, dress it up). */
 export function CodeSection() {
-  const app = useApp();
-  const current = app.ui.codeMascot === NO_MASCOT ? NO_MASCOT : isPet(app.ui.codeMascot) ? app.ui.codeMascot : PENGUIN;
-  const pick = (id: string) => app.setUi(id === NO_MASCOT ? { codeMascot: id } : { codeMascot: id, codeMascotLast: id });
-  return (
-    <SettingsGroup>
-      <SettingRow label={t("code.pet.label")} description={t("code.pet.hint", { key: MASCOT_KEY })} htmlFor="set-code-pet">
-        <Select id="set-code-pet" value={current} onChange={pick} options={[{ value: NO_MASCOT, label: t("code.pet.none") }, ...PETS.map((x) => ({ value: x.id, label: t(x.label) }))]} />
-      </SettingRow>
-    </SettingsGroup>
-  );
+  return <PetStudio />;
 }
 
 export function GenieSection() {
@@ -490,6 +482,7 @@ export function DeveloperSection() {
         )}
         {!problems.data && <p className="muted">{problems.error ? app.describeError(problems.error) : t("common.loading")}</p>}
       </SettingsGroup>
+      <MemoryInspector />
       <SettingsGroup title={t("developer.policy")}>{policy.data && Object.keys(policy.data.values ?? {}).length > 0 ? <pre className="code">{JSON.stringify(policy.data.values, null, 2)}</pre> : <p className="muted">{t("developer.noPolicy")}</p>}</SettingsGroup>
     </>
   );

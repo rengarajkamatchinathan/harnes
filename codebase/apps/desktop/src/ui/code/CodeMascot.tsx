@@ -5,8 +5,10 @@
 // jump down to the prompt input (ComposerMascot.tsx). Motion lives in app.css (.pg, .cm).
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { GenieMark } from "../GenieMark";
-import { ANCHORS, NO_MASCOT, PALETTE, PENGUIN_BOX, placeProp, PROPS, type PropId } from "./mascots";
-import { BOX, canUseWebGL, CANVAS_OFFSET, CANVAS_SCALE, Penguin3D } from "./penguin3d";
+import { useApp } from "../context";
+import { ANCHORS, isPet, NO_MASCOT, PALETTE, PENGUIN, PENGUIN_BOX, placeProp, PROPS, type PropId } from "./mascots";
+import { BOX, canUseWebGL, CANVAS_OFFSET, CANVAS_SCALE, mountPenguin, type Penguin3D } from "./penguin3d";
+import { DEFAULT_LOOK, lookFor, type PetLook } from "./wardrobe";
 
 interface Layer {
   d: string;
@@ -58,6 +60,17 @@ export interface SpriteProps {
   /** What it is doing right now (a fidget, a reaction, a pose): penguin3d.ts poses it in 3D;
    *  in the flat fallback app.css `.pg--a-<action>` animates it. */
   action?: string;
+  /** Which pet, and what it wears (the 3D pet only; the flat one just drops seasonal hats under a hat). */
+  pet?: string;
+  look?: PetLook;
+}
+
+/** The pet shown in Code (or the last one, while hidden) and the look saved for it. */
+export function usePetLook(): { pet: string; look: PetLook } {
+  const app = useApp();
+  const id = app.ui.codeMascot;
+  const pet = isPet(id) ? id : isPet(app.ui.codeMascotLast) ? app.ui.codeMascotLast : PENGUIN;
+  return { pet, look: lookFor(app.ui.codePetLooks, pet) };
 }
 
 function Eyes({ uid, eyes, asleep, shift }: { uid: string; eyes: EyeState; asleep: boolean; shift: number }) {
@@ -325,7 +338,10 @@ export function PenguinSvg({ size = 72, asleep = false, eyeShift = 0, eyes = "op
 /** The penguin: in 3D (penguin3d.ts) where WebGL works, else the flat drawing. */
 export function PenguinSprite(props: SpriteProps) {
   const [gl, setGl] = useState(canUseWebGL);
-  return gl ? <Penguin3DView {...props} onFail={() => setGl(false)} /> : <PenguinSvg {...props} />;
+  // A hat you picked wins over the seasonal ones (Santa, party, nightcap).
+  const own = props.look && props.look.hat !== "none";
+  const shown = own && props.props ? { ...props, props: props.props.filter((p) => PROPS[p].slot !== "hat") } : props;
+  return gl ? <Penguin3DView {...shown} onFail={() => setGl(false)} /> : <PenguinSvg {...shown} />;
 }
 
 /** Pixel props (hats, held items, bubbles) drawn over the 3D penguin, in sprite-box cells. */
@@ -348,19 +364,19 @@ function PropLayer({ ids }: { ids: PropId[] }) {
   );
 }
 
-function Penguin3DView({ size = 72, asleep = false, eyeShift = 0, eyes = "open", props = [], vibe = false, action, still = false, onFail }: SpriteProps & { onFail: () => void }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+function Penguin3DView({ size = 72, asleep = false, eyeShift = 0, eyes = "open", props = [], vibe = false, action, still = false, pet = PENGUIN, look = DEFAULT_LOOK, onFail }: SpriteProps & { onFail: () => void }) {
+  const hostRef = useRef<HTMLSpanElement>(null);
   const overlayRef = useRef<SVGSVGElement>(null);
   const engine = useRef<Penguin3D | null>(null);
   const reduced = typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const pose = action && action !== "sit" ? action : vibe ? "vibe" : "";
 
   useLayoutEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    const host = hostRef.current;
+    if (!host) return;
     let e: Penguin3D;
     try {
-      e = new Penguin3D(canvas);
+      e = mountPenguin(host);
     } catch {
       onFail();
       return;
@@ -381,11 +397,12 @@ function Penguin3DView({ size = 72, asleep = false, eyeShift = 0, eyes = "open",
   useEffect(() => {
     engine.current?.setState({ action: pose, asleep, eyes, eyeShift, still: still || reduced });
   }, [pose, asleep, eyes, eyeShift, still, reduced]);
+  useEffect(() => engine.current?.setLook(look, pet), [look, pet]);
 
   const canvasPx = size * CANVAS_SCALE;
   return (
     <span className={["pg", "pg--3d", asleep ? "pg--asleep" : ""].filter(Boolean).join(" ")} style={{ width: size, height: size }} aria-hidden>
-      <canvas ref={canvasRef} className="pg__canvas" style={{ width: canvasPx, height: canvasPx, left: size * CANVAS_OFFSET.left, top: size * CANVAS_OFFSET.top }} />
+      <span ref={hostRef} className="pg__canvas" style={{ width: canvasPx, height: canvasPx, left: size * CANVAS_OFFSET.left, top: size * CANVAS_OFFSET.top }} />
       {props.length > 0 && (
         <svg ref={overlayRef} className="pg__overlay" width={size} height={size} viewBox={`0 0 ${ANCHORS.size} ${ANCHORS.size}`} shapeRendering="crispEdges">
           <PropLayer ids={props.filter((p) => PROPS[p].slot !== "front")} />
@@ -411,6 +428,7 @@ const DOZE_MS = 2 * 60_000;
 
 /** The empty-state mascot; "none" shows the Genie mark instead. */
 export function CodeMascot({ id }: { id: string }) {
+  const { pet, look } = usePetLook();
   const [asleep, setAsleep] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -438,7 +456,7 @@ export function CodeMascot({ id }: { id: string }) {
   if (id === NO_MASCOT) return <GenieMark size={30} />;
   return (
     <span ref={ref} className="kit-host">
-      <PenguinSprite size={52} asleep={asleep} />
+      <PenguinSprite size={52} asleep={asleep} pet={pet} look={look} />
     </span>
   );
 }

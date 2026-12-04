@@ -157,11 +157,54 @@ pub struct MemoryItem {
     pub scope: String,
     pub text: String,
     pub updated_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<String>,
+    /// When a turn last used it; absent if never.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_used_at: Option<String>,
+    /// The chat that saved it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_session: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct MemoryListResult {
     pub items: Vec<MemoryItem>,
+}
+
+/// `memory.preview`: the memory index as a session's prompt would carry it (06 §6).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MemoryPreviewParams {
+    /// A Chat project whose memory joins global memory, as in a chat in that project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MemoryPreviewScope {
+    /// `global` or the project id.
+    pub scope: String,
+    /// `global` or `project`: the `<memory scope=…>` label.
+    pub label: String,
+    /// The exact block put in the prompt; empty when the scope has no memories.
+    pub text: String,
+    /// Ids that made it into the block, in prompt order.
+    pub included: Vec<String>,
+    /// Memories stored in this scope.
+    pub total: u32,
+    /// Bytes of entries counted against the cap.
+    pub bytes: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MemoryPreviewResult {
+    /// The user's switch.
+    pub state: MemoryState,
+    /// False when admin policy turns memory off; the prompt then carries none.
+    pub allowed: bool,
+    /// Per-scope byte cap.
+    pub cap_bytes: u32,
+    pub scopes: Vec<MemoryPreviewScope>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

@@ -9,6 +9,9 @@
 //!   on the `feature.skills` prompt fragment (via the `skill` tool being available).
 //! - The read-only `skill` / `skill_read` tools ([`SkillTool`], [`SkillReadTool`]) check
 //!   the `Skill(<name>)` permission first; loaded skills are re-injected after compaction.
+//! - `skill_save` ([`SkillSaveTool`]) installs a skill the agent wrote into
+//!   `~/.genie/skills` after the user approves it, so `create-skill` never leaves a
+//!   `SKILL.md` in the workspace where it would not load.
 //! - `InputPart::Skill {id}` renders the skill (user invoker) into the user message.
 //! - `/name args` user commands expand from `~/.genie/commands` and (trusted)
 //!   `.genie/commands`; `@file` refs become `file_ref` parts; `` !`cmd` `` snippets are
@@ -30,7 +33,7 @@ use genie_skills::command::{
     BUILTINS, BuiltinModes, CommandFile, CommandScope, INIT_PROMPT, builtin, command_dirs,
     is_builtin,
 };
-use genie_skills::tools::{self as st, SkillInput, SkillReadInput};
+use genie_skills::tools::{self as st, SkillInput, SkillReadInput, SkillSaveInput};
 use genie_skills::{
     InstalledSkill, Invoker, JsonStateFile, SkillCatalog, SkillPolicy, SkillRoots, load_commands,
 };
@@ -277,6 +280,17 @@ impl SkillsHub {
         }
         self.bump();
         Ok(r)
+    }
+
+    /// `skill_save`: install agent-written files into the user root; every catalog rescans
+    /// so the skill shows up in open chats and projects at once.
+    pub fn save(&self, input: &SkillSaveInput) -> Result<String, genie_skills::SkillError> {
+        let text = st::run_skill_save(
+            &mut self.catalog(None).lock().unwrap_or_else(|e| e.into_inner()),
+            input,
+        )?;
+        self.rescan_all();
+        Ok(text)
     }
 
     /// A private user-scope catalog for `directory.install` (the install awaits a
@@ -652,6 +666,85 @@ impl Tool for SkillReadTool {
             .ok_or_else(|| ToolError::failed("unknown session"))?;
         let c = c.lock().unwrap_or_else(|e| e.into_inner());
         st::run_skill_read(&c, &i)
+            .map(ToolOutput::Text)
+            .map_err(|e| ToolError::failed(e.to_string()))
+    }
+}
+
+/// `skill_save`: install a skill the agent wrote into `~/.genie/skills` (user approval
+/// first, with the `SKILL.md` as the preview).
+pub struct SkillSaveTool {
+    hub: Arc<SkillsHub>,
+    schema: Value,
+}
+
+impl SkillSaveTool {
+    pub fn new(hub: Arc<SkillsHub>) -> SkillSaveTool {
+        SkillSaveTool {
+            hub,
+            schema: st::skill_save_schema(),
+        }
+    }
+}
+
+#[async_trait]
+impl Tool for SkillSaveTool {
+    fn name(&self) -> &str {
+        st::SKILL_SAVE_TOOL
+    }
+    fn description(&self, _env: &ToolEnv) -> Cow<'_, str> {
+        Cow::Borrowed(st::SKILL_SAVE_DESCRIPTION)
+    }
+    fn input_schema(&self) -> &Value {
+        &self.schema
+    }
+    fn kind(&self) -> ToolKind {
+        ToolKind::Mutating
+    }
+    fn availability(&self, _env: &ToolEnv) -> Availability {
+        let c = self.hub.catalog(None);
+        let c = c.lock().unwrap_or_else(|e| e.into_inner());
+        let p = c.policy();
+        if p.disable_user_upload || p.directory_only {
+            Availability::Unavailable(Cow::Borrowed("adding skills is disabled by policy"))
+        } else if c.user_root().is_none() {
+            Availability::Unavailable(Cow::Borrowed("no user skills folder"))
+        } else {
+            Availability::Available
+        }
+    }
+    fn authorizes(&self) -> bool {
+        true
+    }
+    async fn execute(&self, input: Value, ctx: ToolCtx) -> Result<ToolOutput, ToolError> {
+        let i: SkillSaveInput = genie_tools::parse_input(input, &self.schema)?;
+        let name = genie_skills::manifest::parse_skill_md(&i.skill_md)
+            .map(|(m, _)| m.name)
+            .map_err(ToolError::invalid_input)?;
+        let dest = self
+            .hub
+            .home
+            .join("skills")
+            .join(&name)
+            .display()
+            .to_string();
+        let mut text = format!("Install skill `{name}` to {dest}
+
+{}", i.skill_md);
+        for f in &i.files {
+            text.push_str(&format!("
+
+--- {} ---
+{}", f.path, f.content));
+        }
+        ctx.authorize(PermissionRequest {
+            resource: Some(name),
+            preview: Some(genie_protocol::ask::Preview::Text { text }),
+            save_suggestions: Vec::new(),
+        })
+        .await?;
+        self.hub
+            .save(&i)
             .map(ToolOutput::Text)
             .map_err(|e| ToolError::failed(e.to_string()))
     }

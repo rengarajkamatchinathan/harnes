@@ -639,9 +639,10 @@ impl RuntimeBuilder {
                 base: self.rt.instructions.clone(),
                 skills: hub.clone(),
             });
-            let tools: [Arc<dyn Tool>; 2] = [
+            let tools: [Arc<dyn Tool>; 3] = [
                 Arc::new(skills::SkillTool::new(hub.clone())),
-                Arc::new(skills::SkillReadTool::new(hub)),
+                Arc::new(skills::SkillReadTool::new(hub.clone())),
+                Arc::new(skills::SkillSaveTool::new(hub)),
             ];
             for t in tools {
                 self.rt.chat_tools.register(t.clone());

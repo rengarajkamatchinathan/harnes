@@ -103,9 +103,12 @@ export class SessionStore extends Emitter {
     return res;
   }
 
-  /** Edit = prompt with `parent_id` set to the edited message's parent (D24). */
-  edit(message: MessageView, text: string) {
-    return this.send([{ type: "text", text }], "steer", message.parentId);
+  /** Edit = prompt with `parent_id` set to the edited message's parent (D24). `skills` the
+   *  message had loaded (`/name`) are loaded again ahead of the edited text. */
+  edit(message: MessageView, text: string, skills: string[] = []) {
+    const parts: InputPart[] = skills.map((id) => ({ type: "skill", id }));
+    if (text.trim() || !parts.length) parts.push({ type: "text", text });
+    return this.send(parts, "steer", message.parentId);
   }
 
   regenerate(messageId: string) {
