@@ -2,13 +2,13 @@
 // engine doesn't serve show "Not available from this engine yet" instead of failing.
 import { useState, type ReactNode } from "react";
 import type { MemoryItem } from "@genie/protocol";
-import { applyAppearance, Badge, Banner, Button, Dialog, IconButton, Input, Segmented, Select, SettingRow, SettingsGroup, Stepper, Switch, Textarea, type ChatFont, type Density, type ThemePref } from "@genie/ui";
+import { applyAppearance, Badge, Button, Dialog, IconButton, Input, Segmented, Select, SettingRow, SettingsGroup, Stepper, Switch, Textarea, type ChatFont, type Density, type ThemePref } from "@genie/ui";
 import { formatCost, formatTokens, t } from "../../i18n";
 import { PetStudio } from "../code/PetStudio";
 import { errorKind, type CliInstall } from "../../platform";
 import { useApp, useAsync } from "../context";
 import { DeleteAllData } from "./ManageSections";
-import { MemoryInspector } from "./MemoryInspector";
+export { DeveloperSection } from "./Developer";
 import { OverallBudget } from "../BudgetGuard";
 import { stepZoom, ZOOM_STEPS } from "./schema";
 
@@ -143,6 +143,7 @@ export function GenieSection() {
   const [confirm, setConfirm] = useState(false);
   const [editing, setEditing] = useState<MemoryItem | null>(null);
   const [text, setText] = useState("");
+  const [title, setTitle] = useState("");
   const fail = (e: unknown) => app.toast({ title: app.describeError(e), tone: "danger" });
   const items = mem.data?.items ?? [];
   return (
@@ -160,15 +161,56 @@ export function GenieSection() {
         {mem.error ? <Unavailable error={mem.error} /> : null}
         {mem.data && !items.length && <p className="muted">{t("memory.empty")}</p>}
         {items.map((m) => (
-          <SettingRow key={m.memory_id} label={m.text} extra={<Badge>{m.scope}</Badge>}>
-            <IconButton icon="edit" size="sm" label={t("chat.edit")} onClick={() => (setEditing(m), setText(m.text))} />
+          <SettingRow
+            key={m.memory_id}
+            label={m.title || m.text}
+            description={m.title && m.title.trim() !== m.text.trim() ? m.text : undefined}
+            extra={
+              <>
+                <Badge>{m.scope}</Badge>
+                {m.pinned && <Badge tone="info">{t("memory.pinned")}</Badge>}
+                {m.stale && <Badge tone="warning" title={t("memory.staleHint")}>{t("memory.stale")}</Badge>}
+                {!!m.uses && <Badge title={t("memory.usesHint")}>{t("memory.uses", { n: m.uses })}</Badge>}
+              </>
+            }
+          >
+            <IconButton
+              icon="pin"
+              size="sm"
+              label={m.pinned ? t("memory.unpin") : t("memory.pin")}
+              aria-pressed={!!m.pinned}
+              onClick={() => void app.client.memory.set_pinned({ memory_id: m.memory_id, pinned: !m.pinned }).then(mem.reload, fail)}
+            />
+            <IconButton icon="edit" size="sm" label={t("chat.edit")} onClick={() => (setEditing(m), setText(m.text), setTitle(m.title ?? ""))} />
             <IconButton icon="trash" size="sm" label={t("common.delete")} onClick={() => void app.client.memory.delete({ memory_id: m.memory_id }).then(mem.reload, fail)} />
           </SettingRow>
         ))}
         {!mem.data && !mem.error && <p className="muted">{t("common.loading")}</p>}
       </SettingsGroup>
-      <Dialog open={!!editing} title={t("chat.edit")} onClose={() => setEditing(null)} footer={<Button variant="primary" onClick={() => void app.client.memory.update({ memory_id: editing!.memory_id, text }).then(() => (setEditing(null), mem.reload()), fail)}>{t("common.save")}</Button>}>
-        <Textarea value={text} onChange={(e) => setText(e.target.value)} />
+      <Dialog
+        open={!!editing}
+        title={t("chat.edit")}
+        onClose={() => setEditing(null)}
+        footer={
+          <Button
+            variant="primary"
+            onClick={() =>
+              void app.client.memory
+                // An unchanged title is left out, so one derived from the text follows it.
+                .update({ memory_id: editing!.memory_id, text, ...(title !== (editing!.title ?? "") ? { title } : {}) })
+                .then(() => (setEditing(null), mem.reload()), fail)
+            }
+          >
+            {t("common.save")}
+          </Button>
+        }
+      >
+        <div className="stack">
+          <label className="muted">{t("memory.titleLabel")}</label>
+          <Input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder={t("memory.titlePlaceholder")} />
+          <label className="muted">{t("memory.textLabel")}</label>
+          <Textarea value={text} onChange={(e) => setText(e.target.value)} />
+        </div>
       </Dialog>
       <Dialog
         open={confirm}
@@ -417,74 +459,6 @@ export function PrivacySection() {
       </SettingRow>
       <DeleteAllData />
     </SettingsGroup>
-  );
-}
-
-export function DeveloperSection() {
-  const app = useApp();
-  const status = useAsync(() => app.client.daemon.status({}), []);
-  const problems = useAsync(() => app.client.config.diagnostics({}), []);
-  const policy = useAsync(() => app.client.policy.effective({}), []);
-  const [doctor, setDoctor] = useState<{ id: string; status: string; detail: string }[] | null>(null);
-  const fail = (e: unknown) => app.toast({ title: app.describeError(e), tone: "danger" });
-  return (
-    <>
-      <SettingsGroup title={t("developer.daemon")}>
-        {status.error ? <Unavailable error={status.error} /> : null}
-        {status.data && (
-          <SettingRow
-            label={`v${status.data.version} · ${status.data.channel} · pid ${status.data.pid} · up ${Math.round(status.data.uptime_s / 60)} min · ${status.data.sessions_running} running`}
-            description={
-              <>
-                <div>{status.data.socket}</div>
-                <div>{status.data.clients.map((c) => `${c.client_kind} ${c.client_version}`).join(", ")}</div>
-              </>
-            }
-          />
-        )}
-        <div className="row wrap">
-          <Button size="sm" icon="refresh" onClick={() => void app.client.daemon.restart({ stop_running: false }).catch(fail)}>
-            {t("developer.restart")}
-          </Button>
-          <Button size="sm" onClick={() => void app.client.doctor.run({}).then((r) => setDoctor(r.checks), fail)}>
-            {t("developer.doctor")}
-          </Button>
-          <Button size="sm" icon="copy" onClick={() => void app.client.diagnostics.collect({ include_logs: true }).then((r) => navigator.clipboard?.writeText(r.text)).then(() => app.toast({ title: t("chat.copied"), tone: "success" }), fail)}>
-            {t("developer.copyDiagnostics")}
-          </Button>
-        </div>
-        {doctor && (
-          <table className="table">
-            <tbody>
-              {doctor.map((c) => (
-                <tr key={c.id}>
-                  <td>{c.id}</td>
-                  <td>
-                    <Badge tone={c.status === "ok" ? "success" : c.status === "warn" ? "warning" : "danger"}>{c.status}</Badge>
-                  </td>
-                  <td>{c.detail}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </SettingsGroup>
-      <SettingsGroup title={t("developer.problems")}>
-        {problems.data?.problems.length === 0 && <p className="muted">{t("developer.noProblems")}</p>}
-        {!!problems.data?.problems.length && (
-          <div className="stack">
-            {problems.data.problems.map((p, i) => (
-              <Banner key={i} tone={p.severity === "error" ? "danger" : p.severity === "warning" ? "warning" : "info"}>
-                {p.key && <code>{p.key}</code>} {p.message} {p.source && <span className="muted">({p.source})</span>}
-              </Banner>
-            ))}
-          </div>
-        )}
-        {!problems.data && <p className="muted">{problems.error ? app.describeError(problems.error) : t("common.loading")}</p>}
-      </SettingsGroup>
-      <MemoryInspector />
-      <SettingsGroup title={t("developer.policy")}>{policy.data && Object.keys(policy.data.values ?? {}).length > 0 ? <pre className="code">{JSON.stringify(policy.data.values, null, 2)}</pre> : <p className="muted">{t("developer.noPolicy")}</p>}</SettingsGroup>
-    </>
   );
 }
 

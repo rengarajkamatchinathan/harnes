@@ -45,15 +45,20 @@ describe("slash menu logic", () => {
     expect(parseSlash("hello")).toBeNull();
   });
 
-  it("orders recently used first, then built-ins, commands and skills, connector prompts", () => {
-    expect(rankCommands(LIST, "", []).map((c) => c.name)).toEqual(["help", "model", "mcp", "plan", "review", "pdf", "files:summarize"]);
-    expect(rankCommands(LIST, "", ["pdf", "plan"]).map((c) => c.name).slice(0, 3)).toEqual(["pdf", "plan", "help"]);
+  it("lists commands, then skills; recently used first within each group", () => {
+    expect(rankCommands(LIST, "", []).map((c) => c.name)).toEqual(["help", "model", "mcp", "plan", "review", "files:summarize", "pdf"]);
+    // A recent skill stays in the skills group.
+    expect(rankCommands(LIST, "", ["pdf", "plan"]).map((c) => c.name)).toEqual(["plan", "help", "model", "mcp", "review", "files:summarize", "pdf"]);
   });
 
   it("filters by name and alias, prefix matches first", () => {
     expect(rankCommands(LIST, "con", []).map((c) => c.name)).toEqual(["mcp"]);
     // Prefix matches (plan, pdf) before substring matches (help, mcp).
-    expect(rankCommands(LIST, "p", []).map((c) => c.name)).toEqual(["plan", "pdf", "help", "mcp"]);
+    // Grouped: the commands (best match `plan`) first, then the skill.
+    expect(rankCommands(LIST, "p", []).map((c) => c.name)).toEqual(["plan", "help", "mcp", "pdf"]);
+    // The group with the best match leads.
+    expect(rankCommands(LIST, "pd", []).map((c) => c.name)).toEqual(["pdf"]);
+    expect(rankCommands(LIST, "f", []).map((c) => c.name)).toEqual(["files:summarize", "pdf"]);
     expect(rankCommands(LIST, "sum", []).map((c) => c.name)).toEqual(["files:summarize"]);
     expect(rankCommands(LIST, "zzz", [])).toEqual([]);
   });
@@ -76,10 +81,17 @@ describe("slash menu logic", () => {
     expect(hintAfter(plan, "x")).toBeNull();
   });
 
-  it("renders names only, the selected row's description as a tooltip, and an empty state", () => {
+  it("renders icon + name rows, a divider before skills, and an empty state", () => {
     const html = renderToStaticMarkup(<SlashMenu rows={LIST.slice(0, 3)} loading={false} selected={1} onHover={() => {}} onPick={() => {}} />);
     expect(html).toContain('role="listbox"');
-    expect(html).toMatch(/aria-selected="true"[^>]*>model</);
+    expect(html).toMatch(/aria-selected="true"[^>]*>.*?<span class="slash-menu__name">model</);
+    expect(html).toContain("slash-menu__icon");
+    expect(html).not.toContain('role="separator"');
+    const grouped = rankCommands(LIST, "", []);
+    const both = renderToStaticMarkup(<SlashMenu rows={grouped} loading={false} selected={0} onHover={() => {}} onPick={() => {}} />);
+    expect(both.match(/role="separator"/g)).toHaveLength(1);
+    expect(both.indexOf('role="separator"')).toBeLessThan(both.indexOf(">pdf<"));
+    expect(both.indexOf('role="separator"')).toBeGreaterThan(both.indexOf(">files:summarize<"));
     expect(html).not.toContain("BUILT-IN");
     const empty = renderToStaticMarkup(<SlashMenu rows={[]} loading={false} selected={0} onHover={() => {}} onPick={() => {}} />);
     expect(empty).toContain("No command matches. Enter sends it as a message.");

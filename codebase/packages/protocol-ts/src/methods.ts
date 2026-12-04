@@ -135,6 +135,7 @@ export interface Requests {
   "memory.set_state": { params: T.MemorySetStateParams; result: T.Empty };
   "memory.reset": { params: T.MemoryScopeParams; result: T.Empty };
   "memory.preview": { params: T.MemoryPreviewParams; result: T.MemoryPreviewResult };
+  "memory.set_pinned": { params: T.MemorySetPinnedParams; result: T.Empty };
   "blob.put.begin": { params: T.BlobPutBeginParams; result: T.UploadIdResult };
   "blob.put.chunk": { params: T.BlobPutChunkParams; result: T.Empty };
   "blob.put.end": { params: T.UploadIdParams; result: T.BlobPutResult };
@@ -320,6 +321,7 @@ export const METHODS: readonly { name: string; direction: MethodDirection; needs
   { name: "memory.set_state", direction: "request", needsLease: false },
   { name: "memory.reset", direction: "request", needsLease: false },
   { name: "memory.preview", direction: "request", needsLease: false },
+  { name: "memory.set_pinned", direction: "request", needsLease: false },
   { name: "blob.put.begin", direction: "request", needsLease: false },
   { name: "blob.put.chunk", direction: "request", needsLease: false },
   { name: "blob.put.end", direction: "request", needsLease: false },
@@ -502,6 +504,7 @@ export class GenieClient {
     list: (params: T.MemoryScopeParams): Promise<T.MemoryListResult> => this.t.request("memory.list", params) as Promise<T.MemoryListResult>,
     preview: (params: T.MemoryPreviewParams): Promise<T.MemoryPreviewResult> => this.t.request("memory.preview", params) as Promise<T.MemoryPreviewResult>,
     reset: (params: T.MemoryScopeParams): Promise<T.Empty> => this.t.request("memory.reset", params) as Promise<T.Empty>,
+    set_pinned: (params: T.MemorySetPinnedParams): Promise<T.Empty> => this.t.request("memory.set_pinned", params) as Promise<T.Empty>,
     set_state: (params: T.MemorySetStateParams): Promise<T.Empty> => this.t.request("memory.set_state", params) as Promise<T.Empty>,
     update: (params: T.MemoryUpdateParams): Promise<T.Empty> => this.t.request("memory.update", params) as Promise<T.Empty>,
   };

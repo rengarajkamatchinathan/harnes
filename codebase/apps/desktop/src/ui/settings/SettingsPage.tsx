@@ -67,7 +67,7 @@ const HAND_BUILT: { section: SectionId; label: MsgKey; hint?: MsgKey }[] = [
   { section: "privacy", label: "privacy.deleteAll", hint: "privacy.deleteAllHint" },
   { section: "developer", label: "developer.daemon" },
   { section: "developer", label: "developer.copyDiagnostics" },
-  { section: "developer", label: "developer.memory.index", hint: "developer.memory.all" },
+  { section: "developer", label: "developer.memory.index", hint: "developer.memory.previewAsHint" },
   { section: "account", label: "account.callYou", hint: "account.callYouHint" },
   { section: "account", label: "account.licenceLabel" },
 ];

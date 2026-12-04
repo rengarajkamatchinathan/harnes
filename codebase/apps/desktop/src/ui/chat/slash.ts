@@ -33,22 +33,32 @@ function matchRank(name: string, q: string): number {
   return n.includes(q) ? 2 : -1;
 }
 
+/** The menu section a row belongs to: skills are listed apart from commands. */
+export type MenuGroup = "command" | "skill";
+export const groupOf = (c: CommandInfo): MenuGroup => (c.source === "skill" ? "skill" : "command");
+
 /**
- * The menu rows (D58). Unfiltered: recently used first, then built-ins, your commands and
- * skills, then connector prompts (engine order within each). Filtered: by match quality
- * on name or alias, then the same order.
+ * The menu rows (D58), in two groups: commands (built-ins, your commands, connector
+ * prompts), then skills. Within a group: recently used first, then source order (engine
+ * order within each). Filtered: by match quality on name or alias, then the same order,
+ * and the group holding the best match comes first.
  */
 export function rankCommands(commands: CommandInfo[], query: string, recent: string[]): CommandInfo[] {
   const q = query.toLowerCase();
-  const scored: { c: CommandInfo; match: number; recent: number; source: number; i: number }[] = [];
+  type Scored = { c: CommandInfo; match: number; recent: number; source: number; i: number };
+  const scored: Scored[] = [];
   commands.forEach((c, i) => {
     const ranks = [c.name, ...(c.aliases ?? [])].map((n) => matchRank(n, q)).filter((r) => r >= 0);
     if (!ranks.length) return;
     const r = recent.indexOf(c.name);
     scored.push({ c, match: Math.min(...ranks), recent: r < 0 ? Infinity : r, source: SOURCE_ORDER[c.source] ?? 4, i });
   });
-  scored.sort((a, b) => a.match - b.match || a.recent - b.recent || a.source - b.source || a.i - b.i);
-  return scored.map((s) => s.c);
+  const cmp = (a: Scored, b: Scored) => a.match - b.match || a.recent - b.recent || a.source - b.source || a.i - b.i;
+  scored.sort(cmp);
+  const commandsFirst = !q || !scored.length || groupOf(scored[0].c) === "command";
+  const rank = (s: Scored) => (groupOf(s.c) === "command") === commandsFirst ? 0 : 1;
+  // Array.prototype.sort is stable: rows keep their order within a group.
+  return scored.sort((a, b) => rank(a) - rank(b)).map((s) => s.c);
 }
 
 /** Move `name` to the front of the recently used list. */

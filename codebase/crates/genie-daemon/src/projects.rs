@@ -164,6 +164,7 @@ fn info(p: genie_store::projects::Project) -> ProjectInfo {
 }
 
 fn memory_item(m: genie_store::memory::Memory) -> MemoryItem {
+    let stale = genie_store::memory::is_stale(&m, genie_store::util::now_ms());
     MemoryItem {
         memory_id: m.id,
         scope: m.scope,
@@ -172,6 +173,10 @@ fn memory_item(m: genie_store::memory::Memory) -> MemoryItem {
         created_at: Some(ts(m.created)),
         last_used_at: m.last_used.map(ts),
         source_session: m.source_session,
+        title: Some(m.title),
+        uses: Some(u32::try_from(m.uses).unwrap_or(u32::MAX)),
+        stale: Some(stale),
+        pinned: Some(m.pinned),
     }
 }
 
@@ -215,7 +220,10 @@ fn project_files(store: &genie_store::Store, project_id: &str) -> Result<Value, 
 /// The scope of the memory a `memory.update/delete` names, read before the change.
 pub(crate) fn memory_scope(svc: &Services, r: &Request) -> Option<String> {
     let name = r.method.as_str();
-    if name != m::MemoryUpdate::NAME && name != m::MemoryDelete::NAME {
+    if name != m::MemoryUpdate::NAME
+        && name != m::MemoryDelete::NAME
+        && name != m::MemorySetPinned::NAME
+    {
         return None;
     }
     let id = r.params.get("memory_id")?.as_str()?;
@@ -242,7 +250,7 @@ pub(crate) fn memory_changed(
             .unwrap_or_default()
             .to_string()
     };
-    let note = if name == m::MemoryUpdate::NAME {
+    let note = if name == m::MemoryUpdate::NAME || name == m::MemorySetPinned::NAME {
         MemoryChanged {
             memory_id: id(),
             op: "update".into(),
@@ -290,6 +298,7 @@ pub(crate) fn dispatch(svc: &Services, r: &Request) -> Option<Result<Value, RpcE
         m::MemorySetState::NAME,
         m::MemoryReset::NAME,
         m::MemoryPreview::NAME,
+        m::MemorySetPinned::NAME,
         m::BlobPutBegin::NAME,
         m::BlobPutChunk::NAME,
         m::BlobPutEnd::NAME,
@@ -419,8 +428,25 @@ pub(crate) fn dispatch(svc: &Services, r: &Request) -> Option<Result<Value, RpcE
             if p.text.trim().is_empty() {
                 return Err(RpcError::invalid_params("text is empty"));
             }
+            if p
+                .title
+                .as_deref()
+                .is_some_and(|t| t.trim().chars().count() > genie_store::memory::TITLE_MAX)
+            {
+                return Err(RpcError::invalid_params("title is longer than 120 characters"));
+            }
+            if p.text.trim().len() > genie_store::memory::TEXT_MAX_BYTES {
+                return Err(RpcError::invalid_params("text is longer than 2048 bytes"));
+            }
             store
-                .write(|tx| genie_store::memory::update_text(tx, &p.memory_id, p.text.trim()))
+                .write(|tx| {
+                    genie_store::memory::update(
+                        tx,
+                        &p.memory_id,
+                        p.title.as_deref(),
+                        Some(p.text.trim()),
+                    )
+                })
                 .map_err(store_err)?;
             to_result(&Empty {})
         }),
@@ -473,10 +499,17 @@ pub(crate) fn dispatch(svc: &Services, r: &Request) -> Option<Result<Value, RpcE
                         text: s.source.map(|x| x.text).unwrap_or_default(),
                         included: s.included,
                         total: u32::try_from(s.total).unwrap_or(u32::MAX),
+                        stale: u32::try_from(s.stale).unwrap_or(u32::MAX),
                         bytes: u32::try_from(s.bytes).unwrap_or(u32::MAX),
                     })
                     .collect(),
             })
+        }),
+        n if n == m::MemorySetPinned::NAME => params::<m::MemorySetPinned>(r).and_then(|p| {
+            store
+                .write(|tx| genie_store::memory::set_pinned(tx, &p.memory_id, p.pinned))
+                .map_err(store_err)?;
+            to_result(&Empty {})
         }),
         n if n == m::MemoryReset::NAME => params::<m::MemoryReset>(r).and_then(|p| {
             store

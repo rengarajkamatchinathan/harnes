@@ -165,6 +165,24 @@ pub struct MemoryItem {
     /// The chat that saved it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_session: Option<String>,
+    /// Its line in the prompt's memory index.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// How often turns read it (`memory_get`, `memory_search` hits).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uses: Option<u32>,
+    /// Always in the index.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned: Option<bool>,
+    /// Unused for long: out of the index, still searchable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stale: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MemorySetPinnedParams {
+    pub memory_id: String,
+    pub pinned: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -192,6 +210,8 @@ pub struct MemoryPreviewScope {
     pub included: Vec<String>,
     /// Memories stored in this scope.
     pub total: u32,
+    /// Of those, stale ones left out of the index.
+    pub stale: u32,
     /// Bytes of entries counted against the cap.
     pub bytes: u32,
 }
@@ -211,6 +231,9 @@ pub struct MemoryPreviewResult {
 pub struct MemoryUpdateParams {
     pub memory_id: String,
     pub text: String,
+    /// New index line; absent keeps it (or re-derives it if it came from the text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

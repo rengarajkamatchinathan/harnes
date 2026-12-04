@@ -3927,6 +3927,13 @@
         "memory_id": {
           "type": "string"
         },
+        "pinned": {
+          "description": "Always in the index.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "scope": {
           "type": "string"
         },
@@ -3937,11 +3944,34 @@
             "null"
           ]
         },
+        "stale": {
+          "description": "Unused for long: out of the index, still searchable.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "text": {
           "type": "string"
         },
+        "title": {
+          "description": "Its line in the prompt's memory index.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "updated_at": {
           "type": "string"
+        },
+        "uses": {
+          "description": "How often turns read it (`memory_get`, `memory_search` hits).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [
@@ -4033,6 +4063,12 @@
           "description": "`global` or the project id.",
           "type": "string"
         },
+        "stale": {
+          "description": "Of those, stale ones left out of the index.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "text": {
           "description": "The exact block put in the prompt; empty when the scope has no memories.",
           "type": "string"
@@ -4050,6 +4086,7 @@
         "text",
         "included",
         "total",
+        "stale",
         "bytes"
       ],
       "type": "object"
@@ -4063,6 +4100,21 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "MemorySetPinnedParams": {
+      "properties": {
+        "memory_id": {
+          "type": "string"
+        },
+        "pinned": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "memory_id",
+        "pinned"
+      ],
       "type": "object"
     },
     "MemorySetStateParams": {
@@ -4091,6 +4143,13 @@
         },
         "text": {
           "type": "string"
+        },
+        "title": {
+          "description": "New index line; absent keeps it (or re-derives it if it came from the text).",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

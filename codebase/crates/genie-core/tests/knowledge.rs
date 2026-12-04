@@ -697,6 +697,84 @@ async fn memory_paused_hides_tools_and_prompt_memory() {
     assert!(MemoryControl::new(Some(h.store.clone())).is_on());
 }
 
+/// The prompt carries an index of titles; `memory_get` reads the detail and counts a use,
+/// and a recorded use doesn't move the index (no `<system-update>` next turn).
+#[tokio::test]
+async fn memory_index_shows_titles_and_memory_get_counts_a_use() {
+    let mut h = harness(200_000, false, false);
+    let (short, long) = h
+        .store
+        .write(|tx| {
+            let a = genie_store::memory::add(tx, "global", "Likes tea", None, None)?;
+            let b = genie_store::memory::add_titled(
+                tx,
+                "global",
+                Some("Prefers Rust"),
+                "Prefers Rust for new services; the team runs it in production",
+                None,
+                None,
+            )?;
+            Ok((a, b))
+        })
+        .unwrap();
+    let ev = h
+        .say(
+            vec![
+                tool("toolu_g", "memory_get", json!({"id": long.id})),
+                text("ok"),
+            ],
+            "which language?",
+        )
+        .await;
+    settled_ok(&ev);
+    let bodies = h.models.bodies();
+    let sys = bodies[0]["system"].to_string();
+    assert!(sys.contains(&format!("Prefers Rust (id: {}, more)", long.id)), "{sys}");
+    assert!(sys.contains(&format!("Likes tea (id: {})", short.id)));
+    assert!(sys.contains("memory_get"));
+    assert!(!sys.contains("runs it in production"), "detail stays out of the index");
+    assert!(tool_names(&bodies[0]).contains(&"memory_get".to_string()));
+    assert!(bodies[1]["messages"].to_string().contains("runs it in production"));
+    let m = h
+        .store
+        .read(|c| genie_store::memory::get(c, &long.id))
+        .unwrap()
+        .unwrap();
+    assert_eq!(m.uses, 1);
+    assert!(m.last_used.is_some());
+
+    let ev = h.say(vec![text("ok")], "thanks").await;
+    settled_ok(&ev);
+    let next = h.models.bodies().last().cloned().unwrap();
+    assert!(
+        !next["messages"].to_string().contains("memory:global"),
+        "a use alone sends no memory update"
+    );
+}
+
+/// A near-duplicate save is refused and the model is pointed at the existing entry.
+#[tokio::test]
+async fn memory_save_refuses_a_near_duplicate() {
+    let mut h = harness(200_000, false, false);
+    let existing = h
+        .store
+        .write(|tx| genie_store::memory::add(tx, "global", "Prefers metric units", None, None))
+        .unwrap();
+    let ev = h
+        .say(
+            vec![
+                tool("toolu_s", "memory_save", json!({"text": "prefers metric units."})),
+                text("ok"),
+            ],
+            "remember metric",
+        )
+        .await;
+    settled_ok(&ev);
+    let result = h.models.bodies()[1]["messages"].to_string();
+    assert!(result.contains(&existing.id) && result.contains("memory_update"), "{result}");
+    assert_eq!(h.store.read(genie_store::memory::all).unwrap().len(), 1);
+}
+
 // ------------------------------------------------------------------ chat search
 
 #[tokio::test]

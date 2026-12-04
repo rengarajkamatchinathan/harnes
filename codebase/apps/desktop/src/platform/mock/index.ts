@@ -292,9 +292,9 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
     ];
   };
   const projects = [{ project_id: "prj_demo", name: "Demo project", instructions: "", starred: true }];
-  const memory: { memory_id: string; scope: string; text: string; updated_at: string; created_at?: string; last_used_at?: string; source_session?: string }[] = [
-    { memory_id: "mem_1", scope: "global", text: "Prefers TypeScript examples.", updated_at: now(), created_at: now() },
-    { memory_id: "mem_2", scope: "prj_demo", text: "The demo project targets Windows first.", updated_at: now(), created_at: now() },
+  const memory: { memory_id: string; scope: string; title: string; text: string; updated_at: string; created_at?: string; last_used_at?: string; source_session?: string; uses: number; pinned: boolean; stale?: boolean }[] = [
+    { memory_id: "mem_1", scope: "global", title: "Prefers TypeScript examples.", text: "Prefers TypeScript examples.", updated_at: now(), created_at: now(), uses: 0, pinned: false },
+    { memory_id: "mem_2", scope: "prj_demo", title: "Targets Windows first", text: "The demo project targets Windows first; macOS follows in the next release.", updated_at: now(), created_at: now(), uses: 2, pinned: false },
   ];
   const providers: { id: string; kind: string; status: string; credentials: { credential_id: string; kind: string; label: string; active: boolean; hint: string }[]; endpoint?: string }[] = [
     { id: "mock", kind: "openai_chat", status: "ready", credentials: [{ credential_id: "cred_1", kind: "key", label: "Mock key", active: true, hint: "abcd" }] },
@@ -850,7 +850,17 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
       if (i >= 0) memory.splice(i, 1);
       return {};
     },
-    "memory.update": () => ({}),
+    "memory.update": (p) => {
+      const m = memory.find((x) => x.memory_id === p.memory_id);
+      if (m) Object.assign(m, { text: p.text, title: p.title ?? m.title, updated_at: now() });
+      return {};
+    },
+    "memory.set_pinned": (p) => {
+      const m = memory.find((x) => x.memory_id === p.memory_id);
+      if (!m) throw err("not_found", "memory not found", -32004);
+      m.pinned = p.pinned;
+      return {};
+    },
     "memory.set_state": () => ({}),
     // Mirrors MemoryControl::index: per scope, entries newest first, capped at 8 KiB.
     "memory.preview": (p) => {
@@ -867,17 +877,17 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
           const included: string[] = [];
           let bytes = 0;
           for (const m of all) {
-            const line = `${m.text.trim()} (id: ${m.memory_id})`;
-            if (bytes + line.length > cap) {
-              lines.push("(more memories are stored; use `memory_search` to find them)");
-              break;
-            }
+            const more = m.text.trim() !== m.title.trim();
+            const line = `${m.title.trim()} (id: ${m.memory_id}${more ? ", more" : ""})`;
+            if (bytes + line.length > cap) break;
             bytes += line.length;
             lines.push(line);
             included.push(m.memory_id);
           }
+          if (all.some((m) => included.includes(m.memory_id) && m.text.trim() !== m.title.trim())) lines.push("(`more`: read the full entry with `memory_get`)");
+          if (included.length < all.length && !lines.some((l) => l.startsWith("(more memories"))) lines.push("(more memories are stored; use `memory_search` to find them)");
           const text = lines.length ? [`<memory scope="${label}">`, ...lines.map((l) => `- ${l}`), "</memory>"].join("\n") : "";
-          return { scope, label, text, included, total: all.length, bytes };
+          return { scope, label, text, included, total: all.length, stale: 0, bytes };
         }),
       };
     },

@@ -854,3 +854,161 @@ fn close_releases_the_files_and_later_calls_fail() {
             .is_err()
     );
 }
+
+/// Memory index fields (06 §6): titles, title-follows-text on update, use counts, pins,
+/// and ranking (pinned, then use count decayed by recency).
+#[test]
+fn memory_titles_uses_and_ranking() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, _) = open(&dir);
+    let g = memory::GLOBAL;
+    let (plain, titled, old) = store
+        .write(|tx| {
+            let plain = memory::add(tx, g, "Likes tea", None, None)?;
+            let titled = memory::add_titled(
+                tx,
+                g,
+                Some("Prefers Rust"),
+                "Prefers Rust for new services; the team already runs it",
+                None,
+                None,
+            )?;
+            let old = memory::add(tx, g, "Used to like coffee", None, None)?;
+            Ok((plain, titled, old))
+        })
+        .unwrap();
+    assert_eq!(plain.title, "Likes tea");
+    assert!(!plain.has_detail());
+    assert!(titled.has_detail());
+
+    // A derived title follows the text; a given one stays.
+    store
+        .write(|tx| {
+            memory::update_text(tx, &plain.id, "Likes green tea")?;
+            memory::update_text(tx, &titled.id, "Prefers Rust everywhere")
+        })
+        .unwrap();
+    let get = |id: &str| store.read(|c| memory::get(c, id)).unwrap().unwrap();
+    assert_eq!(get(&plain.id).title, "Likes green tea");
+    assert_eq!(get(&titled.id).title, "Prefers Rust");
+    // A blank title is derived again.
+    store
+        .write(|tx| memory::update(tx, &titled.id, Some("  "), None))
+        .unwrap();
+    assert_eq!(get(&titled.id).title, "Prefers Rust everywhere");
+
+    // Uses: search hits and touch both count.
+    store
+        .write(|tx| {
+            memory::record_use(tx, &[&titled.id, &titled.id])?;
+            memory::touch(tx, &plain.id)
+        })
+        .unwrap();
+    assert_eq!(get(&titled.id).uses, 2);
+    let p = get(&plain.id);
+    assert_eq!(p.uses, 1);
+    assert!(p.last_used.is_some());
+
+    // Long-unused entries sink: age `old` by 90 days (three half-lives).
+    let ninety_days = 3 * memory::HALF_LIFE_MS;
+    store
+        .write(|tx| {
+            tx.execute(
+                &format!(
+                    "UPDATE memory SET updated = updated - {ninety_days},                      created = created - {ninety_days} WHERE id = '{}'",
+                    old.id
+                ),
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let order = |store: &Store| -> Vec<String> {
+        store
+            .read(|c| memory::ranked(c, g))
+            .unwrap()
+            .into_iter()
+            .map(|m| m.id)
+            .collect()
+    };
+    assert_eq!(order(&store), vec![titled.id.clone(), plain.id.clone(), old.id.clone()]);
+    // A pin beats everything.
+    store.write(|tx| memory::set_pinned(tx, &old.id, true)).unwrap();
+    assert_eq!(order(&store)[0], old.id);
+    assert!(matches!(
+        store.write(|tx| memory::set_pinned(tx, "mem_nope", true)),
+        Err(StoreError::NotFound(_))
+    ));
+}
+
+#[test]
+fn derive_title_cuts_at_a_word() {
+    assert_eq!(memory::derive_title("  short  \nsecond line"), "short");
+    let t = memory::derive_title(&"abcdefgh ".repeat(20));
+    assert!(t.chars().count() <= memory::TITLE_MAX, "{t}");
+    assert!(t.ends_with("abcdefgh…"), "{t}");
+}
+
+/// Limits (06 §6): text length, scope capacity, near-duplicates.
+#[test]
+fn memory_check_add_refuses_long_full_and_similar() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, _) = open(&dir);
+    let check = |scope: &str, text: &str| store.read(|c| memory::check_add(c, scope, text)).unwrap();
+    assert_eq!(check("global", &"x".repeat(memory::TEXT_MAX_BYTES + 1)), Some(memory::Refusal::TooLong));
+    assert_eq!(check("global", "Prefers Rust for new services"), None);
+
+    let rust = store
+        .write(|tx| memory::add(tx, "global", "Prefers Rust for new services", None, None))
+        .unwrap();
+    match check("global", "prefers rust for NEW services.") {
+        Some(memory::Refusal::Similar(m)) => assert_eq!(m.id, rust.id),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(check("global", "Prefers Go for scripts"), None);
+    assert_eq!(check("prj_x", "Prefers Rust for new services"), None, "other scope");
+    let r = memory::Refusal::Similar(Box::new(rust.clone())).to_string();
+    assert!(r.contains(&rust.id) && r.contains("memory_update"), "{r}");
+
+    store
+        .write(|tx| {
+            for i in 0..memory::SCOPE_MAX {
+                memory::add(tx, "prj_full", &format!("entry {i}"), None, None)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(check("prj_full", "one more"), Some(memory::Refusal::Full));
+}
+
+#[test]
+fn memory_similarity_and_stale_rules() {
+    assert!(memory::similarity("Likes tea", "likes TEA!") >= memory::SIMILAR_AT);
+    assert!(memory::similarity("Likes tea", "Likes coffee") < memory::SIMILAR_AT);
+
+    let now = 1_000 * memory::STALE_IDLE_MS;
+    let day = memory::STALE_IDLE_MS / 180;
+    let m = |title: &str, text: &str, updated_days_ago: i64, last_used_days_ago: Option<i64>, uses: i64, pinned: bool| memory::Memory {
+        id: "mem_x".into(),
+        scope: "global".into(),
+        title: title.into(),
+        text: text.into(),
+        source_session: None,
+        source_message: None,
+        created: now - updated_days_ago * day,
+        updated: now - updated_days_ago * day,
+        last_used: last_used_days_ago.map(|d| now - d * day),
+        uses,
+        pinned,
+    };
+    // Short entry (no detail): only the 180-day idle rule applies.
+    assert!(!memory::is_stale(&m("Likes tea", "Likes tea", 100, None, 0, false), now));
+    assert!(memory::is_stale(&m("Likes tea", "Likes tea", 200, None, 0, false), now));
+    // Entry with detail never read: stale after 60 days.
+    assert!(memory::is_stale(&m("Rust", "Prefers Rust, because…", 61, None, 0, false), now));
+    assert!(!memory::is_stale(&m("Rust", "Prefers Rust, because…", 59, None, 0, false), now));
+    // Read recently: fresh, even if old.
+    assert!(!memory::is_stale(&m("Rust", "Prefers Rust, because…", 400, Some(10), 3, false), now));
+    // Pinned: never.
+    assert!(!memory::is_stale(&m("Rust", "Prefers Rust, because…", 999, None, 0, true), now));
+}

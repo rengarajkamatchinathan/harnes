@@ -53,21 +53,47 @@ mod tests {
     #[derive(Default)]
     struct Mem(Mutex<Vec<MemoryEntry>>);
     impl MemoryPort for Mem {
-        fn save(&self, scope: &str, text: &str, _s: Option<&str>) -> Result<MemoryEntry, String> {
+        fn save(
+            &self,
+            scope: &str,
+            title: Option<&str>,
+            text: &str,
+            _s: Option<&str>,
+        ) -> Result<MemoryEntry, String> {
             let mut v = self.0.lock().unwrap();
             let m = MemoryEntry {
                 id: format!("mem_{}", v.len() + 1),
                 scope: scope.into(),
+                title: title.unwrap_or(text).into(),
                 text: text.into(),
             };
             v.push(m.clone());
             Ok(m)
         }
-        fn update(&self, id: &str, text: &str) -> Result<MemoryEntry, String> {
+        fn update(
+            &self,
+            id: &str,
+            title: Option<&str>,
+            text: Option<&str>,
+        ) -> Result<MemoryEntry, String> {
             let mut v = self.0.lock().unwrap();
             let m = v.iter_mut().find(|m| m.id == id).ok_or("nope")?;
-            m.text = text.into();
+            if let Some(t) = title {
+                m.title = t.into();
+            }
+            if let Some(t) = text {
+                m.text = t.into();
+            }
             Ok(m.clone())
+        }
+        fn get(&self, scopes: &[&str], id: &str) -> Result<Option<MemoryEntry>, String> {
+            Ok(self
+                .0
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|m| m.id == id && scopes.contains(&m.scope.as_str()))
+                .cloned())
         }
         fn delete(&self, id: &str) -> Result<Option<MemoryEntry>, String> {
             let mut v = self.0.lock().unwrap();
@@ -113,6 +139,7 @@ mod tests {
             names,
             [
                 "memory_delete",
+                "memory_get",
                 "memory_save",
                 "memory_search",
                 "memory_update",
@@ -157,15 +184,53 @@ mod tests {
         };
         let out = chat::MemorySave::default()
             .execute(
-                json!({"text": "Prefers metric units"}),
+                json!({"title": "Prefers metric", "text": "Prefers metric units"}),
                 ctx(mk(), "memory_save", events.clone()),
             )
             .await
             .unwrap();
         assert_eq!(
             out,
-            ToolOutput::Json(json!({"id": "mem_1", "scope": "global"}))
+            ToolOutput::Json(json!({"id": "mem_1", "scope": "global", "title": "Prefers metric"}))
         );
+        let out = chat::MemoryGet::default()
+            .execute(json!({"id": "mem_1"}), ctx(mk(), "memory_get", events.clone()))
+            .await
+            .unwrap();
+        assert!(out.to_text().contains("Prefers metric units"));
+        let err = chat::MemoryGet::default()
+            .execute(json!({"id": "mem_9"}), ctx(mk(), "memory_get", events.clone()))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, ToolError::Failed { .. }), "{err:?}");
+        for bad in [
+            json!({"id": "mem_1"}),
+            json!({"id": "mem_1", "text": "  "}),
+            json!({"id": "mem_1", "title": "x".repeat(121)}),
+            json!({"id": "mem_1", "text": "x".repeat(2049)}),
+        ] {
+            let err = chat::MemoryUpdate::default()
+                .execute(bad, ctx(mk(), "memory_update", events.clone()))
+                .await
+                .unwrap_err();
+            assert!(matches!(err, ToolError::InvalidInput { .. }), "{err:?}");
+        }
+        let err = chat::MemorySave::default()
+            .execute(
+                json!({"text": "y".repeat(2049)}),
+                ctx(mk(), "memory_save", events.clone()),
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(err, ToolError::InvalidInput { .. }));
+        let err = chat::MemorySave::default()
+            .execute(
+                json!({"title": "x".repeat(121), "text": "y"}),
+                ctx(mk(), "memory_save", events.clone()),
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(err, ToolError::InvalidInput { .. }));
         let out = chat::MemorySearch::default()
             .execute(
                 json!({"query": "metric"}),

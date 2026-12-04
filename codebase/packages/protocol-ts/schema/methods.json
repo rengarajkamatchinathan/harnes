@@ -1598,6 +1598,18 @@
     },
     {
       "direction": "request",
+      "ident": "MemorySetPinned",
+      "name": "memory.set_pinned",
+      "needs_lease": false,
+      "params": {
+        "$ref": "#/$defs/MemorySetPinnedParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    {
+      "direction": "request",
       "ident": "BlobPutBegin",
       "name": "blob.put.begin",
       "needs_lease": false,

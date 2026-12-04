@@ -4,10 +4,15 @@
 //!   keeps memory out of the prompt until it is switched back on. Persisted in `kv`
 //!   (`memory.state`), so it survives restarts. An admin switch (`set_allowed(false)`)
 //!   overrides it.
-//! - **Prompt:** global memory and the session's project memory are baseline sources
-//!   (`<memory scope="global|project">`, ranks 5 and 8), most recently used first and
-//!   capped at ~8 KiB each; the model reaches the rest with `memory_search`. Changes reach
-//!   a running session as `<system-update>` deltas (06 §2.2).
+//! - **Prompt = memory index:** global memory and the session's project memory are
+//!   baseline sources (`<memory scope="global|project">`, ranks 5 and 8). Each entry is
+//!   one line, its title and id; `more` marks an entry whose text says more than its title
+//!   (read with `memory_get`). Entries are **chosen** by rank (pinned, then use count
+//!   decayed by recency, `genie_store::memory::ranked`) up to ~8 KiB per scope, and
+//!   **shown** oldest first, so recording a use only changes the block when an entry
+//!   enters or leaves the index. That keeps `<system-update>` deltas (06 §2.2) and cache
+//!   misses rare. Stale entries (`genie_store::memory::is_stale`) stay out of the index.
+//!   The model reaches the rest with `memory_search`.
 //! - Incognito sessions never read or write memory.
 
 use std::sync::Arc;
@@ -111,7 +116,7 @@ impl MemoryControl {
         }
         let mut out = vec![];
         for (scope, label) in scopes {
-            let entries = match store.read(|c| genie_store::memory::list(c, scope)) {
+            let entries = match store.read(|c| genie_store::memory::ranked(c, scope)) {
                 Ok(v) => v,
                 Err(e) => {
                     tracing::warn!(error = %e, "memory not readable");
@@ -119,20 +124,32 @@ impl MemoryControl {
                 }
             };
             let total = entries.len();
-            let mut lines = vec![];
-            let mut included = vec![];
+            // Stale entries stay searchable but leave the index.
+            let now = genie_store::util::now_ms();
+            let (stale, fresh): (Vec<_>, Vec<_>) = entries
+                .into_iter()
+                .partition(|m| genie_store::memory::is_stale(m, now));
+            // Choose by rank until the cap…
+            let mut chosen = vec![];
             let mut used = 0usize;
-            for m in entries {
-                let line = format!("{} (id: {})", m.text.trim(), m.id);
+            for m in fresh {
+                let line = index_line(&m);
                 if used + line.len() > PROMPT_BYTES {
-                    lines.push(
-                        "(more memories are stored; use `memory_search` to find them)".into(),
-                    );
                     break;
                 }
                 used += line.len();
-                lines.push(line);
-                included.push(m.id);
+                chosen.push((m, line));
+            }
+            // …then show oldest first, so the order doesn't move as uses are recorded.
+            chosen.sort_by(|(a, _), (b, _)| a.created.cmp(&b.created).then(a.id.cmp(&b.id)));
+            let any_detail = chosen.iter().any(|(m, _)| m.has_detail());
+            let included: Vec<String> = chosen.iter().map(|(m, _)| m.id.clone()).collect();
+            let mut lines: Vec<String> = chosen.into_iter().map(|(_, l)| l).collect();
+            if any_detail {
+                lines.push("(`more`: read the full entry with `memory_get`)".into());
+            }
+            if included.len() < total {
+                lines.push("(more memories are stored; use `memory_search` to find them)".into());
             }
             out.push(ScopeIndex {
                 scope: scope.to_string(),
@@ -140,10 +157,25 @@ impl MemoryControl {
                 source: (!lines.is_empty()).then(|| InstructionSource::memory(label, &lines)),
                 included,
                 total,
+                stale: stale.len(),
                 bytes: used,
             });
         }
         out
+    }
+}
+
+/// An entry's line in the index: its title and id, marked `more` when the text says more.
+fn index_line(m: &genie_store::memory::Memory) -> String {
+    let title = if m.title.trim().is_empty() {
+        genie_store::memory::derive_title(&m.text)
+    } else {
+        m.title.trim().to_string()
+    };
+    if m.has_detail() {
+        format!("{title} (id: {}, more)", m.id)
+    } else {
+        format!("{title} (id: {})", m.id)
     }
 }
 
@@ -158,6 +190,8 @@ pub struct ScopeIndex {
     pub included: Vec<String>,
     /// Memories stored in the scope.
     pub total: usize,
+    /// Of those, stale ones (left out of the index; `genie_store::memory::is_stale`).
+    pub stale: usize,
     /// Bytes of entries counted against [`PROMPT_BYTES`].
     pub bytes: usize,
 }

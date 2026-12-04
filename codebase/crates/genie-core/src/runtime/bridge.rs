@@ -288,26 +288,59 @@ fn entry(m: genie_store::memory::Memory) -> MemoryEntry {
     MemoryEntry {
         id: m.id,
         scope: m.scope,
+        title: m.title,
         text: m.text,
     }
 }
 
 impl MemoryPort for StoreMemory {
-    fn save(&self, scope: &str, text: &str, src: Option<&str>) -> Result<MemoryEntry, String> {
-        self.store
-            .write(|tx| genie_store::memory::add(tx, scope, text, src, None))
-            .map(entry)
-            .map_err(|e| e.to_string())
-    }
-
-    fn update(&self, id: &str, text: &str) -> Result<MemoryEntry, String> {
+    fn save(
+        &self,
+        scope: &str,
+        title: Option<&str>,
+        text: &str,
+        src: Option<&str>,
+    ) -> Result<MemoryEntry, String> {
+        // Checked and added in one transaction, so two saves can't both pass the checks.
         self.store
             .write(|tx| {
-                genie_store::memory::update_text(tx, id, text)?;
+                Ok(match genie_store::memory::check_add(tx, scope, text)? {
+                    Some(refusal) => Err(refusal.to_string()),
+                    None => Ok(genie_store::memory::add_titled(
+                        tx, scope, title, text, src, None,
+                    )?),
+                })
+            })
+            .map_err(|e| e.to_string())?
+            .map(entry)
+    }
+
+    fn update(
+        &self,
+        id: &str,
+        title: Option<&str>,
+        text: Option<&str>,
+    ) -> Result<MemoryEntry, String> {
+        self.store
+            .write(|tx| {
+                genie_store::memory::update(tx, id, title, text)?;
                 genie_store::memory::get(tx, id)?
                     .ok_or_else(|| genie_store::StoreError::NotFound(id.to_string()))
             })
             .map(entry)
+            .map_err(|e| e.to_string())
+    }
+
+    fn get(&self, scopes: &[&str], id: &str) -> Result<Option<MemoryEntry>, String> {
+        self.store
+            .write(|tx| {
+                let m = genie_store::memory::get(tx, id)?
+                    .filter(|m| scopes.contains(&m.scope.as_str()));
+                if m.is_some() {
+                    genie_store::memory::touch(tx, id)?;
+                }
+                Ok(m.map(entry))
+            })
             .map_err(|e| e.to_string())
     }
 
@@ -325,7 +358,12 @@ impl MemoryPort for StoreMemory {
 
     fn search(&self, scopes: &[&str], query: &str, limit: u32) -> Result<Vec<MemoryEntry>, String> {
         self.store
-            .read(|c| genie_store::memory::search(c, scopes, query, limit))
+            .write(|tx| {
+                let hits = genie_store::memory::search(tx, scopes, query, limit)?;
+                let ids: Vec<&str> = hits.iter().map(|m| m.id.as_str()).collect();
+                genie_store::memory::record_use(tx, &ids)?;
+                Ok(hits)
+            })
             .map(|v| v.into_iter().map(entry).collect())
             .map_err(|e| e.to_string())
     }

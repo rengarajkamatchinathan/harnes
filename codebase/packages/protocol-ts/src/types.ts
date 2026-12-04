@@ -1107,11 +1107,19 @@ export interface MemoryItem {
   /** When a turn last used it; absent if never. */
   last_used_at?: string | null;
   memory_id: string;
+  /** Always in the index. */
+  pinned?: boolean | null;
   scope: string;
   /** The chat that saved it. */
   source_session?: string | null;
+  /** Unused for long: out of the index, still searchable. */
+  stale?: boolean | null;
   text: string;
+  /** Its line in the prompt's memory index. */
+  title?: string | null;
   updated_at: string;
+  /** How often turns read it (`memory_get`, `memory_search` hits). */
+  uses?: number | null;
 }
 
 export interface MemoryListResult {
@@ -1143,6 +1151,8 @@ export interface MemoryPreviewScope {
   label: string;
   /** `global` or the project id. */
   scope: string;
+  /** Of those, stale ones left out of the index. */
+  stale: number;
   /** The exact block put in the prompt; empty when the scope has no memories. */
   text: string;
   /** Memories stored in this scope. */
@@ -1151,6 +1161,11 @@ export interface MemoryPreviewScope {
 
 export interface MemoryScopeParams {
   scope?: string | null;
+}
+
+export interface MemorySetPinnedParams {
+  memory_id: string;
+  pinned: boolean;
 }
 
 export interface MemorySetStateParams {
@@ -1162,6 +1177,8 @@ export type MemoryState = "on" | "paused" | "unknown";
 export interface MemoryUpdateParams {
   memory_id: string;
   text: string;
+  /** New index line; absent keeps it (or re-derives it if it came from the text). */
+  title?: string | null;
 }
 
 export interface Message {

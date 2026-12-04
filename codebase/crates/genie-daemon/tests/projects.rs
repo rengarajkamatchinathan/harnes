@@ -18,6 +18,7 @@ use genie_daemon::{DaemonConfig, DaemonState, Registry, Services, serve_stream};
 use genie_protocol::api::project::{
     ArtifactGetParams, ArtifactListParams, BLOB_CHUNK_BYTES, BlobGetParams, BlobPutBeginParams,
     BlobPutChunkParams, BlobPutPathParams, IndexMode, MemoryIdParams, MemoryPreviewParams,
+    MemorySetPinnedParams,
     MemoryScopeParams,
     MemorySetStateParams, MemoryState, MemoryUpdateParams, ProjectCreateParams,
     ProjectFileAddParams, ProjectFileRemoveParams, ProjectIdParams, ProjectUpdateParams,
@@ -455,6 +456,7 @@ async fn memory_methods_and_state() {
     c.call::<m::MemoryUpdate>(MemoryUpdateParams {
         memory_id: a.id.clone(),
         text: "Likes green tea".into(),
+        title: None,
     })
     .await
     .unwrap();
@@ -543,9 +545,7 @@ async fn memory_preview_matches_prompt_index() {
     assert_eq!(s.included, vec![g.id.clone()]);
     assert_eq!(
         s.text,
-        format!("<memory scope=\"global\">
-- Likes tea (id: {})
-</memory>", g.id)
+        format!("<memory scope=\"global\">\n- Likes tea (id: {})\n</memory>", g.id)
     );
     // Same text the prompt builder produces.
     let src = mem.memory.index(None)[0].source.clone().unwrap();
@@ -580,6 +580,130 @@ async fn memory_preview_matches_prompt_index() {
     assert!(item.created_at.as_deref().is_some_and(|t| t.ends_with('Z')));
     assert_eq!(item.last_used_at, None);
     assert_eq!(item.source_session.as_deref(), Some("ses_1"));
+    assert_eq!(item.title.as_deref(), Some("Likes tea"));
+    assert_eq!((item.uses, item.pinned), (Some(0), Some(false)));
+}
+
+/// `memory.set_pinned` keeps a stale entry in the index; stale entries leave it but stay
+/// listed; `memory.update` refuses an over-long text.
+#[tokio::test]
+async fn memory_pin_stale_and_limits() {
+    let mem = daemon();
+    let c = connect(&mem).await;
+    let (fresh, old) = mem
+        .store
+        .write(|tx| {
+            let fresh = genie_store::memory::add(tx, "global", "Likes tea", None, None)?;
+            let old = genie_store::memory::add(tx, "global", "Owned a bike", None, None)?;
+            // Not used or changed for a year: stale.
+            tx.execute(
+                "UPDATE memory SET updated = updated - ?2 WHERE id = ?1",
+                (&old.id, 365 * 24 * 60 * 60 * 1000_i64),
+            )?;
+            Ok((fresh, old))
+        })
+        .unwrap();
+    let preview = || async {
+        c.call::<m::MemoryPreview>(MemoryPreviewParams::default())
+            .await
+            .unwrap()
+            .scopes
+            .remove(0)
+    };
+    let s = preview().await;
+    assert_eq!((s.total, s.stale), (2, 1));
+    assert_eq!(s.included, vec![fresh.id.clone()]);
+    assert!(s.text.contains("use `memory_search` to find them"));
+    let list = c
+        .call::<m::MemoryList>(MemoryScopeParams::default())
+        .await
+        .unwrap();
+    let stale_of = |id: &str| list.items.iter().find(|i| i.memory_id == id).unwrap().stale;
+    assert_eq!((stale_of(&fresh.id), stale_of(&old.id)), (Some(false), Some(true)));
+
+    c.call::<m::MemorySetPinned>(MemorySetPinnedParams {
+        memory_id: old.id.clone(),
+        pinned: true,
+    })
+    .await
+    .unwrap();
+    let s = preview().await;
+    assert_eq!(s.stale, 0, "pinned entries never go stale");
+    assert!(s.included.contains(&old.id));
+    let e = c
+        .call::<m::MemorySetPinned>(MemorySetPinnedParams {
+            memory_id: "mem_nope".into(),
+            pinned: true,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(rpc_kind(e), ErrorKind::NotFound);
+
+    let e = c
+        .call::<m::MemoryUpdate>(MemoryUpdateParams {
+            memory_id: fresh.id,
+            text: "x".repeat(2049),
+            title: None,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(rpc_kind(e), ErrorKind::InvalidParams);
+}
+
+/// Over the cap, rank decides what's in the index: a used entry stays in even when it is
+/// the oldest; the block lists entries oldest first and says more are stored.
+#[tokio::test]
+async fn memory_index_over_cap_keeps_used_entries() {
+    let mem = daemon();
+    let c = connect(&mem).await;
+    let ids: Vec<String> = mem
+        .store
+        .write(|tx| {
+            let mut ids = vec![];
+            for i in 0..300 {
+                let m = genie_store::memory::add(
+                    tx,
+                    "global",
+                    &format!("Fact number {i:03} about the user's setup"),
+                    None,
+                    None,
+                )?;
+                // Distinct, increasing creation times.
+                tx.execute(
+                    "UPDATE memory SET created = ?2, updated = ?2 WHERE id = ?1",
+                    (&m.id, 1_000 + i64::from(i)),
+                )?;
+                ids.push(m.id);
+            }
+            Ok(ids)
+        })
+        .unwrap();
+    let oldest = ids[0].clone();
+    let p = c
+        .call::<m::MemoryPreview>(MemoryPreviewParams::default())
+        .await
+        .unwrap();
+    let s = &p.scopes[0];
+    assert_eq!(s.total, 300);
+    assert!(s.included.len() < 300 && s.bytes as usize <= 8 * 1024);
+    assert!(!s.included.contains(&oldest), "unused and oldest: left out");
+    assert!(s.text.contains("use `memory_search` to find them"));
+
+    mem.store
+        .write(|tx| genie_store::memory::record_use(tx, &[&oldest, &oldest, &oldest]))
+        .unwrap();
+    let p = c
+        .call::<m::MemoryPreview>(MemoryPreviewParams::default())
+        .await
+        .unwrap();
+    let s = &p.scopes[0];
+    assert_eq!(s.included.first(), Some(&oldest), "used: in, and listed first (oldest)");
+    let pos: Vec<usize> = s
+        .included
+        .iter()
+        .map(|id| ids.iter().position(|x| x == id).unwrap())
+        .collect();
+    assert!(pos.windows(2).all(|w| w[0] < w[1]), "oldest first");
 }
 
 /// A session with two text messages and an artifact with a version on each.

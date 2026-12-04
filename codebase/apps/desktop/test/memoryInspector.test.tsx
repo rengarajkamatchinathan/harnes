@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createMockPlatform } from "../src/platform/mock";
 import { App } from "../src/state/app";
 import { AppContext } from "../src/ui/context";
-import { DeveloperSection } from "../src/ui/settings/Sections";
+import { DeveloperSection, GenieSection } from "../src/ui/settings/Sections";
 
 async function started() {
   const app = new App(createMockPlatform({ tickMs: 0, reply: () => "hello" }));
@@ -36,6 +36,21 @@ describe("developer memory inspector", () => {
     expect(items[0].created_at).toBeTruthy();
   });
 
+  it("pins a memory and edits its title", async () => {
+    const app = await started();
+    await app.client.memory.set_pinned({ memory_id: "mem_2", pinned: true });
+    await app.client.memory.update({ memory_id: "mem_2", text: "Windows first, then macOS.", title: "Windows first" });
+    const m = (await app.client.memory.list({})).items.find((x) => x.memory_id === "mem_2")!;
+    expect([m.pinned, m.title, m.text]).toEqual([true, "Windows first", "Windows first, then macOS."]);
+    await expect(app.client.memory.set_pinned({ memory_id: "mem_nope", pinned: true })).rejects.toMatchObject({ data: { kind: "not_found" } });
+    const html = renderToStaticMarkup(
+      <AppContext.Provider value={app}>
+        <GenieSection />
+      </AppContext.Provider>,
+    );
+    expect(html).toContain("Saved memories");
+  });
+
   it("renders in the Developer section", async () => {
     const app = await started();
     const html = renderToStaticMarkup(
@@ -43,7 +58,8 @@ describe("developer memory inspector", () => {
         <DeveloperSection />
       </AppContext.Provider>,
     );
-    expect(html).toContain("Memory index (what the prompt carries)");
-    expect(html).toContain("All memories in the database");
+    expect(html).toContain("Memory index");
+    expect(html).toContain("Health checks");
+    expect(html).toContain("Stored memories (");
   });
 });

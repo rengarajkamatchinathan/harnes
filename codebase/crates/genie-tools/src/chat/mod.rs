@@ -10,7 +10,7 @@ pub mod output_read;
 
 use std::sync::Arc;
 
-pub use memory::{MemoryDelete, MemorySave, MemorySearch, MemoryUpdate};
+pub use memory::{MemoryDelete, MemoryGet, MemorySave, MemorySearch, MemoryUpdate};
 pub use output_read::ToolOutputRead;
 
 use crate::registry::ToolRegistry;
@@ -23,4 +23,5 @@ pub fn registry() -> ToolRegistry {
         .with(Arc::new(MemoryUpdate::default()))
         .with(Arc::new(MemoryDelete::default()))
         .with(Arc::new(MemorySearch::default()))
+        .with(Arc::new(MemoryGet::default()))
 }

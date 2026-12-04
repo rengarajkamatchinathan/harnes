@@ -180,20 +180,29 @@ pub trait SpillStore: Send + Sync {
 pub struct MemoryEntry {
     pub id: String,
     pub scope: String,
+    /// The line in the prompt's memory index.
+    pub title: String,
     pub text: String,
 }
 
 /// Memory port (D31): implemented on `genie-store` by `genie-core`.
 pub trait MemoryPort: Send + Sync {
+    /// `title: None` derives one from the text.
     fn save(
         &self,
         scope: &str,
+        title: Option<&str>,
         text: &str,
         source_session: Option<&str>,
     ) -> Result<MemoryEntry, String>;
-    fn update(&self, id: &str, text: &str) -> Result<MemoryEntry, String>;
+    /// `None` keeps the title or text as it is.
+    fn update(&self, id: &str, title: Option<&str>, text: Option<&str>)
+    -> Result<MemoryEntry, String>;
+    /// One entry within `scopes`, counted as a use. `Ok(None)` when there is none.
+    fn get(&self, scopes: &[&str], id: &str) -> Result<Option<MemoryEntry>, String>;
     /// `Ok(None)` when no entry has this id.
     fn delete(&self, id: &str) -> Result<Option<MemoryEntry>, String>;
+    /// Best matches first; each hit counts as a use.
     fn search(&self, scopes: &[&str], query: &str, limit: u32) -> Result<Vec<MemoryEntry>, String>;
 }
 

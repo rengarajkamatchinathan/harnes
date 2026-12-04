@@ -39,6 +39,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "session_meta",
         step: Step::Sql(include_str!("../migrations/0002_session_meta.sql")),
     },
+    Migration {
+        id: 3,
+        name: "memory_index",
+        step: Step::Sql(include_str!("../migrations/0003_memory_index.sql")),
+    },
 ];
 
 /// The full current schema used to bootstrap a fresh DB: the SQL migrations in order
@@ -48,6 +53,9 @@ pub const CURRENT_SCHEMA: &str = concat!(
     include_str!("../migrations/0001_init.sql"),
     "\n",
     include_str!("../migrations/0002_session_meta.sql"),
+    "
+",
+    include_str!("../migrations/0003_memory_index.sql"),
 );
 
 const JOURNAL: &str =
@@ -180,6 +188,43 @@ mod tests {
         assert_eq!(schema(&a), schema(&b));
         assert_eq!(current_version(&a).unwrap(), latest());
         assert_eq!(run(&mut a, &|_, _| Ok(())).unwrap(), Outcome::UpToDate);
+    }
+
+    /// 0003 on a v2 DB: existing memories get titles, and search covers title and text.
+    #[test]
+    fn memory_index_migration_titles_existing_entries() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.execute_batch(JOURNAL).unwrap();
+        for m in MIGRATIONS.iter().filter(|m| m.id <= 2) {
+            let Step::Sql(sql) = m.step else { panic!() };
+            c.execute_batch(sql).unwrap();
+            c.execute("INSERT INTO migration VALUES (?1, 0)", [m.id])
+                .unwrap();
+        }
+        let long = "word ".repeat(40);
+        for (id, text) in [("mem_a", "Likes tea"), ("mem_b", "Line one\nline two"), ("mem_c", long.as_str())] {
+            c.execute(
+                "INSERT INTO memory (id, scope, text, created, updated) VALUES (?1, 'global', ?2, 1, 1)",
+                params![id, text],
+            )
+            .unwrap();
+        }
+        assert_eq!(
+            run(&mut c, &|_, _| Ok(())).unwrap(),
+            Outcome::Migrated { from: 2, to: 3 }
+        );
+        let a = crate::memory::get(&c, "mem_a").unwrap().unwrap();
+        assert_eq!((a.title.as_str(), a.uses, a.pinned), ("Likes tea", 0, false));
+        assert!(!a.has_detail());
+        let b = crate::memory::get(&c, "mem_b").unwrap().unwrap();
+        assert_eq!(b.title, "Line one line two");
+        let long_title = crate::memory::get(&c, "mem_c").unwrap().unwrap().title;
+        assert_eq!(long_title.chars().count(), 120);
+        assert!(long_title.ends_with('…'));
+        // The rebuilt FTS index finds old rows, and new rows by title.
+        assert_eq!(crate::memory::search(&c, &["global"], "tea", 10).unwrap().len(), 1);
+        crate::memory::add_titled(&c, "global", Some("Pizza night"), "Fridays", None, None).unwrap();
+        assert_eq!(crate::memory::search(&c, &["global"], "pizza", 10).unwrap().len(), 1);
     }
 
     #[test]

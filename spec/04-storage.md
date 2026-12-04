@@ -103,7 +103,7 @@ artifact_version (artifact_id FK ON DELETE CASCADE, n INT, message_id FK→messa
                   content TEXT NULL, blob_id NULL, created, PRIMARY KEY (artifact_id, n))
   INDEX (message_id)
 memory (id PK, scope TEXT /* 'global' | project_id | workspace_id */, text, source_session NULL, source_message NULL,
-        created, updated, last_used)                                                               -- D31
+        created, updated, last_used, title /* index line, ≤120 chars */, uses, pinned)            -- D31, migration 0003
   INDEX (scope, last_used DESC)
 usage_daily (day TEXT, provider, model, project_id NULL, kind TEXT /* chat|compaction|title|subagent|embedding|sampling|search */,
              tokens_in, tokens_out, cache_read, cache_write, calls, cost_usd,
@@ -136,7 +136,7 @@ blob (id PK /* sha256 hex */, size INT, mime, refcount INT, created)
 
 - **FTS5** external-content tables kept in sync by triggers (t12):
   - `message_fts(text, title)` over text parts and session titles: sidebar search and the `chat_search` tool (D31).
-  - `memory_fts(text)` for `memory_search`.
+  - `memory_fts(title, text)` for `memory_search`.
   - `kchunk_fts(text)` for retrieval (§7).
 - Tokeniser: `unicode61 remove_diacritics 2` plus a trigram index for titles (substring search in the sidebar).
 - Incognito sessions are never indexed (they're never stored).

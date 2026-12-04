@@ -1,14 +1,15 @@
-// The `/` menu (05 §2.3, 06 §9.1, D58): the engine's `command.list` in one flat list of names,
-// recently used first, the description in a tooltip; and the `client`-route built-ins, which
-// open Genie's own UI and never start a model turn.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+// The `/` menu (05 §2.3, 06 §9.1, D58): the engine's `command.list` as commands, then skills,
+// each row an icon and a name, recently used first, the description in a bubble beside it;
+// and the `client`-route built-ins, which open Genie's own UI and never start a model turn.
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CommandInfo, Mode, SessionKind } from "@genie/protocol";
-import { Button, Dialog } from "@genie/ui";
+import { Button, Dialog, Icon, type IconName } from "@genie/ui";
 import { formatCost, formatTokens, t } from "../../i18n";
 import type { App } from "../../state/app";
 import type { SessionStore } from "../../state/session";
 import type { MessageView } from "../../state/sessionModel";
 import { isOffEffort } from "../../state/modelFilter";
+import { groupOf } from "./slash";
 
 /** `command.list` for the session (or, before one exists, for the mode); reloads on `commands.changed`. */
 export function useCommands(app: App, store: SessionStore | null, kind: SessionKind): CommandInfo[] | null {
@@ -28,43 +29,115 @@ export function useCommands(app: App, store: SessionStore | null, kind: SessionK
   return commands;
 }
 
-/** The popup above the composer. Selection is driven by the composer's keys. */
+/** Icons for the built-ins; other rows get one per source. */
+const BUILTIN_ICONS: Record<string, IconName> = {
+  help: "info",
+  model: "model",
+  effort: "thought",
+  mcp: "plug",
+  skills: "sparkle",
+  memory: "memory",
+  permissions: "shield",
+  cost: "chart",
+  context: "layers",
+  resume: "clock",
+  export: "download",
+  clear: "trash",
+  mode: "pointer",
+  plan: "list",
+  compact: "minimize",
+  rewind: "refresh",
+  worktree: "branch",
+  agents: "user",
+  init: "file",
+};
+
+export function commandIcon(c: CommandInfo): IconName {
+  switch (c.source) {
+    case "skill":
+      return "book";
+    case "mcp_prompt":
+      return "plug";
+    case "builtin":
+      return BUILTIN_ICONS[c.name] ?? "chevronRight";
+    default:
+      return "file";
+  }
+}
+
+/**
+ * The popup above the composer: commands, a divider, then skills, each with an icon; the
+ * active row's description in a small bubble beside it. Selection is driven by the
+ * composer's keys; the pointer only moves it. A row picked by the pointer gets the soft
+ * hover look, one reached with the arrow keys the accent look.
+ */
 export function SlashMenu({ rows, loading, selected, onHover, onPick }: { rows: CommandInfo[]; loading: boolean; selected: number; onHover: (i: number) => void; onPick: (c: CommandInfo) => void }) {
   const listRef = useRef<HTMLDivElement>(null);
   const [tipTop, setTipTop] = useState<number | null>(null);
+  // Index the pointer last moved to: that row shows as hovered, not keyboard-selected.
+  const [pointerAt, setPointerAt] = useState<number | null>(null);
   const current = rows[selected];
+  const byPointer = pointerAt === selected;
   useLayoutEffect(() => {
     const list = listRef.current;
     const row = list?.querySelector<HTMLElement>(`[data-index="${selected}"]`);
     if (!list || !row) return setTipTop(null);
-    if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
-    else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight;
-    setTipTop(row.offsetTop - list.scrollTop + list.offsetTop);
-  }, [selected, rows]);
+    // Keyboard moves scroll the row into view; pointer moves never scroll under the mouse.
+    if (!byPointer) {
+      if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop - 4;
+      else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight + 4;
+    }
+    setTipTop(row.offsetTop - list.scrollTop + list.offsetTop + row.offsetHeight / 2);
+  }, [selected, rows, byPointer]);
   return (
-    <div className="slash-menu" role="presentation">
-      <div ref={listRef} className="slash-menu__list" role="listbox" aria-label={t("slash.menu")} onScroll={() => setTipTop(null)}>
-        {rows.map((c, i) => (
-          <div
-            key={c.name}
-            id={`slash-${c.name}`}
-            data-index={i}
-            role="option"
-            aria-selected={i === selected}
-            aria-description={c.description || undefined}
-            className={`slash-menu__row ${i === selected ? "slash-menu__row--active" : ""}`}
-            onMouseEnter={() => onHover(i)}
-            // Keep focus in the prompt.
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => onPick(c)}
-          >
-            {c.name}
-          </div>
-        ))}
+    <div className="slash-menu" role="presentation" onMouseLeave={() => setPointerAt(null)}>
+      <div
+        ref={listRef}
+        className="slash-menu__list"
+        role="listbox"
+        aria-label={t("slash.menu")}
+        onScroll={() => {
+          const list = listRef.current;
+          const row = list?.querySelector<HTMLElement>(`[data-index="${selected}"]`);
+          if (!list || !row) return;
+          const top = row.offsetTop - list.scrollTop;
+          // Hide the bubble once its row scrolls out of view.
+          setTipTop(top < 0 || top > list.clientHeight - row.offsetHeight / 2 ? null : top + list.offsetTop + row.offsetHeight / 2);
+        }}
+      >
+        {rows.map((c, i) => {
+          const divider = i > 0 && groupOf(rows[i - 1]) !== groupOf(c);
+          const active = i === selected;
+          return (
+            <Fragment key={c.name}>
+              {divider && <div className="slash-menu__divider" role="separator" />}
+              <div
+                id={`slash-${c.name}`}
+                data-index={i}
+                role="option"
+                aria-selected={active}
+                aria-description={c.description || undefined}
+                className={`slash-menu__row ${active ? (byPointer ? "slash-menu__row--hover" : "slash-menu__row--active") : ""}`}
+                onMouseMove={() => {
+                  if (pointerAt !== i) setPointerAt(i);
+                  if (!active) onHover(i);
+                }}
+                // Keep focus in the prompt.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => onPick(c)}
+              >
+                <span className="slash-menu__icon" aria-hidden>
+                  <Icon name={commandIcon(c)} />
+                </span>
+                <span className="slash-menu__name">{c.name}</span>
+              </div>
+            </Fragment>
+          );
+        })}
         {!rows.length && <div className="slash-menu__empty">{loading ? t("slash.loading") : t("slash.noMatch")}</div>}
       </div>
       {current?.description && tipTop !== null && (
-        <div className="slash-menu__tip" role="tooltip" style={{ top: tipTop }}>
+        <div key={current.name} className="slash-menu__tip" role="tooltip" style={{ top: tipTop }}>
           {current.description}
         </div>
       )}
