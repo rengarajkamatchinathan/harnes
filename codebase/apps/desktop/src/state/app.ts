@@ -80,16 +80,22 @@ export interface UiState {
   codeWorkspace: string;
   /** Permission mode new Code sessions start in (picked on the empty Code page). */
   codeMode: Mode;
-  /** The Code mascot: "penguin" (the coder penguin), or "none" for the Genie mark (Settings → Code). */
+  /** The Code pet (Settings → Code): a pet id from ui/code/mascots.ts PETS, or "none". */
   codeMascot: string;
+  /** The last pet picked, which F8 brings back after hiding it. */
+  codeMascotLast: string;
   /** How much the session mascot moves on its own: Lively, Calm, or Still (no motion). */
   codeMascotActivity: "lively" | "calm" | "still";
   /** How it gets from the empty-page card down to the prompt input. */
-  codeMascotEntrance: "random" | "hop" | "slide" | "poof" | "drop" | "walk";
+  codeMascotEntrance: "random" | "fly" | "hop" | "slide" | "poof" | "drop" | "walk";
   /** Its home spot along the input's top edge, 0 = left corner … 1 = right corner (drag to move). */
   codeMascotPerch: number;
   /** When it first appeared (ISO date), for the anniversary party hat. */
   codeMascotSince: string;
+  /** Speech balloons: the first-time greeting, the click menu, "All done!" from the background. */
+  codeMascotBalloons: boolean;
+  /** The first-time greeting has been shown. */
+  codeMascotGreeted: boolean;
   /** Open terminal ids per session, for reattach after a reload (05 §10). */
   terminals: Record<string, { id: string; title: string }[]>;
   /** OS notifications for paused asks when the window is in the background. */
@@ -171,10 +177,13 @@ const DEFAULT_UI: UiState = {
   codeWorkspace: "",
   codeMode: "default",
   codeMascot: "penguin",
+  codeMascotLast: "penguin",
   codeMascotActivity: "lively",
-  codeMascotEntrance: "random",
+  codeMascotEntrance: "fly",
   codeMascotPerch: 1,
   codeMascotSince: "",
+  codeMascotBalloons: true,
+  codeMascotGreeted: false,
   terminals: {},
   osNotifications: true,
   completionSound: false,

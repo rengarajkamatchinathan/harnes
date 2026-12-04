@@ -1,11 +1,12 @@
 // The coder penguin: a charcoal penguin in orange studio headphones on a hoverboard, drawn as
-// one shaded SVG. `PenguinSprite` draws it with eye states, pixel props and an optional "vibe"
-// (head nods on the beat, music notes); `CodeMascot` is the one on the empty Code page, which
-// floats, blinks and dozes, and hands its screen position to the session's mascot so it can
+// one shaded SVG. `PenguinSprite` draws it with eye states, pixel props and an `action` (a
+// fidget, reaction or pose animated in app.css); `CodeMascot` is the one on the empty Code page,
+// which rests on its board, blinks and dozes, and hands its screen position to the session's mascot so it can
 // jump down to the prompt input (ComposerMascot.tsx). Motion lives in app.css (.pg, .cm).
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { GenieMark } from "../GenieMark";
 import { ANCHORS, NO_MASCOT, PALETTE, PENGUIN_BOX, placeProp, PROPS, type PropId } from "./mascots";
+import { BOX, canUseWebGL, CANVAS_OFFSET, CANVAS_SCALE, Penguin3D } from "./penguin3d";
 
 interface Layer {
   d: string;
@@ -52,6 +53,11 @@ export interface SpriteProps {
   props?: PropId[];
   /** Nod to the music: head bob, tapping flipper, notes from the headphones. */
   vibe?: boolean;
+  /** Hold still (Still activity, reduced motion): no hover, no ambient motion. */
+  still?: boolean;
+  /** What it is doing right now (a fidget, a reaction, a pose): penguin3d.ts poses it in 3D;
+   *  in the flat fallback app.css `.pg--a-<action>` animates it. */
+  action?: string;
 }
 
 function Eyes({ uid, eyes, asleep, shift }: { uid: string; eyes: EyeState; asleep: boolean; shift: number }) {
@@ -89,9 +95,11 @@ function Eyes({ uid, eyes, asleep, shift }: { uid: string; eyes: EyeState; aslee
         <g key={x}>
           <ellipse cx={x} cy={EYE_Y} rx={13} ry={14} fill={`url(#${uid}-sclera)`} />
           <g transform={`translate(${shift} 0)`}>
-            <circle cx={x + (x < 200 ? 2 : -2)} cy={EYE_Y + 3} r={8.5} fill={`url(#${uid}-iris)`} />
-            <circle cx={x + (x < 200 ? 5 : 1)} cy={EYE_Y - 1} r={3} fill="#FFFFFF" />
-            <circle cx={x + (x < 200 ? -1 : -5)} cy={EYE_Y + 7} r={1.3} fill="#FFFFFF" opacity={0.8} />
+            <g className="pg__iris">
+              <circle cx={x + (x < 200 ? 2 : -2)} cy={EYE_Y + 3} r={8.5} fill={`url(#${uid}-iris)`} />
+              <circle cx={x + (x < 200 ? 5 : 1)} cy={EYE_Y - 1} r={3} fill="#FFFFFF" />
+              <circle cx={x + (x < 200 ? -1 : -5)} cy={EYE_Y + 7} r={1.3} fill="#FFFFFF" opacity={0.8} />
+            </g>
           </g>
           <path d={`M${x - 15} ${EYE_Y - 2 + lid} Q${x} ${EYE_Y - 18} ${x + 15} ${EYE_Y - 2 + lid} Q${x} ${EYE_Y - 8 + lid} ${x - 15} ${EYE_Y - 2 + lid} Z`} fill="#26262E" />
         </g>
@@ -100,8 +108,9 @@ function Eyes({ uid, eyes, asleep, shift }: { uid: string; eyes: EyeState; aslee
   );
 }
 
-/** The penguin. The <svg> overflows its box so flames, hats and bubbles can stick out. */
-export function PenguinSprite({ size = 72, asleep = false, eyeShift = 0, eyes = "open", props = [], vibe = false }: SpriteProps) {
+/** The flat penguin, used where WebGL is not available. The <svg> overflows its box so flames,
+ *  hats and bubbles can stick out. */
+export function PenguinSvg({ size = 72, asleep = false, eyeShift = 0, eyes = "open", props = [], vibe = false, action }: SpriteProps) {
   // Gradient and filter ids must be unique per sprite (several can be on screen at once).
   const uid = `pg${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const ref = (name: string) => `url(#${uid}-${name})`;
@@ -130,7 +139,7 @@ export function PenguinSprite({ size = 72, asleep = false, eyeShift = 0, eyes = 
     );
   const span = ANCHORS.size * PENGUIN_BOX.cell;
   return (
-    <span className={`pg ${asleep ? "pg--asleep" : ""} ${vibe && !asleep ? "pg--vibe" : ""}`} aria-hidden>
+    <span className={["pg", "pg--svg", asleep ? "pg--asleep" : "", (vibe || action === "vibe") && !asleep ? "pg--vibe" : "", action ? `pg--a-${action}` : ""].filter(Boolean).join(" ")} aria-hidden>
       <svg width={size} height={size} viewBox={`${PENGUIN_BOX.x} ${PENGUIN_BOX.y} ${span} ${span}`}>
         <defs>
           <radialGradient id={`${uid}-body`} cx="32%" cy="24%" r="80%">
@@ -249,11 +258,23 @@ export function PenguinSprite({ size = 72, asleep = false, eyeShift = 0, eyes = 
                 <ellipse cx={200} cy={330} rx={120} ry={22} fill="#FF8A3C" opacity={0.45} filter={ref("blur")} />
               </g>
               <ellipse cx={158} cy={122} rx={24} ry={11} transform="rotate(-30 158 122)" fill="#FFFFFF" opacity={0.22} filter={ref("soft")} />
+              {/* Front flippers, shown only for poses that need one across the body. */}
+              <g className="pg__front pg__front--chin">
+                <ellipse cx={241} cy={231} rx={12} ry={36} transform="rotate(-57 241 231)" fill={ref("body")} />
+              </g>
+              <g className="pg__front pg__front--watch">
+                <ellipse cx={160} cy={250} rx={12} ry={34} transform="rotate(68 160 250)" fill={ref("body")} />
+                <circle cx={184} cy={241} r={7} fill="#FFF3E6" stroke="#F2762E" strokeWidth={3} />
+                <path d="M184 237 V241 L187 243" fill="none" stroke="#17171B" strokeWidth={1.4} strokeLinecap="round" />
+              </g>
               <g className="pg__nod">
                 <Eyes uid={uid} eyes={eyes} asleep={asleep} shift={shift} />
                 <ellipse cx={154} cy={210} rx={11} ry={6} fill="#F49BB0" opacity={0.55} filter={ref("soft")} />
                 <ellipse cx={246} cy={210} rx={11} ry={6} fill="#F49BB0" opacity={0.55} filter={ref("soft")} />
-                <path d="M190 206 Q200 216 210 206 Q205 219 200 220 Q195 219 190 206 Z" fill="#A9520C" />
+                <ellipse className="pg__mouth" cx={200} cy={214} rx={9} ry={7} fill="#3A1408" />
+                <g className="pg__jaw">
+                  <path d="M190 206 Q200 216 210 206 Q205 219 200 220 Q195 219 190 206 Z" fill="#A9520C" />
+                </g>
                 <path d="M184 198 Q200 186 216 198 Q208 211 200 213 Q192 211 184 198 Z" fill={ref("beak")} />
                 <ellipse cx={194} cy={195} rx={6} ry={2.5} fill="#FFFFFF" opacity={0.55} />
                 {/* Headphones: band, sliders, cushions, cups, LED. */}
@@ -301,6 +322,81 @@ export function PenguinSprite({ size = 72, asleep = false, eyeShift = 0, eyes = 
   );
 }
 
+/** The penguin: in 3D (penguin3d.ts) where WebGL works, else the flat drawing. */
+export function PenguinSprite(props: SpriteProps) {
+  const [gl, setGl] = useState(canUseWebGL);
+  return gl ? <Penguin3DView {...props} onFail={() => setGl(false)} /> : <PenguinSvg {...props} />;
+}
+
+/** Pixel props (hats, held items, bubbles) drawn over the 3D penguin, in sprite-box cells. */
+function PropLayer({ ids }: { ids: PropId[] }) {
+  return (
+    <>
+      {ids.map((id) => {
+        const at = placeProp(ANCHORS, id);
+        return (
+          <g key={id} transform={`translate(${at.x} ${at.y})`}>
+            <g className={`pg__prop pg__prop--${PROPS[id].slot}`}>
+              {propOf(id).map((l) => (
+                <path key={l.fill} d={l.d} style={{ fill: l.fill }} />
+              ))}
+            </g>
+          </g>
+        );
+      })}
+    </>
+  );
+}
+
+function Penguin3DView({ size = 72, asleep = false, eyeShift = 0, eyes = "open", props = [], vibe = false, action, still = false, onFail }: SpriteProps & { onFail: () => void }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const overlayRef = useRef<SVGSVGElement>(null);
+  const engine = useRef<Penguin3D | null>(null);
+  const reduced = typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const pose = action && action !== "sit" ? action : vibe ? "vibe" : "";
+
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let e: Penguin3D;
+    try {
+      e = new Penguin3D(canvas);
+    } catch {
+      onFail();
+      return;
+    }
+    // Overlays (props) ride the hover with the penguin.
+    e.onFrame = (rigY) => {
+      const el = overlayRef.current;
+      if (el) el.style.transform = `translateY(${(-rigY * size) / BOX}px)`;
+    };
+    engine.current = e;
+    return () => {
+      e.dispose();
+      engine.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useLayoutEffect(() => engine.current?.setSize(size), [size]);
+  useEffect(() => {
+    engine.current?.setState({ action: pose, asleep, eyes, eyeShift, still: still || reduced });
+  }, [pose, asleep, eyes, eyeShift, still, reduced]);
+
+  const canvasPx = size * CANVAS_SCALE;
+  return (
+    <span className={["pg", "pg--3d", asleep ? "pg--asleep" : ""].filter(Boolean).join(" ")} style={{ width: size, height: size }} aria-hidden>
+      <canvas ref={canvasRef} className="pg__canvas" style={{ width: canvasPx, height: canvasPx, left: size * CANVAS_OFFSET.left, top: size * CANVAS_OFFSET.top }} />
+      {props.length > 0 && (
+        <svg ref={overlayRef} className="pg__overlay" width={size} height={size} viewBox={`0 0 ${ANCHORS.size} ${ANCHORS.size}`} shapeRendering="crispEdges">
+          <PropLayer ids={props.filter((p) => PROPS[p].slot !== "front")} />
+          <PropLayer ids={props.filter((p) => PROPS[p].slot === "front")} />
+        </svg>
+      )}
+      <span className="pg__z">z z</span>
+    </span>
+  );
+}
+
 /** Where the empty-state mascot was when it went away, for the session mascot's entrance. */
 let handoff: { left: number; bottom: number; at: number } | null = null;
 /** The empty-state mascot's last spot, if it left within `maxAgeMs`; consumed. */
@@ -342,7 +438,7 @@ export function CodeMascot({ id }: { id: string }) {
   if (id === NO_MASCOT) return <GenieMark size={30} />;
   return (
     <span ref={ref} className="kit-host">
-      <PenguinSprite size={52} asleep={asleep} vibe />
+      <PenguinSprite size={52} asleep={asleep} />
     </span>
   );
 }

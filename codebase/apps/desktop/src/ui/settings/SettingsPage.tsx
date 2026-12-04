@@ -51,7 +51,7 @@ const HAND_BUILT: { section: SectionId; label: MsgKey; hint?: MsgKey }[] = [
   { section: "appearance", label: "appearance.zoom", hint: "appearance.zoomHint" },
   { section: "appearance", label: "appearance.fontSize", hint: "appearance.fontSizeHint" },
   { section: "appearance", label: "appearance.chatFont", hint: "appearance.chatFontHint" },
-  { section: "code", label: "code.mascot.title", hint: "code.mascot.hint" },
+  { section: "code", label: "code.pet.label", hint: "code.pet.hint" },
   { section: "environments", label: "env.addSsh", hint: "env.ssh.note" },
   { section: "environments", label: "env.new", hint: "env.custom.varsHint" },
   { section: "genie", label: "memory.saved" },

@@ -2,11 +2,21 @@
 // small pixel props it wears, holds or shows in a bubble. A prop is a pixel grid: one
 // character per cell, `.` empty, others looked up in PALETTE, placed on the penguin's square
 // sprite box in cell units.
+import type { MsgKey } from "../../i18n";
 
 /** Settings value for "no mascot": the empty state shows the Genie mark instead. */
 export const NO_MASCOT = "none";
-/** Settings value for the penguin. Any value but NO_MASCOT shows it, so older picks carry over. */
+/** Settings value for the penguin. Any value but NO_MASCOT shows a pet, so older picks carry over. */
 export const PENGUIN = "penguin";
+
+/** The pets offered in Settings → Code, in menu order. A new pet: add it here and draw it in
+ *  CodeMascot.tsx (PenguinSprite picks the drawing). */
+export const PETS: readonly { id: string; label: MsgKey }[] = [{ id: PENGUIN, label: "code.pet.penguin" }];
+export const isPet = (id: string) => PETS.some((p) => p.id === id);
+/** The key that shows or hides the penguin from anywhere (handled in Root.tsx). */
+export const MASCOT_KEY = "F8";
+/** The setting after pressing MASCOT_KEY: off, or back to the last pet picked. */
+export const toggledMascot = (current: string, last: string) => (current !== NO_MASCOT ? NO_MASCOT : isPet(last) ? last : PENGUIN);
 
 /** `o`/`d`/`l`/`p` follow --genie-accent so the brand colour carries over. */
 export const PALETTE: Record<string, string> = {

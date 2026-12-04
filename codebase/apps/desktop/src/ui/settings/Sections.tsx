@@ -4,8 +4,7 @@ import { useState, type ReactNode } from "react";
 import type { MemoryItem } from "@genie/protocol";
 import { applyAppearance, Badge, Banner, Button, Dialog, IconButton, Input, Segmented, Select, SettingRow, SettingsGroup, Stepper, Switch, Textarea, type ChatFont, type Density, type ThemePref } from "@genie/ui";
 import { formatCost, formatTokens, t } from "../../i18n";
-import { PenguinSprite } from "../code/CodeMascot";
-import { NO_MASCOT, PENGUIN } from "../code/mascots";
+import { isPet, MASCOT_KEY, NO_MASCOT, PENGUIN, PETS } from "../code/mascots";
 import { errorKind, type CliInstall } from "../../platform";
 import { useApp, useAsync } from "../context";
 import { DeleteAllData } from "./ManageSections";
@@ -132,48 +131,17 @@ export function AppearanceSection() {
   );
 }
 
-/** Settings → Code: the coder penguin on the empty Code page and the prompt input. */
+/** Settings → Code: which pet keeps you company in Code sessions. */
 export function CodeSection() {
   const app = useApp();
-  const off = app.ui.codeMascot === NO_MASCOT;
+  const current = app.ui.codeMascot === NO_MASCOT ? NO_MASCOT : isPet(app.ui.codeMascot) ? app.ui.codeMascot : PENGUIN;
+  const pick = (id: string) => app.setUi(id === NO_MASCOT ? { codeMascot: id } : { codeMascot: id, codeMascotLast: id });
   return (
-    <>
-    <SettingsGroup title={t("code.mascot.title")}>
-      <div className="mascot-preview">
-        <span className="mascot-preview__art">
-          <PenguinSprite size={88} vibe={!off} />
-        </span>
-        <p className="muted mascot-preview__hint">{t("code.mascot.hint")}</p>
-      </div>
-      <SettingRow label={t("code.mascot.show")} description={t("code.mascot.showHint")}>
-        <Switch checked={!off} onChange={(v) => app.setUi({ codeMascot: v ? PENGUIN : NO_MASCOT })} aria-label={t("code.mascot.show")} />
+    <SettingsGroup>
+      <SettingRow label={t("code.pet.label")} description={t("code.pet.hint", { key: MASCOT_KEY })} htmlFor="set-code-pet">
+        <Select id="set-code-pet" value={current} onChange={pick} options={[{ value: NO_MASCOT, label: t("code.pet.none") }, ...PETS.map((x) => ({ value: x.id, label: t(x.label) }))]} />
       </SettingRow>
     </SettingsGroup>
-    <SettingsGroup title={t("code.mascot.behaviour")}>
-      <SettingRow label={t("code.mascot.activity")} description={t("code.mascot.activityHint")}>
-        <Segmented
-          label={t("code.mascot.activity")}
-          value={app.ui.codeMascotActivity}
-          onChange={(v) => app.setUi({ codeMascotActivity: v })}
-          options={(["lively", "calm", "still"] as const).map((v) => ({ value: v, label: t(`code.mascot.activity.${v}`) }))}
-        />
-      </SettingRow>
-      <SettingRow label={t("code.mascot.entrance")} description={t("code.mascot.entranceHint")} htmlFor="set-mascot-entrance">
-        <Select
-          id="set-mascot-entrance"
-          disabled={off || app.ui.codeMascotActivity === "still"}
-          value={app.ui.codeMascotEntrance}
-          onChange={(v) => app.setUi({ codeMascotEntrance: v as typeof app.ui.codeMascotEntrance })}
-          options={(["random", "hop", "slide", "poof", "drop", "walk"] as const).map((v) => ({ value: v, label: t(`code.mascot.entrance.${v}`) }))}
-        />
-      </SettingRow>
-      <SettingRow label={t("code.mascot.perch")} description={t("code.mascot.perchHint")}>
-        <Button size="sm" disabled={off || app.ui.codeMascotPerch === 1} onClick={() => app.setUi({ codeMascotPerch: 1 })}>
-          {t("code.mascot.perchReset")}
-        </Button>
-      </SettingRow>
-    </SettingsGroup>
-    </>
   );
 }
 

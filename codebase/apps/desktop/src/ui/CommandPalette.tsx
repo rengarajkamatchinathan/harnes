@@ -8,6 +8,7 @@ import { t } from "../i18n";
 import { useApp } from "./context";
 import { SECTION_ICON } from "./settings/SettingsPage";
 import { SECTIONS } from "./settings/schema";
+import { MASCOT_KEY, NO_MASCOT, toggledMascot } from "./code/mascots";
 
 const isMac = () => typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
 export const modKey = () => (isMac() ? "⌘" : "Ctrl ");
@@ -72,6 +73,15 @@ export function CommandPalette({ onClose, onNewProject, onNewCode }: { onClose: 
         run: () => app.setUi({ appearance: { ...app.ui.appearance, theme: dark ? "light" : "dark" } }),
       },
       { id: "open-handoff", group: "actions", label: t("handoff.open"), icon: "file", keywords: "import share json", run: () => app.pickHandoffFile?.() },
+      {
+        id: "toggle-mascot",
+        group: "actions",
+        label: app.ui.codeMascot === NO_MASCOT ? t("palette.showPet") : t("palette.hidePet"),
+        icon: "sparkle",
+        keywords: "pet penguin mascot companion",
+        shortcut: MASCOT_KEY,
+        run: () => app.setUi({ codeMascot: toggledMascot(app.ui.codeMascot, app.ui.codeMascotLast) }),
+      },
       { id: "toggle-sidebar", group: "actions", label: t("sidebar.toggle"), icon: "sidebar", shortcut: `${modKey()}.`, run: () => app.setUi({ sidebarCollapsed: !app.ui.sidebarCollapsed }) },
       { id: "home", group: "nav", label: t("palette.home"), icon: "chat", keywords: "start new", run: go({ view: "main", activeSession: null, activeProject: null }) },
       { id: "projects", group: "nav", label: t("sidebar.projects"), icon: "projects", run: go({ mode: "chat", view: "project", activeProject: null, activeSession: null }) },

@@ -16,6 +16,7 @@ import { FirstRun } from "./FirstRun";
 import { ProjectPage, ProjectsPage } from "./ProjectPage";
 import { CodeProjectPage } from "./code/CodeProjectPage";
 import { EnvironmentDialogs } from "./code/Environments";
+import { MASCOT_KEY, toggledMascot } from "./code/mascots";
 import { HandoffView, useHandoffImport } from "./Handoff";
 
 export function Root() {
@@ -177,6 +178,12 @@ function Shell() {
   // Panel-tab shortcuts: Cmd/Ctrl+Shift+B shows or hides the Browser tab (t47); Code adds Changes, Files, Terminal, Side chat (⌘;).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // F8 shows or hides the Code penguin (not in the terminal, where programs may want F-keys).
+      if (e.key === MASCOT_KEY && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !(e.target as Element | null)?.closest?.(".xterm")) {
+        e.preventDefault();
+        app.setUi({ codeMascot: toggledMascot(app.ui.codeMascot, app.ui.codeMascotLast) });
+        return;
+      }
       // Cmd/Ctrl+Shift+S: Element select in the Browser tab (ticket 47).
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "s" && app.ui.activeSession) {
         e.preventDefault();

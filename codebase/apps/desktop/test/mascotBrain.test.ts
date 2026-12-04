@@ -1,6 +1,6 @@
 // The Code-session mascot's rules (ui/code/mascotBrain.ts) and the penguin's props.
 import { describe, expect, it } from "vitest";
-import { agentMood, ambient, LONG_TASK_MS, toolProp } from "../src/ui/code/mascotBrain";
+import { ACTION_MS, agentMood, ambient, BIG_ACTIONS, DOZE_MS, FIDGETS, idleGap, idleStage, LONG_TASK_MS, pickIdleAction, REST_MS, RESTLESS_MS, toolProp, type IdleAction } from "../src/ui/code/mascotBrain";
 import { ANCHORS, PALETTE, placeProp, PROPS, type PropId } from "../src/ui/code/mascots";
 import { emptyModel, type MessageView, type SessionModel } from "../src/state/sessionModel";
 
@@ -98,5 +98,43 @@ describe("penguin props", () => {
       expect(at.x + w, id).toBeLessThanOrEqual(ANCHORS.size + 2);
       expect(at.y + PROPS[id].grid.length, id).toBeLessThanOrEqual(ANCHORS.size);
     }
+  });
+});
+
+describe("idle ladder", () => {
+  it("rests for the first 30 s after appearing and after any activity", () => {
+    expect(idleStage(REST_MS - 1, 10 * 60_000)).toBe("rest");
+    expect(idleStage(60_000, REST_MS - 1)).toBe("rest");
+    expect(idleStage(REST_MS, REST_MS)).toBe("fidget");
+    expect(idleStage(RESTLESS_MS, RESTLESS_MS)).toBe("restless");
+    expect(idleStage(DOZE_MS, DOZE_MS)).toBe("doze");
+  });
+  it("does nothing while resting, dozing or Still", () => {
+    expect(pickIdleAction("rest", "lively", null)).toBeNull();
+    expect(pickIdleAction("doze", "lively", null)).toBeNull();
+    expect(pickIdleAction("restless", "still", null)).toBeNull();
+  });
+  it("only fidgets early on and in Calm; Lively gets the big actions when restless", () => {
+    const fidgets = new Set<IdleAction>(FIDGETS);
+    for (let i = 0; i < 200; i++) {
+      expect(fidgets.has(pickIdleAction("fidget", "lively", null)!)).toBe(true);
+      expect(fidgets.has(pickIdleAction("restless", "calm", null)!)).toBe(true);
+    }
+    const seen = new Set<IdleAction>();
+    for (let i = 0; i < 2000; i++) seen.add(pickIdleAction("restless", "lively", null)!);
+    for (const a of BIG_ACTIONS) expect(seen.has(a), a).toBe(true);
+  });
+  it("never repeats the last action", () => {
+    let last: IdleAction | null = null;
+    for (let i = 0; i < 500; i++) {
+      const a = pickIdleAction("restless", "lively", last);
+      expect(a).not.toBe(last);
+      last = a;
+    }
+  });
+  it("waits 20–45 s between actions and keeps fidgets short", () => {
+    expect(idleGap(() => 0)).toBe(20_000);
+    expect(idleGap(() => 0.999999)).toBeLessThanOrEqual(45_000);
+    for (const a of FIDGETS) expect(ACTION_MS[a], a).toBeGreaterThanOrEqual(1500), expect(ACTION_MS[a], a).toBeLessThanOrEqual(3000);
   });
 });
