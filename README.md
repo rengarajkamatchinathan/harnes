@@ -144,9 +144,6 @@ compiles its Tauri shell with `--features linux-webview`; without it the crate b
 library and a stub binary, and `cargo build --workspace` works on a bare box. Windows and macOS
 always build the shell.
 
-On Windows without Visual Studio Build Tools, use `scripts/cargo-win-gnu.sh <args>`. It reuses the
-gnu-toolchain workaround from `prototypes/37-streaming-chat/.tools` (see that README).
-
 Try it:
 
 ```sh
@@ -1012,7 +1009,7 @@ then remaps ids, blobs, sanitized input, `session.list`, `import.scan/preview/ap
   `genie-tools::code::snapshot` + `genie-core::runtime::checkpoint`, see "Code mode");
   the in-memory `Store` for incognito (§8); the daily scheduler that calls `run_maintenance`.
 - **Build:** `rusqlite` uses `bundled-sqlcipher-vendored-openssl` (macOS has no OpenSSL headers);
-  it needs Perl and a C compiler. Not yet tried on Windows with `scripts/cargo-win-gnu.sh`.
+  it needs Perl and a C compiler.
 
 ### Secrets and provider auth gaps and deviations
 

@@ -42,7 +42,8 @@ const enabled = !!chrome && existsSync(join(dist, "runtime.js")) && existsSync(a
 
 /** `CSP` and `BRIDGE_JS` exactly as the desktop shell serves them. */
 function shellConstants() {
-  const rs = readFileSync(artifactRs, "utf8");
+  // A Windows checkout (core.autocrlf) has CRLF line endings: normalise so no stray \r reaches the CSP header.
+  const rs = readFileSync(artifactRs, "utf8").replace(/\r\n/g, "\n");
   const csp = /pub const CSP: &str = "([\s\S]*?)";/.exec(rs)![1].replace(/\\\n\s*/g, "");
   const bridge = /pub const BRIDGE_JS: &str = r#"([\s\S]*?)"#;/.exec(rs)![1];
   return { csp, bridge };
@@ -224,7 +225,12 @@ async function run(id: string): Promise<unknown[]> {
     reports.delete(id);
     child.kill();
     await new Promise((r) => setTimeout(r, 300));
-    rmSync(profile, { recursive: true, force: true });
+    // Windows: Chrome's child processes can hold profile files for a moment after kill().
+    try {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch {
+      // A leftover temp profile is not a test failure.
+    }
   }
 }
 
