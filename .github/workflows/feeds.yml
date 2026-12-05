@@ -1,15 +1,15 @@
 # Catalog, connector/skills directories and notices (spec/09 §4; D27, D30, D37).
 # Every push that touches a feed source dry-runs the build with throwaway keys; a manual
 # dispatch signs with the online feed keys and publishes to Azure Storage + CDN.
-# Runbook: codebase/release/runbooks/feeds.md. Kill switch: incident-response.md.
+# Runbook: release/runbooks/feeds.md. Kill switch: incident-response.md.
 name: feeds
 
 on:
   push:
     branches: [main]
     paths:
-      - "codebase/feeds/**"
-      - "codebase/crates/genie-catalog/catalog/**"
+      - "feeds/**"
+      - "crates/genie-catalog/catalog/**"
   workflow_dispatch:
     inputs:
       publish:
@@ -20,10 +20,6 @@ on:
 permissions:
   contents: read
   id-token: write
-
-defaults:
-  run:
-    working-directory: codebase
 
 jobs:
   feeds:

@@ -1,5 +1,0 @@
-target/
-node_modules/
-app/dist/
-bench-results*.json
-.tools/

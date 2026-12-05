@@ -1,5 +1,5 @@
 # Staged rollout for stable (spec/09-distribution-and-ops.md §4.1, SA-33; runbook:
-# codebase/release/runbooks/staged-rollout.md). 10% -> 50% -> 100%; each stage soaks
+# release/runbooks/staged-rollout.md). 10% -> 50% -> 100%; each stage soaks
 # >= 48 h (24 h expedited) and advances only if crash-free sessions >= 99.5% and no more
 # than 0.2 points below the previous stable. A failed gate pauses the rollout.
 #
@@ -31,10 +31,6 @@ on:
 permissions:
   contents: read
   id-token: write
-
-defaults:
-  run:
-    working-directory: codebase
 
 jobs:
   rollout:

@@ -34,10 +34,6 @@ env:
   CARGO_TERM_COLOR: always
   CHANNEL: ${{ inputs.channel || 'beta' }}
 
-defaults:
-  run:
-    working-directory: codebase
-
 jobs:
   build:
     name: build + sign ${{ matrix.target }}
@@ -120,7 +116,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.target }}
-          path: codebase/dist/
+          path: dist/
 
   # Desktop bundles (MSI/MSIX, DMG, deb/rpm/AppImage): `cargo xtask dist --desktop` builds
   # them through the per-channel Tauri config overlay. The per-OS job is added together with
@@ -142,7 +138,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: release-*
-          path: codebase/dist
+          path: dist
           merge-multiple: true
       - run: cargo xtask checksums --out dist
       - name: Fetch the currently published update feeds (rollback check)
@@ -175,5 +171,5 @@ jobs:
         with:
           name: release-bundle
           path: |
-            codebase/dist/
-            codebase/feeds-out/
+            dist/
+            feeds-out/

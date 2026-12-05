@@ -17,10 +17,6 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
 
-defaults:
-  run:
-    working-directory: codebase
-
 jobs:
   build:
     name: dist ${{ matrix.target }}
@@ -42,7 +38,6 @@ jobs:
           targets: ${{ matrix.rustup || matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: codebase
           key: ${{ matrix.target }}
       - if: ${{ matrix.apt }}
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.apt }}
@@ -51,7 +46,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: dev-${{ matrix.target }}
-          path: codebase/dist/
+          path: dist/
           retention-days: 14
 
   os-suites:
@@ -65,8 +60,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: codebase
       # Socket/pipe security, ensure race, version skew, crash -> Resume (01 §4);
       # shells (PowerShell, Git Bash, zsh) and kill-tree (M5).
       - run: cargo xtask nightly daemon
@@ -76,7 +69,7 @@ jobs:
     name: ${{ matrix.suite }} (${{ matrix.os }})
     # Needs apps/desktop (spec 05). Hostile-artifact (D28), renderer perf gate (D8, D57),
     # end-to-end smoke flows. The perf gate also needs the self-hosted boxes (SA-34).
-    if: ${{ hashFiles('codebase/apps/desktop/package.json') != '' }}
+    if: ${{ hashFiles('apps/desktop/package.json') != '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -90,7 +83,7 @@ jobs:
 
   browser-redteam:
     name: browser injection red-team
-    if: ${{ github.event_name == 'schedule' && hashFiles('codebase/crates/genie-browser/tests/redteam/**') != '' }}
+    if: ${{ github.event_name == 'schedule' && hashFiles('crates/genie-browser/tests/redteam/**') != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -100,7 +93,7 @@ jobs:
 
   fuzz:
     name: fuzz (time-boxed)
-    if: ${{ github.event_name == 'schedule' && hashFiles('codebase/fuzz/Cargo.toml') != '' }}
+    if: ${{ github.event_name == 'schedule' && hashFiles('fuzz/Cargo.toml') != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
