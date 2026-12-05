@@ -9,6 +9,8 @@ import { t } from "../../i18n";
 import { highlight } from "../../markdown/markdown";
 import { useApp, useSession } from "../context";
 import { MarkdownText } from "../chat/Markdown";
+import { ArtifactEditor } from "../workspace/ArtifactWorkspace";
+import { isEditable } from "../workspace/useArtifactDoc";
 
 export type ArtifactMessage = { type: "ready" } | { type: "resize"; height: number } | { type: "runtime_error"; message: string; stack: string } | { type: "request_fullscreen" };
 
@@ -29,7 +31,7 @@ export function parseArtifactMessage(data: unknown): ArtifactMessage | null {
   }
 }
 
-const EXT: Record<string, string> = { document: "md", code: "txt", svg: "svg", mermaid: "mmd", html: "html", react: "jsx" };
+const EXT: Record<string, string> = { slides: "slides.json", sheet: "sheet.json", document: "md", code: "txt", svg: "svg", mermaid: "mmd", html: "html", react: "jsx" };
 
 export function ArtifactPanel({ sessionId }: { sessionId: string }) {
   const app = useApp();
@@ -78,7 +80,7 @@ export function ArtifactPanel({ sessionId }: { sessionId: string }) {
   const version = n ?? current?.versions[current.versions.length - 1] ?? null;
 
   useEffect(() => {
-    if (!current || version == null) return;
+    if (!current || version == null || isEditable(current.type)) return;
     setError(null);
     app.client.artifact
       .get({ artifact_id: current.artifact_id, n: version })
@@ -87,6 +89,13 @@ export function ArtifactPanel({ sessionId }: { sessionId: string }) {
   }, [app, current, version]);
 
   if (!list.length) return <EmptyState icon="artifacts" title={t("artifact.noneTitle")} hint={t("artifact.none")} />;
+  // Docs, Slides and Sheets open in their editor (compact here; full size in a workspace chat).
+  if (current && isEditable(current.type))
+    return (
+      <div className="artifact artifact--editor">
+        <ArtifactEditor key={current.artifact_id} compact sessionId={sessionId} artifact={current} list={list} onPick={(id) => (setSel(id), setN(null))} />
+      </div>
+    );
   const vIdx = current && version != null ? current.versions.indexOf(version) : -1;
   const content = art?.content ?? "";
   const type = art?.type ?? current?.type ?? "code";

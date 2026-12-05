@@ -2085,6 +2085,7 @@ dependencies = [
  "genie-process",
  "genie-protocol",
  "genie-secrets",
+ "getrandom 0.3.4",
  "hex",
  "reqwest 0.12.28",
  "serde",
@@ -2094,6 +2095,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "url",
 ]
 
 [[package]]

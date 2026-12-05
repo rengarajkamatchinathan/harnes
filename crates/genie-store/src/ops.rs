@@ -116,6 +116,22 @@ impl Store {
         }
     }
 
+    /// Save the user's edit of an artifact (see [`artifacts::save_user_version`]); content
+    /// above 256 KiB goes to a blob.
+    pub fn save_user_artifact_version(
+        &self,
+        artifact_id: &str,
+        base_n: i64,
+        content: &str,
+    ) -> Result<ArtifactVersion> {
+        if content.len() > INLINE_MAX {
+            let blob = self.put_blob(content.as_bytes(), Some("text/plain"))?;
+            self.write(|tx| artifacts::save_user_version(tx, artifact_id, base_n, None, Some(&blob)))
+        } else {
+            self.write(|tx| artifacts::save_user_version(tx, artifact_id, base_n, Some(content), None))
+        }
+    }
+
     /// Delete blobs with refcount 0 older than the grace period: rows first, then files.
     pub fn gc_blobs(&self, now: i64) -> Result<usize> {
         let _guard = self.lock_blobs()?;

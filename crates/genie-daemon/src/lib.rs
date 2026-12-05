@@ -598,7 +598,7 @@ fn build_engine(
         let authz = Arc::new(authz);
         services.authz = Some(authz.clone());
         rb = rb.authorizer(authz);
-        match McpPorts::default_ports() {
+        match McpPorts::with_oauth(secrets.backend(), &root.child("mcp-oauth")) {
             Ok(ports) => {
                 let mcp = McpHub::new(
                     hub.clone(),

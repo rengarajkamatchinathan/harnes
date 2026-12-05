@@ -6,13 +6,14 @@ use std::sync::Arc;
 
 use genie_core::TaskScope;
 use genie_core::config::ConfigHub;
-use genie_core::runtime::artifacts::ArtifactHub;
+use genie_core::runtime::artifacts::{ArtifactHub, SaveError};
+use genie_protocol::event::{ArtifactVersioned, SessionEvent};
 use genie_core::runtime::attachments::Attachments;
 use genie_core::runtime::memory_ctl::MemoryControl;
 use genie_core::runtime::projects::{ProjectError, ProjectsConfig, ProjectsHub, embedder_from_env};
 use genie_core::runtime::{ModelResolver, RuntimeBuilder};
 use genie_protocol::api::project::{
-    ArtifactCard, ArtifactGetResult, ArtifactListResult, ArtifactRecentResult, ArtifactSummary, FileIdResult, MemoryItem,
+    ArtifactCard, ArtifactGetResult, ArtifactListResult, ArtifactRecentResult, ArtifactSavedResult, ArtifactSummary, FileIdResult, MemoryItem,
     MemoryListResult, MemoryPreviewResult, MemoryPreviewScope, MemoryState, ProjectFileInfo, ProjectFileListResult, ProjectIdResult,
     ProjectInfo, ProjectListResult,
 };
@@ -154,6 +155,47 @@ fn not_found(what: &str) -> RpcError {
     RpcError::new(ErrorKind::NotFound, format!("{what} not found"))
 }
 
+fn save_rpc(e: SaveError, missing: &str) -> RpcError {
+    match e {
+        SaveError::Invalid(m) => RpcError::invalid_params(m),
+        SaveError::NotFound => not_found(missing),
+        SaveError::Conflict(m) => RpcError::new(ErrorKind::Conflict, m),
+        SaveError::Defect(d) => d.to_rpc(),
+    }
+}
+
+/// After `artifact.create` / `artifact.save`: publish `artifact.versioned` (author
+/// `user`) on the session, so every open view of it refreshes.
+pub(crate) fn artifact_saved(state: &crate::server::DaemonState, svc: &Services, r: &Request, res: &Value) {
+    let name = r.method.as_str();
+    if name != m::ArtifactCreate::NAME && name != m::ArtifactSave::NAME {
+        return;
+    }
+    let (Some(id), Some(n)) = (res.get("artifact_id").and_then(Value::as_str), res.get("n").and_then(Value::as_u64)) else {
+        return;
+    };
+    let Some(hub) = svc.artifacts.as_ref() else { return };
+    let Ok(Some((meta, v))) = hub.get(id, u32::try_from(n).unwrap_or(0)) else {
+        return;
+    };
+    let event = SessionEvent::ArtifactVersioned(ArtifactVersioned {
+        artifact_id: meta.id,
+        n: v.n,
+        message_id: v.message_id.unwrap_or_default(),
+        artifact_type: meta.ty,
+        title: meta.title,
+        author: Some("user".into()),
+    });
+    match state.engine().session(&meta.session_id) {
+        Ok(h) => {
+            if let Err(e) = h.publish_wire(event) {
+                tracing::warn!(error = %e, "artifact.versioned not published");
+            }
+        }
+        Err(d) => tracing::warn!(incident_id = %d.incident_id, "artifact.versioned: no session"),
+    }
+}
+
 fn info(p: genie_store::projects::Project) -> ProjectInfo {
     ProjectInfo {
         project_id: p.id,
@@ -293,6 +335,8 @@ pub(crate) fn dispatch(svc: &Services, r: &Request) -> Option<Result<Value, RpcE
         m::ArtifactList::NAME,
         m::ArtifactGet::NAME,
         m::ArtifactRecent::NAME,
+        m::ArtifactCreate::NAME,
+        m::ArtifactSave::NAME,
         m::MemoryList::NAME,
         m::MemoryUpdate::NAME,
         m::MemoryDelete::NAME,
@@ -413,6 +457,21 @@ pub(crate) fn dispatch(svc: &Services, r: &Request) -> Option<Result<Value, RpcE
                 content: v.content,
                 blob_id: v.blob_id,
             })
+        }),
+        n if n == m::ArtifactCreate::NAME => params::<m::ArtifactCreate>(r).and_then(|p| {
+            let hub = svc.artifacts.clone().ok_or_else(|| not_implemented(name))?;
+            let title = if p.title.trim().is_empty() { "Untitled" } else { p.title.trim() };
+            let (meta, n) = hub
+                .create_by_user(&p.session_id, &p.artifact_type, title, p.content.as_deref())
+                .map_err(|e| save_rpc(e, "session"))?;
+            to_result(&ArtifactSavedResult { artifact_id: meta.id, n })
+        }),
+        n if n == m::ArtifactSave::NAME => params::<m::ArtifactSave>(r).and_then(|p| {
+            let hub = svc.artifacts.clone().ok_or_else(|| not_implemented(name))?;
+            let (meta, n) = hub
+                .save_user(&p.artifact_id, p.base_n, &p.content)
+                .map_err(|e| save_rpc(e, "artifact"))?;
+            to_result(&ArtifactSavedResult { artifact_id: meta.id, n })
         }),
         n if n == m::ArtifactRecent::NAME => params::<m::ArtifactRecent>(r).and_then(|p| {
             let limit = p.limit.unwrap_or(60).clamp(1, 200);

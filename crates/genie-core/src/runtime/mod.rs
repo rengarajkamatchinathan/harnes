@@ -23,6 +23,7 @@
 
 pub mod active;
 pub mod agents;
+pub mod artifact_formats;
 pub mod artifacts;
 pub mod attachments;
 pub mod bridge;

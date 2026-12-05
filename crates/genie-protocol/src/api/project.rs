@@ -128,6 +128,34 @@ pub struct ArtifactListResult {
     pub artifacts: Vec<ArtifactSummary>,
 }
 
+/// `artifact.create`: a Docs/Slides/Sheets artifact the user starts in the app. `content`
+/// defaults to the type's empty form.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ArtifactCreateParams {
+    pub session_id: String,
+    /// `document`, `slides` or `sheet`.
+    #[serde(rename = "type")]
+    pub artifact_type: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+}
+
+/// `artifact.save`: the user's edit, made on version `base_n` (must be the newest, else
+/// `conflict`). Autosaves merge into the user's own newest version.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ArtifactSaveParams {
+    pub artifact_id: String,
+    pub base_n: u32,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ArtifactSavedResult {
+    pub artifact_id: String,
+    pub n: u32,
+}
+
 /// `artifact.recent`: artifacts across every non-archived session, newest first.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ArtifactRecentParams {

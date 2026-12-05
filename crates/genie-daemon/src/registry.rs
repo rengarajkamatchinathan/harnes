@@ -199,6 +199,7 @@ impl Registry {
                     project_id: None,
                     workspace_id: None,
                     updated_at: rfc3339_ms(u64::try_from(row.updated).unwrap_or(0)),
+                    artifact_kind: None,
                 },
                 model: row.model.clone().unwrap_or_default(),
                 effort: row.effort.clone(),
@@ -323,6 +324,14 @@ impl Registry {
                 // The folder a Code session works in, so clients can group sessions by project.
                 workspace_id: folder,
                 updated_at: now.clone(),
+                // A Docs/Slides/Sheets workspace: Chat only, known kinds only.
+                artifact_kind: p
+                    .artifact_kind
+                    .clone()
+                    .filter(|k| {
+                        p.kind == genie_protocol::common::SessionKind::Chat
+                            && genie_core::runtime::artifacts::USER_EDITABLE.contains(&k.as_str())
+                    }),
             },
             model: p.model.clone(),
             effort: p.effort.clone(),

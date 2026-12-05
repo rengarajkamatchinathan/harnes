@@ -301,17 +301,9 @@ const MCP_TONE = { connected: "success", failed: "danger", needs_auth: "warning"
 
 export function ConnectorsSection({ advanced }: { /** The raw `mcpServers` editor, under a disclosure. */ advanced?: ReactNode }) {
   const app = useApp();
-  const list = useAsync(() => app.client.mcp.list({}), []);
+  const list = useAsync(() => app.client.mcp.list({}), [app.mcpVersion]);
   const [logs, setLogs] = useState<{ name: string; lines: string[] } | null>(null);
-  const [name, setName] = useState("");
-  const [cmd, setCmd] = useState("");
   const fail = (e: unknown) => app.toast({ title: app.describeError(e), tone: "danger" });
-  const add = () => {
-    const isUrl = /^https?:\/\//.test(cmd);
-    const [command, ...args] = cmd.split(/\s+/);
-    const config = isUrl ? { type: "http", url: cmd } : { command, args };
-    void app.client.mcp.add({ name, config, scope: "user" }).then(() => (setName(""), setCmd(""), list.reload()), fail);
-  };
   return (
     <>
       <SettingsGroup title={t("connectors.title")}>
@@ -340,14 +332,10 @@ export function ConnectorsSection({ advanced }: { /** The raw `mcpServers` edito
             <Switch checked={s.status !== "disabled"} aria-label={t("connectors.enabled")} onChange={(v) => void app.client.mcp.set_enabled({ name: s.name, enabled: v }).then(list.reload, fail)} />
           </SettingRow>
         ))}
-        <SettingRow label={t("connectors.add")} description={t("connectors.addHint")} stacked>
-          <div className="row">
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("connectors.name")} aria-label={t("connectors.name")} style={{ maxWidth: 160 }} />
-            <Input value={cmd} onChange={(e) => setCmd(e.target.value)} placeholder="npx my-server  or  https://…" aria-label="Command or URL" />
-            <Button disabled={!name || !cmd} onClick={add}>
-              {t("common.save")}
-            </Button>
-          </div>
+        <SettingRow label={t("connectors.add")} description={t("connectors.addHint")}>
+          <Button icon="plug" onClick={() => app.openDeepLink("genie://connectors")}>
+            {t("connectors.openPage")}
+          </Button>
         </SettingRow>
       </SettingsGroup>
       {advanced && (

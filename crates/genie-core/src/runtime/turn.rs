@@ -336,6 +336,9 @@ impl Run {
                     parts.push(p);
                 }
                 parts.extend(extra.into_iter().map(Part::text));
+                if let Some(note) = self.user_edits_note() {
+                    parts.push(Part::text(note));
+                }
                 let msg = Message::new(input.message_id.clone(), Role::User, parts);
                 let kind = if matches!(input.kind, InboxKind::Synthetic { .. }) {
                     MsgKind::Synthetic
@@ -346,6 +349,43 @@ impl Run {
             }
         }
         self.steps().await
+    }
+
+    /// Artifacts the user edited in the app since the model last saw them: a note on the
+    /// user message so the model re-reads before editing (its copy is stale).
+    fn user_edits_note(&self) -> Option<String> {
+        let hub = self.rt.artifacts.as_ref()?;
+        let edits = match hub.take_user_edits(&self.sid) {
+            Ok(e) => e,
+            Err(d) => {
+                tracing::warn!(incident_id = %d.incident_id, "user artifact edits not checked");
+                return None;
+            }
+        };
+        if edits.is_empty() {
+            return None;
+        }
+        /// Current text quoted per edited artifact, at most (chars); longer is cut.
+        const QUOTE_MAX: usize = 24_000;
+        let mut out = String::from(
+            "<system-reminder>The user edited these artifacts in the app since you last saw them. \
+             Your earlier copy is out of date: base any `artifact_update` on the current text below, \
+             and keep the user's changes.",
+        );
+        for (a, n) in &edits {
+            let text = hub.current(&self.sid, &a.id).ok().flatten().map(|(_, t)| t).unwrap_or_default();
+            let cut = text.chars().count() > QUOTE_MAX;
+            let shown: String = text.chars().take(QUOTE_MAX).collect();
+            out.push_str(&format!(
+                "\n\n{} \"{}\" ({}, version {n}){}:\n<artifact_content>\n{shown}\n</artifact_content>",
+                a.id,
+                a.title,
+                a.ty,
+                if cut { ", cut short; use `artifact_rewrite` only if you have the whole text" } else { "" }
+            ));
+        }
+        out.push_str("\n</system-reminder>");
+        Some(out)
     }
 
     /// Freeze the baseline at the first turn; later changes become a frozen

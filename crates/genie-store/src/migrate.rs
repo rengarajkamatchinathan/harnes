@@ -44,6 +44,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "memory_index",
         step: Step::Sql(include_str!("../migrations/0003_memory_index.sql")),
     },
+    Migration {
+        id: 4,
+        name: "artifact_user_edits",
+        step: Step::Sql(include_str!("../migrations/0004_artifact_user_edits.sql")),
+    },
 ];
 
 /// The full current schema used to bootstrap a fresh DB: the SQL migrations in order
@@ -56,6 +61,8 @@ pub const CURRENT_SCHEMA: &str = concat!(
     "
 ",
     include_str!("../migrations/0003_memory_index.sql"),
+    "\n",
+    include_str!("../migrations/0004_artifact_user_edits.sql"),
 );
 
 const JOURNAL: &str =
@@ -211,7 +218,7 @@ mod tests {
         }
         assert_eq!(
             run(&mut c, &|_, _| Ok(())).unwrap(),
-            Outcome::Migrated { from: 2, to: 3 }
+            Outcome::Migrated { from: 2, to: latest() }
         );
         let a = crate::memory::get(&c, "mem_a").unwrap().unwrap();
         assert_eq!((a.title.as_str(), a.uses, a.pinned), ("Likes tea", 0, false));
@@ -225,6 +232,39 @@ mod tests {
         assert_eq!(crate::memory::search(&c, &["global"], "tea", 10).unwrap().len(), 1);
         crate::memory::add_titled(&c, "global", Some("Pizza night"), "Fridays", None, None).unwrap();
         assert_eq!(crate::memory::search(&c, &["global"], "pizza", 10).unwrap().len(), 1);
+    }
+
+    /// 0004 on a v3 DB: versions keep their rows, messages and blob refcounts, and become
+    /// the model's.
+    #[test]
+    fn artifact_user_edits_migration_keeps_versions() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.execute_batch(JOURNAL).unwrap();
+        for m in MIGRATIONS.iter().filter(|m| m.id <= 3) {
+            let Step::Sql(sql) = m.step else { panic!() };
+            c.execute_batch(sql).unwrap();
+            c.execute("INSERT INTO migration VALUES (?1, 0)", [m.id]).unwrap();
+        }
+        c.execute_batch(
+            "INSERT INTO session (id, kind, created, updated) VALUES ('ses_1', 'chat', 1, 1);
+             INSERT INTO message (id, session_id, role, created) VALUES ('msg_1', 'ses_1', 'assistant', 1);
+             INSERT INTO blob (id, size, refcount, created) VALUES ('b1', 3, 0, 1);
+             INSERT INTO artifact (id, session_id, type, title, created) VALUES ('art_1', 'ses_1', 'document', 'T', 1);
+             INSERT INTO artifact_version (artifact_id, n, message_id, content, blob_id, created) VALUES ('art_1', 1, 'msg_1', 'v1', NULL, 2);
+             INSERT INTO artifact_version (artifact_id, n, message_id, content, blob_id, created) VALUES ('art_1', 2, 'msg_1', NULL, 'b1', 3);",
+        )
+        .unwrap();
+        assert_eq!(c.query_row("SELECT refcount FROM blob WHERE id = 'b1'", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
+        run(&mut c, &|_, _| Ok(())).unwrap();
+        let vs = crate::artifacts::versions(&c, "art_1").unwrap();
+        assert_eq!(vs.len(), 2);
+        assert_eq!(vs[0].message_id.as_deref(), Some("msg_1"));
+        assert_eq!(vs[0].content.as_deref(), Some("v1"));
+        assert!(vs.iter().all(|v| v.author == crate::artifacts::Author::Model));
+        assert_eq!(c.query_row("SELECT refcount FROM blob WHERE id = 'b1'", [], |r| r.get::<_, i64>(0)).unwrap(), 1, "refcount unchanged");
+        // Triggers are back: deleting the version releases the blob.
+        c.execute("DELETE FROM artifact_version WHERE n = 2", []).unwrap();
+        assert_eq!(c.query_row("SELECT refcount FROM blob WHERE id = 'b1'", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
     }
 
     #[test]

@@ -16,7 +16,7 @@ use genie_core::runtime::{NoModels, RuntimeBuilder};
 use genie_core::{EngineBuilder, TaskScope, TurnCtx, TurnError, TurnRunner};
 use genie_daemon::{DaemonConfig, DaemonState, Registry, Services, serve_stream};
 use genie_protocol::api::project::{
-    ArtifactGetParams, ArtifactListParams, ArtifactRecentParams,BLOB_CHUNK_BYTES, BlobGetParams, BlobPutBeginParams,
+    ArtifactCreateParams, ArtifactGetParams, ArtifactListParams, ArtifactRecentParams, ArtifactSaveParams, BLOB_CHUNK_BYTES, BlobGetParams, BlobPutBeginParams,
     BlobPutChunkParams, BlobPutPathParams, IndexMode, MemoryIdParams, MemoryPreviewParams,
     MemorySetPinnedParams,
     MemoryScopeParams,
@@ -736,6 +736,80 @@ fn seed_session(store: &genie_store::Store) -> (String, String, String, String) 
             Ok((sid, u.id, a1.id, a2.id))
         })
         .unwrap()
+}
+
+#[tokio::test]
+async fn user_creates_and_edits_docs_sheets_and_slides() {
+    let mem = daemon();
+    let c = connect(&mem).await;
+    let (sid, ..) = seed_session(&mem.store);
+
+    // A new sheet starts as an empty workbook; the user's saves merge into one version.
+    let made = c
+        .call::<m::ArtifactCreate>(ArtifactCreateParams { session_id: sid.clone(), artifact_type: "sheet".into(), title: " Budget ".into(), content: None })
+        .await
+        .unwrap();
+    assert_eq!(made.n, 1);
+    let empty = c.call::<m::ArtifactGet>(ArtifactGetParams { artifact_id: made.artifact_id.clone(), n: 1 }).await.unwrap();
+    assert_eq!((empty.title.as_str(), empty.artifact_type.as_str()), ("Budget", "sheet"));
+    assert!(empty.content.unwrap().contains("\"Sheet1\""));
+    let edit = r#"{"v":1,"sheets":[{"name":"Sheet1","cells":{"A1":{"v":"Rent"},"B1":{"v":1200}}}]}"#;
+    let saved = c
+        .call::<m::ArtifactSave>(ArtifactSaveParams { artifact_id: made.artifact_id.clone(), base_n: 1, content: edit.into() })
+        .await
+        .unwrap();
+    assert_eq!(saved.n, 1, "merged into the user's own version");
+    let got = c.call::<m::ArtifactGet>(ArtifactGetParams { artifact_id: made.artifact_id.clone(), n: 1 }).await.unwrap();
+    assert!(got.content.unwrap().contains("        \"B1\": {\"v\":1200}"), "stored canonical, one cell per line");
+    // It is listed for the chat (a version with no model message is on the path).
+    let list = c.call::<m::ArtifactList>(ArtifactListParams { session_id: sid.clone(), leaf_id: None }).await.unwrap();
+    assert!(list.artifacts.iter().any(|a| a.artifact_id == made.artifact_id && a.versions == vec![1]));
+
+    // Bad JSON, a stale base, and a type the app can't edit are refused.
+    let e = c
+        .call::<m::ArtifactSave>(ArtifactSaveParams { artifact_id: made.artifact_id.clone(), base_n: 1, content: r#"{"sheets":[]}"#.into() })
+        .await
+        .unwrap_err();
+    assert_eq!(rpc_kind(e), ErrorKind::InvalidParams);
+    let e = c
+        .call::<m::ArtifactSave>(ArtifactSaveParams { artifact_id: made.artifact_id.clone(), base_n: 0, content: edit.into() })
+        .await
+        .unwrap_err();
+    assert_eq!(rpc_kind(e), ErrorKind::Conflict);
+    let e = c
+        .call::<m::ArtifactCreate>(ArtifactCreateParams { session_id: sid.clone(), artifact_type: "html".into(), title: "x".into(), content: None })
+        .await
+        .unwrap_err();
+    assert_eq!(rpc_kind(e), ErrorKind::InvalidParams);
+    let e = c
+        .call::<m::ArtifactCreate>(ArtifactCreateParams { session_id: "ses_missing".into(), artifact_type: "document".into(), title: "x".into(), content: None })
+        .await
+        .unwrap_err();
+    assert_eq!(rpc_kind(e), ErrorKind::NotFound);
+
+    // A model-written document can be edited by the user: version n+1, then merged.
+    let doc = c
+        .call::<m::ArtifactSave>(ArtifactSaveParams { artifact_id: "art_seed".into(), base_n: 2, content: "v2 + mine".into() })
+        .await
+        .unwrap();
+    assert_eq!(doc.n, 3);
+    let deck = c
+        .call::<m::ArtifactCreate>(ArtifactCreateParams { session_id: sid.clone(), artifact_type: "slides".into(), title: "Pitch".into(), content: Some(r#"{"slides":[{"layout":"title","title":"Hi"}]}"#.into()) })
+        .await
+        .unwrap();
+    let deck = c.call::<m::ArtifactGet>(ArtifactGetParams { artifact_id: deck.artifact_id, n: 1 }).await.unwrap();
+    assert!(deck.content.unwrap().contains("\"id\": \"s1\""), "ids filled in");
+}
+
+#[test]
+fn workspace_chats_remember_their_kind() {
+    use genie_protocol::api::session::CreateParams;
+    use genie_protocol::common::SessionKind;
+    let reg = Registry::default();
+    let p = |kind, k: &str| CreateParams { kind, model: "m".into(), artifact_kind: Some(k.into()), ..CreateParams::default() };
+    assert_eq!(reg.create("ses_a", &p(SessionKind::Chat, "slides"), None).summary.artifact_kind.as_deref(), Some("slides"));
+    assert_eq!(reg.create("ses_b", &p(SessionKind::Chat, "html"), None).summary.artifact_kind, None, "unknown kind");
+    assert_eq!(reg.create("ses_c", &p(SessionKind::Code, "sheet"), None).summary.artifact_kind, None, "Chat only");
 }
 
 #[tokio::test]

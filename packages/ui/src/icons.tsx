@@ -84,6 +84,10 @@ import {
   LayoutGrid,
   FileText,
   FileDiff,
+  Presentation,
+  Sheet,
+  Table,
+  Link,
   type LucideIcon,
 } from "lucide-react";
 
@@ -174,6 +178,11 @@ const ICONS = {
   modeCode: SquareCode,
   mic: Mic,
   image: Image,
+  // Docs / Slides / Sheets artifacts.
+  slides: Presentation,
+  sheet: Sheet,
+  table: Table,
+  link: Link,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

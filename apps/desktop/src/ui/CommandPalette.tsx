@@ -86,6 +86,7 @@ export function CommandPalette({ onClose, onNewProject, onNewCode }: { onClose: 
       { id: "home", group: "nav", label: t("palette.home"), icon: "chat", keywords: "start new", run: go({ view: "main", activeSession: null, activeProject: null }) },
       { id: "projects", group: "nav", label: t("sidebar.projects"), icon: "projects", run: go({ mode: "chat", view: "project", activeProject: null, activeSession: null }) },
       { id: "artifacts", group: "nav", label: t("sidebar.artifacts"), icon: "artifacts", keywords: "gallery pages documents", run: go({ view: "artifacts", activeSession: null }) },
+      { id: "connectors", group: "nav", label: t("sidebar.connectors"), icon: "plug", keywords: "mcp servers integrations plugins tools", run: go({ view: "connectors", activeSession: null }) },
       { id: "mode-chat", group: "nav", label: t("palette.chatMode"), icon: "modeChat", run: go({ mode: "chat", view: "main", activeSession: null, activeProject: null }) },
       { id: "mode-code", group: "nav", label: t("palette.codeMode"), icon: "modeCode", run: go({ mode: "code", view: "main", activeSession: null, activeProject: null }) },
       { id: "settings", group: "nav", label: t("sidebar.settings"), icon: "settings", keywords: "preferences customize", shortcut: `${modKey()},`, run: go({ view: "settings", settingsSection: "general", settingsItem: null }) },

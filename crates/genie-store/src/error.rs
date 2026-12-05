@@ -40,6 +40,9 @@ pub enum StoreError {
     BelowFloor { session: String, floor: u64 },
     #[error("{0}")]
     Invalid(String),
+    /// A write based on a version that is no longer the newest (e.g. an artifact edit).
+    #[error("{0}")]
+    Conflict(String),
 }
 
 pub type Result<T, E = StoreError> = std::result::Result<T, E>;

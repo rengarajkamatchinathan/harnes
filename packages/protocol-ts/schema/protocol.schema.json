@@ -189,6 +189,33 @@
       ],
       "type": "object"
     },
+    "ArtifactCreateParams": {
+      "description": "`artifact.create`: a Docs/Slides/Sheets artifact the user starts in the app. `content`\ndefaults to the type's empty form.",
+      "properties": {
+        "content": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "type": {
+          "description": "`document`, `slides` or `sheet`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "type",
+        "title"
+      ],
+      "type": "object"
+    },
     "ArtifactGetParams": {
       "properties": {
         "artifact_id": {
@@ -308,6 +335,45 @@
       ],
       "type": "object"
     },
+    "ArtifactSaveParams": {
+      "description": "`artifact.save`: the user's edit, made on version `base_n` (must be the newest, else\n`conflict`). Autosaves merge into the user's own newest version.",
+      "properties": {
+        "artifact_id": {
+          "type": "string"
+        },
+        "base_n": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "content": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "base_n",
+        "content"
+      ],
+      "type": "object"
+    },
+    "ArtifactSavedResult": {
+      "properties": {
+        "artifact_id": {
+          "type": "string"
+        },
+        "n": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "n"
+      ],
+      "type": "object"
+    },
     "ArtifactSummary": {
       "properties": {
         "artifact_id": {
@@ -342,7 +408,15 @@
         "artifact_id": {
           "type": "string"
         },
+        "author": {
+          "description": "`user` when the user saved this version in the app; absent for the model's.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "message_id": {
+          "description": "Empty for a user edit made before the chat had a message.",
           "type": "string"
         },
         "n": {
@@ -1678,6 +1752,13 @@
     "CreateParams": {
       "properties": {
         "agent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artifact_kind": {
+          "description": "A Chat made around one artifact the user edits (`document`, `slides`, `sheet`):\nthe app opens it as a workspace (chat beside the editor). Kept with the session.",
           "type": [
             "string",
             "null"
@@ -3881,6 +3962,11 @@
     },
     "McpServerInfo": {
       "properties": {
+        "authed": {
+          "default": false,
+          "description": "An OAuth token is stored for this remote server.",
+          "type": "boolean"
+        },
         "error": {
           "type": [
             "string",
@@ -3896,10 +3982,24 @@
         "status": {
           "$ref": "#/$defs/McpStatus"
         },
+        "target": {
+          "description": "The URL, or the command line (never env values or headers).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "tools": {
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
+        },
+        "transport": {
+          "description": "`\"stdio\"` or `\"http\"` (absent when the definition is invalid).",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -7128,6 +7228,13 @@
           "default": false,
           "type": "boolean"
         },
+        "artifact_kind": {
+          "description": "Set for a Docs/Slides/Sheets workspace chat (`session.create` `artifact_kind`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "code_execution": {
           "default": false,
           "description": "Per-chat provider code execution toggle (D35).",
@@ -7311,6 +7418,13 @@
         "archived": {
           "default": false,
           "type": "boolean"
+        },
+        "artifact_kind": {
+          "description": "Set for a Docs/Slides/Sheets workspace chat (`session.create` `artifact_kind`).",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "kind": {
           "$ref": "#/$defs/SessionKind"

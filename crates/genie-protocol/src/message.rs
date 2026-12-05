@@ -190,6 +190,9 @@ pub struct SessionSummary {
     pub workspace_id: Option<String>,
     /// RFC 3339.
     pub updated_at: String,
+    /// Set for a Docs/Slides/Sheets workspace chat (`session.create` `artifact_kind`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_kind: Option<String>,
 }
 
 /// Full session record (`session.get`).

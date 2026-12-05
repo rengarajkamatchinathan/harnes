@@ -239,6 +239,8 @@ methods! {
     McpRemove = "mcp.remove", Request, false, mcp::McpRemoveParams => Empty;
     McpSetEnabled = "mcp.set_enabled", Request, false, mcp::McpSetEnabledParams => Empty;
     McpAuthStart = "mcp.auth.start", Request, false, mcp::NameParams => mcp::AuthUrlResult;
+    /// Sign out of a remote server: forget its OAuth tokens and reconnect.
+    McpAuthClear = "mcp.auth.clear", Request, false, mcp::NameParams => Empty;
     McpLogs = "mcp.logs", Request, false, mcp::McpLogsParams => mcp::LinesResult;
     McpTools = "mcp.tools", Request, false, mcp::NameParams => mcp::McpItemsResult;
     McpResources = "mcp.resources", Request, false, mcp::NameParams => mcp::McpItemsResult;
@@ -264,6 +266,8 @@ methods! {
     ArtifactList = "artifact.list", Request, false, project::ArtifactListParams => project::ArtifactListResult;
     ArtifactGet = "artifact.get", Request, false, project::ArtifactGetParams => project::ArtifactGetResult;
     ArtifactRecent = "artifact.recent", Request, false, project::ArtifactRecentParams => project::ArtifactRecentResult;
+    ArtifactCreate = "artifact.create", Request, false, project::ArtifactCreateParams => project::ArtifactSavedResult;
+    ArtifactSave = "artifact.save", Request, false, project::ArtifactSaveParams => project::ArtifactSavedResult;
     MemoryList = "memory.list", Request, false, project::MemoryScopeParams => project::MemoryListResult;
     MemoryUpdate = "memory.update", Request, false, project::MemoryUpdateParams => Empty;
     MemoryDelete = "memory.delete", Request, false, project::MemoryIdParams => Empty;

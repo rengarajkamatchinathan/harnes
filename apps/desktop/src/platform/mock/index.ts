@@ -185,6 +185,10 @@ const now = () => new Date().toISOString();
 
 export function createMockPlatform(opts: MockOptions = {}): Platform & { sessions: Map<string, MockSession>; emit: (m: HostMessage) => void; notifications: { title: string; body?: string }[] } {
   const notifications: { title: string; body?: string }[] = [];
+  /** Artifacts by id: the card and every version (seeded ones repeat their content). */
+  const arts = new Map<string, { card: ArtifactCard; versions: { content: string; user: boolean }[] }>(
+    (opts.artifacts ?? []).map(({ content, ...card }) => [card.artifact_id, { card, versions: Array.from({ length: card.latest_n }, () => ({ content: content ?? "", user: false })) }]),
+  );
   const tick = opts.tickMs ?? 18;
   const sessions = new Map<string, MockSession>();
   let listener: ((m: HostMessage) => void) | null = null;
@@ -342,8 +346,8 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
   };
 
   function summary(s: MockSession): SessionSummary {
-    const { session_id, kind, title, status, updated_at, pinned, archived, project_id, workspace_id } = s.info;
-    return { session_id, kind, title, status, updated_at, pinned, archived, project_id, workspace_id };
+    const { session_id, kind, title, status, updated_at, pinned, archived, project_id, workspace_id, artifact_kind } = s.info;
+    return { session_id, kind, title, status, updated_at, pinned, archived, project_id, workspace_id, ...(artifact_kind ? { artifact_kind } : {}) };
   }
 
   function publish(s: MockSession, event: SessionEvent, durable = true, turn_id?: string) {
@@ -634,6 +638,13 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
     return s;
   }
 
+  const mcpServers: { name: string; scope: string; status: string; tools: number; transport: string; target: string; authed: boolean }[] = [
+    { name: "files", scope: "user", status: "connected", tools: 4, transport: "stdio", target: "npx -y @modelcontextprotocol/server-filesystem ~/notes", authed: false },
+  ];
+  const mcpChanged = (name: string) => {
+    const x = mcpServers.find((m) => m.name === name);
+    if (workspaceOn) notify("mcp.status", { name, status: x?.status ?? "disabled" });
+  };
   const handlers: Record<string, (p: Record<string, any>) => unknown> = {
     "workspace.subscribe": () => {
       workspaceOn = true;
@@ -651,7 +662,7 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
       }
       const id = uid("ses");
       const s: MockSession = {
-        info: { session_id: id, kind: p.kind ?? "chat", model: p.model, effort: p.effort ?? null, mode: p.mode ?? "default", head_seq: 0, status: "idle", created_at: now(), updated_at: now(), incognito: !!p.incognito, project_id: p.project_id ?? null, workspace_id: p.workspace_path ?? null, title: null, web_search: p.web_search ?? true, code_execution: p.code_execution ?? false },
+        info: { session_id: id, kind: p.kind ?? "chat", model: p.model, effort: p.effort ?? null, mode: p.mode ?? "default", head_seq: 0, status: "idle", created_at: now(), updated_at: now(), incognito: !!p.incognito, project_id: p.project_id ?? null, workspace_id: p.workspace_path ?? null, title: null, web_search: p.web_search ?? true, code_execution: p.code_execution ?? false, ...(p.kind !== "code" && ["document", "slides", "sheet"].includes(p.artifact_kind) ? { artifact_kind: p.artifact_kind } : {}) },
         events: [],
         messages: [],
         subscribed: false,
@@ -894,7 +905,45 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
         }),
       };
     },
-    "mcp.list": () => ({ servers: [{ name: "files", scope: "user", status: "connected", tools: 4 }] }),
+    "mcp.list": () => ({ servers: mcpServers.map((x) => ({ ...x })) }),
+    "mcp.add": (p) => {
+      const c = p.config as { type?: string; url?: string; command?: string; args?: string[] };
+      const http = c.type === "http";
+      const target = http ? (c.url ?? "") : [c.command ?? "", ...(c.args ?? [])].join(" ");
+      const row = { name: p.name as string, scope: (p.scope as string) ?? "user", status: http ? "needs_auth" : "connected", tools: http ? 0 : 3, transport: http ? "http" : "stdio", target, authed: false };
+      const i = mcpServers.findIndex((x) => x.name === p.name);
+      if (i >= 0) mcpServers[i] = row;
+      else mcpServers.push(row);
+      mcpChanged(p.name as string);
+      return {};
+    },
+    "mcp.remove": (p) => {
+      const i = mcpServers.findIndex((x) => x.name === p.name);
+      if (i < 0) throw new Error(`no MCP server \`${p.name}\` in that scope`);
+      mcpServers.splice(i, 1);
+      mcpChanged(p.name as string);
+      return {};
+    },
+    "mcp.set_enabled": (p) => {
+      const x = mcpServers.find((s) => s.name === p.name);
+      if (x && !p.session_id) x.status = p.enabled ? (x.transport === "http" && !x.authed ? "needs_auth" : "connected") : "disabled";
+      mcpChanged(p.name as string);
+      return {};
+    },
+    "mcp.auth.start": (p) => {
+      const x = mcpServers.find((s) => s.name === p.name);
+      if (x) Object.assign(x, { status: "connected", authed: true, tools: 6 });
+      mcpChanged(p.name as string);
+      return { auth_url: `https://auth.example.test/authorize?server=${encodeURIComponent(p.name)}` };
+    },
+    "mcp.auth.clear": (p) => {
+      const x = mcpServers.find((s) => s.name === p.name);
+      if (x) Object.assign(x, { status: "needs_auth", authed: false, tools: 0 });
+      mcpChanged(p.name as string);
+      return {};
+    },
+    "mcp.logs": (p) => ({ lines: [`[${p.name}] started`, `[${p.name}] initialize ok`] }),
+    "mcp.tools": (p) => ({ items: p.name === "files" ? ["read_file", "write_file", "list_dir", "search"].map((n) => ({ name: n, model_name: `mcp__files__${n}`, description: `${n.replace("_", " ")}` })) : [] }),
     "mcp.resources": (p) => ({ items: p.name === "files" ? [{ uri: "file:///notes/todo.md", name: "todo.md", mimeType: "text/markdown" }, { uriTemplate: "file:///{path}", name: "any file" }] : [] }),
     "mcp.prompts": (p) => ({ items: p.name === "files" ? [{ name: "summarize", description: "Summarize a file", arguments: [{ name: "path", required: true }, { name: "style" }] }] : [] }),
     "mcp.resource.read": (p) => {
@@ -1019,20 +1068,47 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
     "doctor.run": () => ({ checks: [{ id: "daemon", status: "ok", detail: "mock engine" }] }),
     "diagnostics.collect": () => ({ text: "mock diagnostics" }),
     "artifact.list": (p) => ({
-      artifacts: (opts.artifacts ?? [])
-        .filter((a) => a.session_id === p.session_id)
-        .map((a) => ({ artifact_id: a.artifact_id, title: a.title, type: a.type, versions: Array.from({ length: a.latest_n }, (_, i) => i + 1) })),
+      artifacts: [...arts.values()]
+        .filter((a) => a.card.session_id === p.session_id)
+        .map((a) => ({ artifact_id: a.card.artifact_id, title: a.card.title, type: a.card.type, versions: a.versions.map((_, i) => i + 1) })),
     }),
     "artifact.get": (p) => {
-      const a = (opts.artifacts ?? []).find((x) => x.artifact_id === p.artifact_id && p.n >= 1 && p.n <= x.latest_n);
-      if (!a) throw err("not_found", "artifact version not found");
-      return { title: a.title, type: a.type, content: a.content ?? "" };
+      const a = arts.get(p.artifact_id);
+      const v = a?.versions[p.n - 1];
+      if (!a || !v) throw err("not_found", "artifact version not found");
+      return { title: a.card.title, type: a.card.type, content: v.content };
     },
     "artifact.recent": (p) => {
       const q = String(p.query ?? "").toLowerCase();
       const offset = Number(p.offset ?? 0);
-      const all = [...(opts.artifacts ?? [])].filter((a) => !q || a.title.toLowerCase().includes(q)).sort((a, b) => b.updated - a.updated);
-      return { artifacts: all.slice(offset, offset + Number(p.limit ?? 60)).map(({ content: _c, ...card }) => card) };
+      const all = [...arts.values()].map((a) => a.card).filter((a) => !q || a.title.toLowerCase().includes(q)).sort((a, b) => b.updated - a.updated);
+      return { artifacts: all.slice(offset, offset + Number(p.limit ?? 60)) };
+    },
+    "artifact.create": (p) => {
+      if (!["document", "slides", "sheet"].includes(p.type)) throw err("invalid_params", `the app creates document, slides, sheet artifacts, not \`${p.type}\``, -32602);
+      if (!sessions.has(p.session_id)) throw err("not_found", "session not found", -32004);
+      const id = uid("art");
+      const t = Date.now();
+      const empty = p.type === "slides" ? '{\n  "v": 1,\n  "slides": []\n}' : p.type === "sheet" ? '{\n  "v": 1,\n  "sheets": [\n    {\n      "name": "Sheet1",\n      "cells": {}\n    }\n  ]\n}\n' : "";
+      arts.set(id, { card: { artifact_id: id, session_id: p.session_id, session_title: null, type: p.type, title: String(p.title || "Untitled").trim(), latest_n: 1, created: t, updated: t }, versions: [{ content: p.content ?? empty, user: true }] });
+      return { artifact_id: id, n: 1 };
+    },
+    "artifact.save": (p) => {
+      const a = arts.get(p.artifact_id);
+      if (!a) throw err("not_found", "artifact not found", -32004);
+      if (p.base_n !== a.versions.length) throw err("conflict", `artifact changed: version ${a.versions.length} is newer than ${p.base_n}`, -32005);
+      if (a.card.type !== "document") {
+        try {
+          JSON.parse(p.content);
+        } catch (e) {
+          throw err("invalid_params", `the ${a.card.type} JSON is not valid: ${(e as Error).message}`, -32602);
+        }
+      }
+      const last = a.versions[a.versions.length - 1];
+      if (last?.user) last.content = p.content;
+      else a.versions.push({ content: p.content, user: true });
+      a.card = { ...a.card, latest_n: a.versions.length, updated: Date.now() };
+      return { artifact_id: a.card.artifact_id, n: a.versions.length };
     },
     // `?mockBrowser` in the browser preview pretends Chrome is installed (pane screenshots).
     "browser.status": () => ({

@@ -258,6 +258,7 @@ export function Sidebar({ hidden = false }: { hidden?: boolean }) {
         <NavRow icon="search" label={t("sidebar.search")} onClick={() => setSearch(true)} badge={<kbd className="nav-row__kbd">{modKey()}K</kbd>} />
         {ui.mode === "chat" && <NavRow icon="projects" label={t("sidebar.projects")} onClick={() => app.setUi({ view: "project", activeProject: null, activeSession: null })} active={ui.view === "project" && !ui.activeProject} />}
         <NavRow icon="artifacts" label={t("sidebar.artifacts")} onClick={() => app.setUi({ view: "artifacts", activeSession: null })} active={ui.view === "artifacts"} />
+        <NavRow icon="plug" label={t("sidebar.connectors")} onClick={() => app.setUi({ view: "connectors", activeSession: null })} active={ui.view === "connectors"} />
         <NavRow icon="customize" label={t("sidebar.customize")} onClick={() => app.openDeepLink("genie://settings/general")} />
         <Menu
           label={t("sidebar.more")}
@@ -265,7 +266,6 @@ export function Sidebar({ hidden = false }: { hidden?: boolean }) {
           items={[
             { id: "settings", label: t("sidebar.settings"), icon: "settings", shortcut: isMac() ? "⌘," : "Ctrl+,", onSelect: () => app.setUi({ view: "settings" }) },
             { id: "usage", label: t("settings.section.usage"), icon: "chart", onSelect: go("usage") },
-            { id: "connectors", label: t("settings.section.connectors"), icon: "plug", onSelect: go("connectors") },
             { id: "handoff", label: t("handoff.open"), icon: "download", separatorBefore: true, onSelect: () => app.pickHandoffFile?.() },
             { id: "developer", label: t("settings.section.developer"), icon: "code", onSelect: go("developer") },
           ]}
@@ -538,6 +538,8 @@ function SessionRow({ s, app, code, fresh, hint, tip }: { s: SessionSummary; app
   const renameDone = useRef(false);
   const active = app.ui.view === "main" && app.ui.activeSession === s.session_id;
   const untitled = code ? t("sidebar.untitledSession") : t("sidebar.untitled");
+  // Docs/Slides/Sheets chats show what they make.
+  const wsKind = app.workspaceKind(s.session_id);
   const ago = shortAgo(s.updated_at, useMinute());
 
   const startRename = () => {
@@ -626,6 +628,11 @@ function SessionRow({ s, app, code, fresh, hint, tip }: { s: SessionSummary; app
           {STATUS_TONE[s.status] && (
             <span className="sidebar__mark">
               <span className={`dot ${STATUS_TONE[s.status]}`} aria-label={s.status} />
+            </span>
+          )}
+          {wsKind && (
+            <span className="sidebar__kind" aria-label={t(`artifacts.type.${wsKind}`)}>
+              <Icon name={wsKind} size={13} />
             </span>
           )}
           <span className="sidebar__title">{s.title || untitled}</span>

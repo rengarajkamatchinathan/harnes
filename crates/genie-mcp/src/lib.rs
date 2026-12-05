@@ -10,7 +10,8 @@
 //!   resources / prompts.
 //! * [`manager`]: one server per name shared by sessions; collision-free tool names.
 //! * [`handler`]: elicitation and sampling as ports (+ ask builders, sampling budget).
-//! * [`auth`]: OAuth as a port (`needs_auth`).
+//! * [`auth`]: OAuth as a port (`needs_auth`); [`oauth`]: the OAuth 2.1 implementation
+//!   (discovery, dynamic registration, PKCE loopback sign-in, refresh).
 //! * [`result`]: results → parts, with their [`result::TaintSource`] (06 §5.5, 08 §2.2).
 //!
 //! Dependency rule (01 §2.1 rule 3): this crate depends on `genie-protocol`, plus the leaf
@@ -25,6 +26,7 @@ pub mod handler;
 pub mod logs;
 pub mod manager;
 pub mod naming;
+pub mod oauth;
 pub mod result;
 pub mod schema;
 pub mod server;

@@ -108,6 +108,7 @@ export interface Requests {
   "mcp.remove": { params: T.McpRemoveParams; result: T.Empty };
   "mcp.set_enabled": { params: T.McpSetEnabledParams; result: T.Empty };
   "mcp.auth.start": { params: T.NameParams; result: T.AuthUrlResult };
+  "mcp.auth.clear": { params: T.NameParams; result: T.Empty };
   "mcp.logs": { params: T.McpLogsParams; result: T.LinesResult };
   "mcp.tools": { params: T.NameParams; result: T.McpItemsResult };
   "mcp.resources": { params: T.NameParams; result: T.McpItemsResult };
@@ -130,6 +131,8 @@ export interface Requests {
   "artifact.list": { params: T.ArtifactListParams; result: T.ArtifactListResult };
   "artifact.get": { params: T.ArtifactGetParams; result: T.ArtifactGetResult };
   "artifact.recent": { params: T.ArtifactRecentParams; result: T.ArtifactRecentResult };
+  "artifact.create": { params: T.ArtifactCreateParams; result: T.ArtifactSavedResult };
+  "artifact.save": { params: T.ArtifactSaveParams; result: T.ArtifactSavedResult };
   "memory.list": { params: T.MemoryScopeParams; result: T.MemoryListResult };
   "memory.update": { params: T.MemoryUpdateParams; result: T.Empty };
   "memory.delete": { params: T.MemoryIdParams; result: T.Empty };
@@ -295,6 +298,7 @@ export const METHODS: readonly { name: string; direction: MethodDirection; needs
   { name: "mcp.remove", direction: "request", needsLease: false },
   { name: "mcp.set_enabled", direction: "request", needsLease: false },
   { name: "mcp.auth.start", direction: "request", needsLease: false },
+  { name: "mcp.auth.clear", direction: "request", needsLease: false },
   { name: "mcp.logs", direction: "request", needsLease: false },
   { name: "mcp.tools", direction: "request", needsLease: false },
   { name: "mcp.resources", direction: "request", needsLease: false },
@@ -317,6 +321,8 @@ export const METHODS: readonly { name: string; direction: MethodDirection; needs
   { name: "artifact.list", direction: "request", needsLease: false },
   { name: "artifact.get", direction: "request", needsLease: false },
   { name: "artifact.recent", direction: "request", needsLease: false },
+  { name: "artifact.create", direction: "request", needsLease: false },
+  { name: "artifact.save", direction: "request", needsLease: false },
   { name: "memory.list", direction: "request", needsLease: false },
   { name: "memory.update", direction: "request", needsLease: false },
   { name: "memory.delete", direction: "request", needsLease: false },
@@ -376,9 +382,11 @@ export class GenieClient {
     list: (params: T.CwdParams): Promise<T.AgentListResult> => this.t.request("agents.list", params) as Promise<T.AgentListResult>,
   };
   readonly artifact = {
+    create: (params: T.ArtifactCreateParams): Promise<T.ArtifactSavedResult> => this.t.request("artifact.create", params) as Promise<T.ArtifactSavedResult>,
     get: (params: T.ArtifactGetParams): Promise<T.ArtifactGetResult> => this.t.request("artifact.get", params) as Promise<T.ArtifactGetResult>,
     list: (params: T.ArtifactListParams): Promise<T.ArtifactListResult> => this.t.request("artifact.list", params) as Promise<T.ArtifactListResult>,
     recent: (params: T.ArtifactRecentParams): Promise<T.ArtifactRecentResult> => this.t.request("artifact.recent", params) as Promise<T.ArtifactRecentResult>,
+    save: (params: T.ArtifactSaveParams): Promise<T.ArtifactSavedResult> => this.t.request("artifact.save", params) as Promise<T.ArtifactSavedResult>,
   };
   readonly blob = {
     get: (params: T.BlobGetParams): Promise<T.BlobGetResult> => this.t.request("blob.get", params) as Promise<T.BlobGetResult>,
@@ -489,6 +497,7 @@ export class GenieClient {
   readonly mcp = {
     add: (params: T.McpAddParams): Promise<T.Empty> => this.t.request("mcp.add", params) as Promise<T.Empty>,
     auth: {
+      clear: (params: T.NameParams): Promise<T.Empty> => this.t.request("mcp.auth.clear", params) as Promise<T.Empty>,
       start: (params: T.NameParams): Promise<T.AuthUrlResult> => this.t.request("mcp.auth.start", params) as Promise<T.AuthUrlResult>,
     },
     list: (params: T.CwdParams): Promise<T.McpListResult> => this.t.request("mcp.list", params) as Promise<T.McpListResult>,

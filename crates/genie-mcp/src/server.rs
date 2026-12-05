@@ -332,12 +332,33 @@ impl McpServer {
 
     pub fn info(&self) -> McpServerInfo {
         let s = self.inner.status.borrow().clone();
+        let cfg = self.inner.config.as_ref().ok();
         McpServerInfo {
             name: self.inner.name.clone(),
             status: s.status,
             scope: self.inner.scope.to_config_scope(),
             tools: u32::try_from(self.tools().len()).unwrap_or(u32::MAX),
             error: s.error,
+            transport: cfg.map(|c| c.transport().to_string()),
+            target: cfg.map(ServerConfig::target),
+            authed: self.auth_key().is_some_and(|k| self.inner.rt.auth.has_token(&k)),
+        }
+    }
+
+    /// The OAuth token key of a remote server.
+    pub fn auth_key(&self) -> Option<AuthKey> {
+        match &self.inner.config {
+            Ok(ServerConfig::Http { url, .. }) => Some(AuthKey::new(&self.inner.name, url)),
+            _ => None,
+        }
+    }
+
+    /// Sign out: forget the stored OAuth tokens and reconnect (which then reports
+    /// `needs_auth` if the server requires sign-in).
+    pub fn sign_out(&self) {
+        if let Some(k) = self.auth_key() {
+            self.inner.rt.auth.forget(&k);
+            self.restart();
         }
     }
 
@@ -399,14 +420,35 @@ impl McpServer {
 
     /// `mcp.auth`: the URL to open for interactive authorisation.
     pub async fn authorize(&self) -> Result<String, McpError> {
-        let Ok(ServerConfig::Http { url, .. }) = &self.inner.config else {
+        let Ok(ServerConfig::Http { url, oauth, .. }) = &self.inner.config else {
             return Err(McpError::Config("only remote servers use OAuth".into()));
         };
         let challenge = self.inner.challenge.read().ok().and_then(|c| c.clone());
+        let client = match oauth {
+            None => None,
+            Some(o) => Some(crate::auth::OAuthClient {
+                client_id: o.client_id.clone(),
+                client_secret: match &o.client_secret {
+                    Some(s) => Some(
+                        self.inner
+                            .rt
+                            .secrets
+                            .resolve(s)
+                            .map_err(McpError::Config)?,
+                    ),
+                    None => None,
+                },
+                scopes: o.scopes.clone(),
+            }),
+        };
         self.inner
             .rt
             .auth
-            .begin(&AuthKey::new(&self.inner.name, url), challenge.as_deref())
+            .begin_with(
+                &AuthKey::new(&self.inner.name, url),
+                challenge.as_deref(),
+                client,
+            )
             .await
             .map_err(McpError::Transport)
     }

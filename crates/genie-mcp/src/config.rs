@@ -1,7 +1,8 @@
 //! Server definitions: Claude-compatible `mcpServers` entries (06 §7, D30).
 //!
 //! `{command, args?, env?, cwd?}` (stdio, `type` optional or `"stdio"`) or
-//! `{type: "http", url, headers?}` (Streamable HTTP). `type: "sse"` is the legacy transport,
+//! `{type: "http", url, headers?, oauth?}` (Streamable HTTP; `oauth` is a pre-registered
+//! client `{clientId, clientSecret?, scopes?}` for servers without dynamic registration). `type: "sse"` is the legacy transport,
 //! recognised but not implemented (used only if a server reports it; see README gaps).
 //! Reading the settings files and trust/definition-hash approval belong to `genie-config`;
 //! this module parses one entry and merges scopes (later scope wins per name).
@@ -48,7 +49,52 @@ pub enum ServerConfig {
         url: String,
         /// Values may be keychain references; resolved per request by a [`SecretResolver`].
         headers: BTreeMap<String, String>,
+        oauth: Option<OAuthConfig>,
     },
+}
+
+/// A pre-registered OAuth client. `client_secret` may be a keychain reference, resolved
+/// by the [`SecretResolver`] when sign-in starts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OAuthConfig {
+    pub client_id: String,
+    pub client_secret: Option<String>,
+    pub scopes: Vec<String>,
+}
+
+impl OAuthConfig {
+    fn from_value(v: &Value) -> Result<Option<OAuthConfig>, McpError> {
+        let obj = match v {
+            Value::Null => return Ok(None),
+            Value::Object(o) => o,
+            _ => return Err(McpError::Config("`oauth` must be an object".into())),
+        };
+        let Some(client_id) = str_field(obj, "clientId")?.filter(|s| !s.trim().is_empty())
+        else {
+            return Ok(None);
+        };
+        let scopes = match obj.get("scopes") {
+            Some(Value::String(s)) => s.split_whitespace().map(String::from).collect(),
+            _ => str_list(obj, "scopes")?,
+        };
+        Ok(Some(OAuthConfig {
+            client_id,
+            client_secret: str_field(obj, "clientSecret")?.filter(|s| !s.is_empty()),
+            scopes,
+        }))
+    }
+
+    fn to_value(&self) -> Value {
+        let mut m = Map::new();
+        m.insert("clientId".into(), self.client_id.clone().into());
+        if let Some(s) = &self.client_secret {
+            m.insert("clientSecret".into(), s.clone().into());
+        }
+        if !self.scopes.is_empty() {
+            m.insert("scopes".into(), self.scopes.clone().into());
+        }
+        Value::Object(m)
+    }
 }
 
 impl ServerConfig {
@@ -77,6 +123,10 @@ impl ServerConfig {
                 Ok(ServerConfig::Http {
                     url,
                     headers: str_map(obj, "headers")?,
+                    oauth: match obj.get("oauth") {
+                        Some(v) => OAuthConfig::from_value(v)?,
+                        None => None,
+                    },
                 })
             }
             Some("sse") => Err(McpError::Config(
@@ -110,11 +160,21 @@ impl ServerConfig {
                 }
                 Value::Object(m)
             }
-            ServerConfig::Http { url, headers } => serde_json::json!({
-                "type": "http",
-                "url": url,
-                "headers": headers,
-            }),
+            ServerConfig::Http {
+                url,
+                headers,
+                oauth,
+            } => {
+                let mut v = serde_json::json!({
+                    "type": "http",
+                    "url": url,
+                    "headers": headers,
+                });
+                if let (Some(o), Some(m)) = (oauth, v.as_object_mut()) {
+                    m.insert("oauth".into(), o.to_value());
+                }
+                v
+            }
         }
     }
 
@@ -128,6 +188,26 @@ impl ServerConfig {
 
     pub fn is_remote(&self) -> bool {
         matches!(self, ServerConfig::Http { .. })
+    }
+
+    /// `"stdio"` or `"http"`.
+    pub fn transport(&self) -> &'static str {
+        match self {
+            ServerConfig::Stdio { .. } => "stdio",
+            ServerConfig::Http { .. } => "http",
+        }
+    }
+
+    /// What the server points at, for display: the URL, or the command line. Env values
+    /// and headers (where secrets live) are never included.
+    pub fn target(&self) -> String {
+        match self {
+            ServerConfig::Stdio { command, args, .. } => std::iter::once(command.as_str())
+                .chain(args.iter().map(String::as_str))
+                .collect::<Vec<_>>()
+                .join(" "),
+            ServerConfig::Http { url, .. } => url.clone(),
+        }
     }
 }
 
@@ -233,6 +313,21 @@ mod tests {
         )
         .unwrap();
         assert!(h.is_remote());
+        let o = ServerConfig::from_value(&json!({
+            "type": "http", "url": "https://x/mcp",
+            "oauth": {"clientId": "abc", "scopes": "read write"}
+        }))
+        .unwrap();
+        let ServerConfig::Http { oauth: Some(ref oc), .. } = o else {
+            panic!("oauth parsed")
+        };
+        assert_eq!(oc.client_id, "abc");
+        assert_eq!(oc.scopes, vec!["read", "write"]);
+        assert_eq!(
+            ServerConfig::from_value(&o.to_value()).unwrap(),
+            o,
+            "oauth round-trips"
+        );
         assert!(ServerConfig::from_value(&json!({"type": "sse", "url": "https://x"})).is_err());
         assert!(ServerConfig::from_value(&json!({"args": []})).is_err());
         assert!(ServerConfig::from_value(&json!({"type": "http", "url": "file:///x"})).is_err());

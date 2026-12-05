@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { layoutFor, ShellContext, useWindowWidth, type ShellState } from "./shell";
+import { layoutFor, ShellContext, useWindowWidth, workspaceLayout, type ShellState } from "./shell";
 import { applyAppearance, Banner, Button, Card, Dialog, Icon, Input } from "@genie/ui";
 import { GenieMark } from "./GenieMark";
 import { t } from "../i18n";
@@ -15,6 +15,8 @@ import { stepZoom } from "./settings/schema";
 import { FirstRun } from "./FirstRun";
 import { ProjectPage, ProjectsPage } from "./ProjectPage";
 import { ArtifactsPage } from "./ArtifactsPage";
+import { ArtifactWorkspace } from "./workspace/ArtifactWorkspace";
+import { ConnectorsPage } from "./connectors/ConnectorsPage";
 import { CodeProjectPage } from "./code/CodeProjectPage";
 import { EnvironmentDialogs } from "./code/Environments";
 import { MASCOT_KEY, toggledMascot } from "./code/mascots";
@@ -160,8 +162,12 @@ function Shell() {
       app.pickHandoffFile = null;
     };
   }, [app, handoffImport.open]);
-  const { panelShown, detailsShown } = dockState(ui);
-  const panelPill = ui.view !== "project" && ui.view !== "handoff" && ui.view !== "artifacts" && ui.panelOpen && ui.panelMinimized;
+  // A Docs/Slides/Sheets chat on a wide window: chat on the left, the editor filling the rest.
+  const workspace = ui.view === "main" && workspaceLayout(width, app.workspaceKind(ui.activeSession));
+  const dock = dockState(ui);
+  const panelShown = dock.panelShown && !workspace;
+  const detailsShown = dock.detailsShown && !workspace;
+  const panelPill = !workspace && ui.view !== "project" && ui.view !== "handoff" && ui.view !== "artifacts" && ui.view !== "connectors" && ui.panelOpen && ui.panelMinimized;
   const pillTab = activeTab(ui);
   const { narrow, overlay, panelWidth, panelMax, sidebarMax } = layoutFor(width, { sidebarWidth: ui.sidebarWidth, panelOpen: panelShown, panelWidth: ui.panelWidth, detailsOpen: detailsShown });
   const [drawerOpen, setDrawer] = useState(false);
@@ -210,7 +216,7 @@ function Shell() {
   const panelExpanded = panelShown && !!ui.panelMaxed && openTabs(ui).includes(ui.panelMaxed);
   const split = (panelShown || detailsShown) && !narrow && !panelExpanded;
   const dockW = [panelShown && "var(--panel-w)", detailsShown && "300px"].filter(Boolean).join(" + ") || "0px";
-  const cls = ["shell", split ? "shell--split" : "", panelExpanded ? "shell--panel-max" : "", overlay ? "shell--overlay" : ui.sidebarCollapsed ? "shell--collapsed" : "", overlay && drawerOpen ? "shell--drawer" : "", narrow ? "shell--narrow" : ""].filter(Boolean).join(" ");
+  const cls = ["shell", split ? "shell--split" : "", panelExpanded ? "shell--panel-max" : "", overlay ? "shell--overlay" : ui.sidebarCollapsed ? "shell--collapsed" : "", overlay && drawerOpen ? "shell--drawer" : "", narrow ? "shell--narrow" : "", workspace ? "shell--workspace" : ""].filter(Boolean).join(" ");
   return (
     <ShellContext.Provider value={shell}>
     <div className={cls} style={{ ["--sidebar-w" as string]: `${ui.sidebarWidth}px`, ["--panel-w" as string]: `${panelWidth}px`, ["--dock-w" as string]: `calc(${dockW})` }}>
@@ -250,10 +256,19 @@ function Shell() {
           <HandoffView />
         ) : ui.view === "artifacts" ? (
           <ArtifactsPage />
+        ) : ui.view === "connectors" ? (
+          <ConnectorsPage />
         ) : ui.view === "project" ? (
           ui.activeProject ? <ProjectPage id={ui.activeProject} /> : <ProjectsPage />
         ) : ui.view === "folder" && ui.mode === "code" ? (
           <CodeProjectPage key={ui.codeWorkspace} path={ui.codeWorkspace} />
+        ) : workspace && ui.activeSession ? (
+          <div className="wsplit">
+            <div className="wsplit__chat">
+              <ChatView key={ui.activeSession} id={ui.activeSession} />
+            </div>
+            <ArtifactWorkspace key={`ws:${ui.activeSession}`} sessionId={ui.activeSession} />
+          </div>
         ) : (
           <ChatView key={ui.activeSession ?? "new"} id={ui.activeSession} />
         )}

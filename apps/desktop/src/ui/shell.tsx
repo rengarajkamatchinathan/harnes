@@ -63,3 +63,11 @@ export function layoutFor(width: number, o: { sidebarWidth: number; panelOpen: b
   const sidebarMax = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, width - (o.panelOpen ? panelWidth : 0) - details - MIN_MAIN));
   return { narrow, overlay, panelWidth, panelMax, sidebarMax };
 }
+
+/** Docs/Slides/Sheets chats show chat + editor side by side from this window width up. */
+export const WORKSPACE_MIN = 1100;
+
+/** Whether a workspace chat gets the side-by-side layout (else its editor sits in the panel). */
+export function workspaceLayout(width: number, kind: string | null | undefined): boolean {
+  return !!kind && width >= WORKSPACE_MIN;
+}

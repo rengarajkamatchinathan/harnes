@@ -3,7 +3,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Mode, ProjectInfo } from "@genie/protocol";
 import { Banner, Button, Icon, IconButton, Menu, SearchMenu, type IconName, type MenuItem } from "@genie/ui";
-import { t } from "../../i18n";
+import { t, type MsgKey } from "../../i18n";
+import type { ArtifactKind } from "../../state/app";
 import { drivenElsewhere } from "../../state/sessionModel";
 import type { MessageView } from "../../state/sessionModel";
 import { useApp, useSession } from "../context";
@@ -366,6 +367,8 @@ function SessionView({ id }: { id: string }) {
   const code = info?.kind === "code";
   const [rewind, setRewind] = useState<MessageView | null>(null);
   const [now, setNow] = useState(Date.now());
+  const wsKind = app.workspaceKind(id);
+  const [seed, setSeed] = useState<{ text: string; n: number } | undefined>();
   const elsewhere = drivenElsewhere(m, app.selfId);
 
   // Retry countdown.
@@ -498,6 +501,8 @@ function SessionView({ id }: { id: string }) {
 
       {store.loading && !m.messages.length ? (
         <div className="chat__empty muted">{t("common.loading")}</div>
+      ) : wsKind && !m.messages.length ? (
+        <WorkspaceHero kind={wsKind} onIdea={(text) => setSeed({ text, n: (seed?.n ?? 0) + 1 })} />
       ) : (
         <Transcript store={store} compact={code} onRewind={code ? setRewind : undefined} lead={code ? <SessionLead sessionId={id} workspace={info?.workspace_id ?? null} onError={fail} /> : undefined} />
       )}
@@ -531,7 +536,7 @@ function SessionView({ id }: { id: string }) {
           />
         ))}
         <ContextBanner store={store} readOnly={!!elsewhere || m.leaseLost} />
-        <Composer store={store} readOnly={!!elsewhere || m.leaseLost} placeholder={code ? t("code.placeholder") : t("composer.placeholderReply")} />
+        <Composer store={store} seed={seed} readOnly={!!elsewhere || m.leaseLost} placeholder={code ? t("code.placeholder") : t("composer.placeholderReply")} />
         <div className="composer-foot">
           {!code && <span className="composer-foot__item composer-foot__note">{t("chat.disclaimer")}</span>}
           <span className="grow" />
@@ -597,4 +602,30 @@ function firstPrompt(messages: MessageView[]): string {
   const first = messages.find((x) => x.role === "user");
   const text = first?.parts.find((p) => p.kind === "text")?.text ?? "";
   return text.split("\n")[0].trim().slice(0, 80);
+}
+
+const WS_ICON: Record<ArtifactKind, IconName> = { document: "document", slides: "slides", sheet: "sheet" };
+
+/** The empty Docs/Slides/Sheets chat: what to do, and two starting ideas. */
+function WorkspaceHero({ kind, onIdea }: { kind: ArtifactKind; onIdea: (text: string) => void }) {
+  const ideas = [t(`ws.idea.${kind}.1` as MsgKey), t(`ws.idea.${kind}.2` as MsgKey)];
+  return (
+    <div className="ws-hero">
+      <span className="ws-hero__icon" aria-hidden>
+        <Icon name={WS_ICON[kind]} size={22} />
+      </span>
+      <h2 className="ws-hero__title">{t(`ws.hero.${kind}` as MsgKey)}</h2>
+      <p className="muted ws-hero__hint">{t(`ws.hero.${kind}Hint` as MsgKey)}</p>
+      <div className="ws-hero__ideas">
+        {ideas.map((text) => (
+          <button key={text} className="idea" onClick={() => onIdea(text)}>
+            <span className="idea__icon">
+              <Icon name="sparkle" />
+            </span>
+            {text}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }

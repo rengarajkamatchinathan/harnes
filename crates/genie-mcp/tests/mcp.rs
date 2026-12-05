@@ -546,6 +546,7 @@ fn http_cfg() -> ServerConfig {
     ServerConfig::Http {
         url: "https://mcp.example.test/mcp".into(),
         headers: BTreeMap::from([("X-Static".to_string(), "v".to_string())]),
+        oauth: None,
     }
 }
 

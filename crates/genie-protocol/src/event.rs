@@ -424,10 +424,14 @@ pub struct SessionCompacted {
 pub struct ArtifactVersioned {
     pub artifact_id: String,
     pub n: u32,
+    /// Empty for a user edit made before the chat had a message.
     pub message_id: String,
     #[serde(rename = "type")]
     pub artifact_type: String,
     pub title: String,
+    /// `user` when the user saved this version in the app; absent for the model's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

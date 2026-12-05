@@ -57,10 +57,12 @@ fn zip_err(e: zip::result::ZipError) -> StoreError {
     StoreError::Io(std::io::Error::other(e.to_string()))
 }
 
-/// File extension for an artifact type (D28's six types).
+/// File extension for an artifact type.
 fn artifact_ext(ty: &str) -> &'static str {
     match ty {
         "document" => "md",
+        "slides" => "slides.json",
+        "sheet" => "sheet.json",
         "code" => "txt",
         "svg" => "svg",
         "mermaid" => "mmd",
@@ -319,8 +321,14 @@ pub fn import_session(conn: &Connection, json: &Value) -> Result<Imported> {
             params![aid, sid, a.artifact.ty, a.artifact.title, a.artifact.created],
         )?;
         for v in &a.versions {
-            let Some(mid) = ids.get(&v.message_id) else {
-                continue;
+            // A version with no message (a user edit before the first message) stays so;
+            // one whose message is not in the export is skipped.
+            let mid = match &v.message_id {
+                None => None,
+                Some(m) => match ids.get(m) {
+                    Some(mid) => Some(mid),
+                    None => continue,
+                },
             };
             let blob = blob_ok(&v.blob_id)?;
             let content = v.content.clone().filter(|c| c != crate::export::REDACTED);
@@ -328,15 +336,16 @@ pub fn import_session(conn: &Connection, json: &Value) -> Result<Imported> {
                 continue; // sanitized or missing content
             }
             conn.execute(
-                "INSERT INTO artifact_version (artifact_id, n, message_id, content, blob_id, created)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO artifact_version (artifact_id, n, message_id, content, blob_id, created, author)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     aid,
                     v.n,
                     mid,
                     if blob.is_some() { None } else { content },
                     blob,
-                    v.created
+                    v.created,
+                    v.author.as_str()
                 ],
             )?;
         }

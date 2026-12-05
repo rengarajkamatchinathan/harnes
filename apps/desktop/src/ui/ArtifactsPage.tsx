@@ -9,15 +9,19 @@ import { useApp } from "./context";
 import { TitlebarControls } from "./Sidebar";
 import { useShell } from "./shell";
 import { ago } from "./code/gitLayout";
+import { ARTIFACT_KINDS, type ArtifactKind } from "../state/app";
+import { DeckThumb } from "./workspace/slides/SlidesEditor";
+import { parseWorkbook } from "./workspace/formats";
+import { colName, parseRef } from "./workspace/sheet/formula";
 
 const PAGE = 60;
 
 type Tab = "all" | "web" | "docs" | "code";
 const TABS: Tab[] = ["all", "web", "docs", "code"];
-const TAB_TYPES: Record<Exclude<Tab, "all">, string[]> = { web: ["html", "react", "svg"], docs: ["document", "mermaid"], code: ["code"] };
+const TAB_TYPES: Record<Exclude<Tab, "all">, string[]> = { web: ["html", "react", "svg"], docs: ["document", "slides", "sheet", "mermaid"], code: ["code"] };
 
 type IconName = Parameters<typeof Icon>[0]["name"];
-const TYPE_ICON: Record<string, IconName> = { html: "globe", react: "globe", svg: "image", document: "document", mermaid: "layers", code: "code" };
+const TYPE_ICON: Record<string, IconName> = { html: "globe", react: "globe", svg: "image", document: "document", slides: "slides", sheet: "sheet", mermaid: "layers", code: "code" };
 export const typeIcon = (type: string): IconName => TYPE_ICON[type] ?? "artifacts";
 export const typeLabel = (type: string) => (type in TYPE_ICON ? t(`artifacts.type.${type}` as MsgKey) : type);
 export const inTab = (type: string, tab: Tab) => tab === "all" || TAB_TYPES[tab].includes(type);
@@ -82,6 +86,8 @@ export function ArtifactsPage() {
       <div className="page">
         <div className="page__inner artifacts">
           <h1 className="projects__title">{t("sidebar.artifacts")}</h1>
+
+          <MakeNew app={app} />
 
           <div className="artifacts__bar">
             <div className="artifacts__tabs" role="tablist" aria-label={t("artifacts.tabs")}>
@@ -183,6 +189,8 @@ function ArtifactThumb({ app, card }: { app: App; card: ArtifactCard }) {
   const [scale, setScale] = useState(0.25);
   const [loaded, setLoaded] = useState(false);
   const [text, setText] = useState<string | null>(null);
+  // Slides and sheets draw their whole content (the first slide, the top of the grid).
+  const [full, setFull] = useState<string | null>(null);
   const live = card.type === "html" || card.type === "react";
   const url = app.platform.artifactUrl(card.artifact_id, card.latest_n);
   // A frame dropped offscreen fades in again when it comes back.
@@ -203,7 +211,11 @@ function ArtifactThumb({ app, card }: { app: App; card: ArtifactCard }) {
     let on = true;
     app.client.artifact
       .get({ artifact_id: card.artifact_id, n: card.latest_n })
-      .then((r) => on && setText((r.content ?? "").split("\n").slice(0, 24).join("\n")))
+      .then((r) => {
+        if (!on) return;
+        setFull(r.content ?? "");
+        setText((r.content ?? "").split("\n").slice(0, 24).join("\n"));
+      })
       .catch(() => on && setText(""));
     return () => {
       on = false;
@@ -228,6 +240,12 @@ function ArtifactThumb({ app, card }: { app: App; card: ArtifactCard }) {
         )
       ) : card.type === "svg" ? (
         near && <img className="artifacts__thumb-img" src={url} alt="" />
+      ) : card.type === "slides" && full ? (
+        <span className="artifacts__thumb-deck">
+          <DeckThumb content={full} />
+        </span>
+      ) : card.type === "sheet" && full ? (
+        <SheetThumb content={full} />
       ) : text ? (
         <pre className="artifacts__thumb-text">{text}</pre>
       ) : null}
@@ -236,6 +254,76 @@ function ArtifactThumb({ app, card }: { app: App; card: ArtifactCard }) {
           <Icon name={typeIcon(card.type)} size={22} />
         </span>
       ) : null}
+    </span>
+  );
+}
+
+const KIND_ICON: Record<ArtifactKind, IconName> = { document: "document", slides: "slides", sheet: "sheet" };
+
+/** "Make something new": start a Docs, Slides or Sheets workspace chat. */
+function MakeNew({ app }: { app: App }) {
+  const [busy, setBusy] = useState<ArtifactKind | null>(null);
+  const make = async (k: ArtifactKind) => {
+    setBusy(k);
+    try {
+      await app.createArtifactSession(k);
+    } catch (e) {
+      app.toast({ title: app.describeError(e), tone: "danger" });
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <section className="makenew" aria-label={t("artifacts.makeNew")}>
+      <h2 className="makenew__title">{t("artifacts.makeNew")}</h2>
+      <div className="makenew__row">
+        {ARTIFACT_KINDS.map((k) => (
+          <button key={k} className={`makenew__tile makenew__tile--${k}`} disabled={busy !== null} onClick={() => void make(k)}>
+            <span className="makenew__art" aria-hidden>
+              <Icon name={KIND_ICON[k]} size={26} />
+            </span>
+            <span className="makenew__text">
+              <strong>{t(`artifacts.new.${k}` as MsgKey)}</strong>
+              <span className="muted">{t(`artifacts.new.${k}Hint` as MsgKey)}</span>
+            </span>
+            {busy === k && <span className="g-spinner" />}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** The top-left of a sheet's grid, for its card. */
+function SheetThumb({ content }: { content: string }) {
+  const book = parseWorkbook(content);
+  if (typeof book === "string") return null;
+  const cells = book.sheets[0].cells;
+  const rows = 8;
+  const cols = 5;
+  const shown = (r: number, c: number) => {
+    const cell = cells[`${colName(c)}${r}`];
+    return cell ? (cell.f ? "ƒ" : String(cell.v ?? "")) : "";
+  };
+  const used = Object.keys(cells).some((k) => {
+    const p = parseRef(k);
+    return p && p.row <= rows && p.col <= cols;
+  });
+  return (
+    <span className="artifacts__thumb-sheet">
+      <table>
+        <tbody>
+          {Array.from({ length: rows }, (_, r) => (
+            <tr key={r}>
+              {Array.from({ length: cols }, (_, c) => (
+                <td key={c} className={cells[`${colName(c + 1)}${r + 1}`]?.bold ? "is-bold" : ""}>
+                  {used ? shown(r + 1, c + 1) : ""}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </span>
   );
 }

@@ -53,6 +53,18 @@ export interface ArtifactCard {
   updated: number;
 }
 
+/**
+ * `artifact.create`: a Docs/Slides/Sheets artifact the user starts in the app. `content`
+ * defaults to the type's empty form.
+ */
+export interface ArtifactCreateParams {
+  content?: string | null;
+  session_id: string;
+  title: string;
+  /** `document`, `slides` or `sheet`. */
+  type: string;
+}
+
 export interface ArtifactGetParams {
   artifact_id: string;
   n: number;
@@ -87,6 +99,21 @@ export interface ArtifactRecentResult {
   artifacts: ArtifactCard[];
 }
 
+/**
+ * `artifact.save`: the user's edit, made on version `base_n` (must be the newest, else
+ * `conflict`). Autosaves merge into the user's own newest version.
+ */
+export interface ArtifactSaveParams {
+  artifact_id: string;
+  base_n: number;
+  content: string;
+}
+
+export interface ArtifactSavedResult {
+  artifact_id: string;
+  n: number;
+}
+
 export interface ArtifactSummary {
   artifact_id: string;
   title: string;
@@ -97,6 +124,9 @@ export interface ArtifactSummary {
 
 export interface ArtifactVersioned {
   artifact_id: string;
+  /** `user` when the user saved this version in the app; absent for the model's. */
+  author?: string | null;
+  /** Empty for a user edit made before the chat had a message. */
   message_id: string;
   n: number;
   title: string;
@@ -512,6 +542,11 @@ export interface Cost {
 
 export interface CreateParams {
   agent?: string | null;
+  /**
+   * A Chat made around one artifact the user edits (`document`, `slides`, `sheet`):
+   * the app opens it as a workspace (chat beside the editor). Kept with the session.
+   */
+  artifact_kind?: string | null;
   /** Per-chat provider code execution toggle (D35; default off). */
   code_execution?: boolean | null;
   effort?: string | null;
@@ -1095,11 +1130,17 @@ export interface McpResourceReadParams {
 }
 
 export interface McpServerInfo {
+  /** An OAuth token is stored for this remote server. */
+  authed?: boolean;
   error?: string | null;
   name: string;
   scope: ConfigScope;
   status: McpStatus;
+  /** The URL, or the command line (never env values or headers). */
+  target?: string | null;
   tools: number;
+  /** `"stdio"` or `"http"` (absent when the definition is invalid). */
+  transport?: string | null;
 }
 
 export interface McpSetEnabledParams {
@@ -1836,6 +1877,8 @@ export interface SessionInfo {
   active_leaf_id?: string | null;
   agent?: string | null;
   archived?: boolean;
+  /** Set for a Docs/Slides/Sheets workspace chat (`session.create` `artifact_kind`). */
+  artifact_kind?: string | null;
   /** Per-chat provider code execution toggle (D35). */
   code_execution?: boolean;
   /** RFC 3339. */
@@ -1892,6 +1935,8 @@ export interface SessionSettingsOverlay {
 /** One row in the session list (02 §6.2, workspace feed). */
 export interface SessionSummary {
   archived?: boolean;
+  /** Set for a Docs/Slides/Sheets workspace chat (`session.create` `artifact_kind`). */
+  artifact_kind?: string | null;
   kind: SessionKind;
   pinned?: boolean;
   project_id?: string | null;

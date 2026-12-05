@@ -26,6 +26,15 @@ pub struct McpServerInfo {
     pub tools: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// `"stdio"` or `"http"` (absent when the definition is invalid).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transport: Option<String>,
+    /// The URL, or the command line (never env values or headers).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// An OAuth token is stored for this remote server.
+    #[serde(default)]
+    pub authed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

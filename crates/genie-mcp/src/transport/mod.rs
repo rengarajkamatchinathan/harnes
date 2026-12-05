@@ -122,7 +122,7 @@ impl Connector for DefaultConnector {
                 self.spawn_hook.as_deref(),
                 self.default_cwd.as_deref(),
             ),
-            ServerConfig::Http { url, headers } => {
+            ServerConfig::Http { url, headers, .. } => {
                 Ok(http::connect(self.http.clone(), url, headers, env))
             }
         }

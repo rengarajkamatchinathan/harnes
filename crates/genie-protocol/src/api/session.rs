@@ -146,6 +146,10 @@ pub struct CreateParams {
     /// `session.create` and nothing is kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setup_script: Option<String>,
+    /// A Chat made around one artifact the user edits (`document`, `slides`, `sheet`):
+    /// the app opens it as a workspace (chat beside the editor). Kept with the session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_kind: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

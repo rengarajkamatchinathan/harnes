@@ -1,4 +1,4 @@
-//! Artifacts, projects (full and retrieval mode), memory state, chat search and
+﻿//! Artifacts, projects (full and retrieval mode), memory state, chat search and
 //! attachments end to end: real engine, store, `Executor` and Anthropic adapter; only the
 //! transport is a [`CassetteTransport`] and embeddings come from the offline
 //! [`HashEmbedder`]. No network.
@@ -495,7 +495,66 @@ async fn artifact_create_update_versions_follow_the_branch() {
         .read(|c| genie_store::artifacts::versions(c, &id))
         .unwrap();
     assert_eq!(rows.len(), 2);
-    assert_eq!(rows[0].message_id, first_leaf);
+    assert_eq!(rows[0].message_id.as_deref(), Some(first_leaf.as_str()));
+}
+
+/// Sheets: the model's JSON is checked (a bad one is a model-readable error, nothing
+/// stored) and stored canonical; the user's edit in the app is shown to the model once,
+/// with the current text, and its next `artifact_update` applies on top of it.
+#[tokio::test]
+async fn structured_artifacts_and_user_edits_reach_the_model() {
+    let mut h = harness(200_000, false, false);
+    let ev = h
+        .say(
+            vec![
+                tool("toolu_bad", "artifact_create", json!({"type":"sheet","title":"Budget","content":"{\"sheets\":[{\"name\":\"S\",\"cells\":{\"a1\":{\"v\":1}}}]}"})),
+                text("Oops."),
+            ],
+            "make a budget",
+        )
+        .await;
+    settled_ok(&ev);
+    assert!(versioned(&ev).is_empty(), "invalid sheet not stored");
+    assert!(last_tool_result(&h.models.bodies()[1]).contains("\\\"a1\\\" is not a cell reference"), "{}", h.models.bodies()[1]);
+
+    let ev = h
+        .say(
+            vec![
+                tool("toolu_ok", "artifact_create", json!({"type":"sheet","title":"Budget","content":"{\"sheets\":[{\"name\":\"S\",\"cells\":{\"A1\":{\"v\":\"Rent\"},\"B1\":{\"v\":1200}}}]}"})),
+                text("Done."),
+            ],
+            "again",
+        )
+        .await;
+    settled_ok(&ev);
+    let id = versioned(&ev)[0].artifact_id.clone();
+    let (_, v1) = h.artifacts.get(&id, 1).unwrap().unwrap();
+    let canonical = v1.content.unwrap();
+    assert!(canonical.contains("        \"B1\": {\"v\":1200}\n"), "{canonical}");
+
+    // The user changes the rent in the app.
+    let (_, n) = h.artifacts.save_user(&id, 1, &canonical.replace("1200", "1350")).unwrap();
+    assert_eq!(n, 2);
+    let ev = h
+        .say(
+            vec![
+                tool("toolu_up", "artifact_update", json!({"id": id, "old_str": "\"B1\": {\"v\":1350}", "new_str": "\"B1\": {\"v\":1350,\"fmt\":\"currency\"}"})),
+                text("Formatted."),
+            ],
+            "format the rent as money",
+        )
+        .await;
+    settled_ok(&ev);
+    let req = h.models.bodies()[0].to_string();
+    assert!(req.contains("The user edited these artifacts") && req.contains("1350"), "the note quotes the current text: {req}");
+    let v = versioned(&ev);
+    assert_eq!(v[0].n, 3);
+    let (_, v3) = h.artifacts.get(&id, 3).unwrap().unwrap();
+    assert!(v3.content.unwrap().contains("{\"v\":1350,\"fmt\":\"currency\"}"));
+
+    // Told once: the next turn adds no new note (the earlier one stays in the history).
+    settled_ok(&h.say(vec![text("ok")], "thanks").await);
+    assert_eq!(h.models.bodies()[0].to_string().matches("The user edited these artifacts").count(), 1);
 }
 
 // ------------------------------------------------------------------ projects
@@ -531,7 +590,7 @@ async fn project_knowledge_full_mode_is_in_the_baseline() {
 
 #[tokio::test]
 async fn project_knowledge_retrieval_mode_attaches_excerpts_and_offers_search() {
-    // A 40k window: a ~25k-token project is over 50 % → retrieval.
+    // A 40k window: a ~25k-token project is over 50 % â†’ retrieval.
     let mut h = harness(40_000, false, false);
     let p = h.project("Handbook", "");
     let mut doc = String::from("# Handbook\n\n");
@@ -871,7 +930,7 @@ async fn attachments_text_image_and_pdf_reach_the_model() {
     assert_eq!(h.store.blob_row(&png).unwrap().unwrap().refcount, 1);
 
     // A model without vision gets a note instead of the image.
-    // (Another model: same-route history would be replayed byte-exact, 03 §4.)
+    // (Another model: same-route history would be replayed byte-exact, 03 Â§4.)
     *h.models.route.lock().unwrap() = Resolver::route("claude-text-only", 200_000, false, false);
     let ev = h.say(vec![text("ok")], "and now?").await;
     settled_ok(&ev);

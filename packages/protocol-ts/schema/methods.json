@@ -1274,6 +1274,18 @@
     },
     {
       "direction": "request",
+      "ident": "McpAuthClear",
+      "name": "mcp.auth.clear",
+      "needs_lease": false,
+      "params": {
+        "$ref": "#/$defs/NameParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    {
+      "direction": "request",
       "ident": "McpLogs",
       "name": "mcp.logs",
       "needs_lease": false,
@@ -1534,6 +1546,30 @@
       },
       "result": {
         "$ref": "#/$defs/ArtifactRecentResult"
+      }
+    },
+    {
+      "direction": "request",
+      "ident": "ArtifactCreate",
+      "name": "artifact.create",
+      "needs_lease": false,
+      "params": {
+        "$ref": "#/$defs/ArtifactCreateParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ArtifactSavedResult"
+      }
+    },
+    {
+      "direction": "request",
+      "ident": "ArtifactSave",
+      "name": "artifact.save",
+      "needs_lease": false,
+      "params": {
+        "$ref": "#/$defs/ArtifactSaveParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ArtifactSavedResult"
       }
     },
     {

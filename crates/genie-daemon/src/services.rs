@@ -182,8 +182,9 @@ impl Services {
         }
         let memory_before = crate::projects::memory_scope(self, r);
         if let Some(res) = crate::projects::dispatch(self, r) {
-            if res.is_ok() {
+            if let Ok(v) = &res {
                 crate::projects::memory_changed(state, r, memory_before);
+                crate::projects::artifact_saved(state, self, r, v);
             }
             return Handled::Now(res);
         }
@@ -323,6 +324,18 @@ impl Services {
                         p.tool.as_deref(),
                     )
                     .map_err(|e| RpcError::new(ErrorKind::NotFound, e))?;
+                to_result(&Empty {})
+            }),
+            n if n == m::McpAuthClear::NAME => params::<m::McpAuthClear>(r).and_then(|p| {
+                mcp()?
+                    .sign_out(&p.name)
+                    .map_err(|e| RpcError::new(ErrorKind::NotFound, e))?;
+                self.audit(
+                    AuditEvent::McpAuth,
+                    Attrs::new()
+                        .with("server", p.name.clone())
+                        .with("step", "sign_out"),
+                );
                 to_result(&Empty {})
             }),
             n if n == m::McpLogs::NAME => params::<m::McpLogs>(r).and_then(|p| {

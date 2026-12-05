@@ -34,7 +34,12 @@ import type { Handoff } from "./handoff";
 import { chatModels } from "./modelFilter";
 import { playChime } from "./sound";
 
-export type View = "main" | "settings" | "project" | "folder" | "handoff" | "artifacts";
+/** Artifacts the user creates and edits in the app (Docs, Slides, Sheets). */
+export type ArtifactKind = "document" | "slides" | "sheet";
+export const ARTIFACT_KINDS: ArtifactKind[] = ["document", "slides", "sheet"];
+export const isArtifactKind = (k: unknown): k is ArtifactKind => typeof k === "string" && (ARTIFACT_KINDS as string[]).includes(k);
+
+export type View = "main" | "settings" | "project" | "folder" | "handoff" | "artifacts" | "connectors";
 export type PanelTab = "artifact" | "browser" | "changes" | "files" | "terminal" | "sidechat" | "tasks";
 
 export interface UiState {
@@ -284,6 +289,8 @@ export class App extends Emitter {
   private configListeners = new Set<Listener<string[]>>();
   /** Bumped on `commands.changed`; `/` menus reload `command.list` (06 §9.1). */
   commandsVersion = 0;
+  /** Bumped on every `mcp.status` change: connector views reload their list. */
+  mcpVersion = 0;
   /** Bumped by `/resume`: the sidebar opens its search dialog. */
   searchRequest = 0;
   /** An artifact the Artifact panel should select next (from the gallery); the panel clears it. */
@@ -617,8 +624,12 @@ export class App extends Emitter {
     }, 300);
   }
 
-  /** `genie://session/<id>[#part]`, `genie://settings/<section>[/<item>]` (D34, D42). */
+  /** `genie://session/<id>[#part]`, `genie://settings/<section>[/<item>]`, `genie://connectors` (D34, D42). */
   openDeepLink(link: string) {
+    if (/^genie:\/\/connectors\/?$/.test(link)) {
+      this.setUi({ view: "connectors", activeSession: null });
+      return true;
+    }
     const m = /^genie:\/\/(session|settings)\/([^/#]+)(?:[/#](.+))?$/.exec(link);
     if (!m) return false;
     if (m[1] === "session") this.selectSession(m[2]);
@@ -879,6 +890,10 @@ export class App extends Emitter {
         if (!keys.length || keys.some((k) => k === "model" || k === "hiddenModels" || k.startsWith("providers"))) void this.refreshLists();
         return;
       }
+      case "mcp.status":
+        this.mcpVersion++;
+        this.changed();
+        return;
       case "commands.changed":
         this.commandsVersion++;
         this.changed();
@@ -978,6 +993,8 @@ export class App extends Emitter {
     /** false: create it without opening it (side chat). */ select?: boolean;
     /** Code: the environment (default: the picker's). Chat always runs on this computer. */
     environment?: string;
+    /** A Docs/Slides/Sheets workspace chat. */
+    artifactKind?: ArtifactKind;
   }) {
     const model = await this.defaultModel();
     if (!model) throw new Error("no_provider_configured");
@@ -1000,8 +1017,9 @@ export class App extends Emitter {
       workspace_path: opts.workspacePath ?? null,
       worktree: opts.kind === "code" ? (opts.worktree ? "new" : "auto") : null,
       agent: opts.agent ?? null,
+      ...(opts.artifactKind ? { artifact_kind: opts.artifactKind } : {}),
     });
-    const summary: SessionSummary = { session_id: r.session_id, kind: opts.kind, status: "idle", updated_at: new Date().toISOString(), project_id: opts.projectId ?? null, workspace_id: opts.workspacePath ?? null, title: null };
+    const summary: SessionSummary = { session_id: r.session_id, kind: opts.kind, status: "idle", updated_at: new Date().toISOString(), project_id: opts.projectId ?? null, workspace_id: opts.workspacePath ?? null, title: null, ...(opts.artifactKind ? { artifact_kind: opts.artifactKind } : {}) };
     if (conn !== LOCAL_ENV) this.sessionEnv.set(r.session_id, conn);
     if (!this.sessions.has(r.session_id)) {
       this.sessions = new Map(this.sessions).set(r.session_id, summary);
@@ -1011,6 +1029,22 @@ export class App extends Emitter {
     if (opts.kind === "code") this.setUi({ codeWorkspace: opts.workspacePath ?? "" });
     this.selectSession(r.session_id);
     return r.session_id;
+  }
+
+  /** The Docs/Slides/Sheets kind of a workspace chat, or null for an ordinary session. */
+  workspaceKind(id: string | null | undefined): ArtifactKind | null {
+    const k = id ? this.sessions.get(id)?.artifact_kind : null;
+    return isArtifactKind(k) ? k : null;
+  }
+
+  /** Docs/Slides/Sheets tile: a workspace chat with an empty artifact of that kind, opened. */
+  async createArtifactSession(kind: ArtifactKind) {
+    const sid = await this.createSession({ kind: "chat", artifactKind: kind, select: false });
+    const title = { document: "Untitled document", slides: "Untitled presentation", sheet: "Untitled spreadsheet" }[kind];
+    const r = await this.client.artifact.create({ session_id: sid, type: kind, title });
+    this.pendingArtifact = { sessionId: sid, artifactId: r.artifact_id };
+    this.selectSession(sid);
+    return sid;
   }
 
   /** Move a Chat into a project, or out of it with `null` (`session.update.project_id`, `""` = out). */

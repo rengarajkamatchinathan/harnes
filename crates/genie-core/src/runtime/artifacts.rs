@@ -34,8 +34,12 @@ use crate::runtime::conversation::{ConversationStore, SessionMeta, StoredMessage
 pub const ARTIFACT_LIBRARIES: &str = "React + ReactDOM, Tailwind CSS (prebuilt utility classes), \
 lucide-react, Recharts, d3, lodash, papaparse, mathjs, three.js, Mermaid, KaTeX";
 
-/// v1 types (ticket 39).
-pub const TYPES: &[&str] = &["document", "code", "svg", "mermaid", "html", "react"];
+/// Artifact types: ticket 39's six, plus the structured `slides` and `sheet`
+/// (see [`super::artifact_formats`]).
+pub const TYPES: &[&str] = &["document", "code", "svg", "mermaid", "html", "react", "slides", "sheet"];
+
+/// Types the user can create and edit in the app (Docs, Slides, Sheets).
+pub const USER_EDITABLE: &[&str] = &["document", "slides", "sheet"];
 
 /// Largest artifact content accepted from the model.
 pub const MAX_CONTENT: usize = 4 * 1024 * 1024;
@@ -56,10 +60,39 @@ pub struct ArtifactMeta {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Version {
     pub n: u32,
-    pub message_id: String,
+    /// The producing message; for a user edit the active leaf when saved, or `None`
+    /// before the chat had a message (then the version is on every branch).
+    pub message_id: Option<String>,
     /// Inline content; `None` when stored as a blob.
     pub content: Option<String>,
     pub blob_id: Option<String>,
+    /// Written by the user in the app (not by the model).
+    pub user: bool,
+    /// Unix ms (a merged user autosave refreshes it).
+    pub created: i64,
+}
+
+impl Version {
+    fn on(&self, path: &HashSet<String>) -> bool {
+        self.message_id.as_ref().is_none_or(|m| path.contains(m))
+    }
+}
+
+/// Why a user save was refused.
+#[derive(Debug)]
+pub enum SaveError {
+    /// Not an artifact (of a type) the user can edit.
+    Invalid(String),
+    NotFound,
+    /// Someone wrote a newer version (or the model is writing one now).
+    Conflict(String),
+    Defect(Defect),
+}
+
+impl From<Defect> for SaveError {
+    fn from(d: Defect) -> Self {
+        SaveError::Defect(d)
+    }
 }
 
 struct Staged {
@@ -84,6 +117,25 @@ fn sd(e: genie_store::StoreError) -> Defect {
     Defect::new(format!("store: {e}"))
 }
 
+fn version_of(v: genie_store::artifacts::ArtifactVersion) -> Version {
+    Version {
+        n: u32::try_from(v.n).unwrap_or(0),
+        message_id: v.message_id,
+        content: v.content,
+        blob_id: v.blob_id,
+        user: v.author == genie_store::artifacts::Author::User,
+        created: v.created,
+    }
+}
+
+fn save_err(e: genie_store::StoreError) -> SaveError {
+    match e {
+        genie_store::StoreError::Conflict(m) => SaveError::Conflict(m),
+        genie_store::StoreError::NotFound(_) => SaveError::NotFound,
+        e => SaveError::Defect(sd(e)),
+    }
+}
+
 fn now_ms() -> i64 {
     i64::try_from(crate::bus::now_ms()).unwrap_or(i64::MAX)
 }
@@ -97,6 +149,8 @@ pub struct ArtifactHub {
     conversation: OnceLock<Arc<dyn ConversationStore>>,
     staged: Mutex<HashMap<String, Vec<Staged>>>,
     enabled: AtomicBool,
+    /// User edits already reported to the model: artifact id → (n, created).
+    told: Mutex<HashMap<String, (u32, i64)>>,
 }
 
 impl ArtifactHub {
@@ -112,6 +166,7 @@ impl ArtifactHub {
             conversation: OnceLock::new(),
             staged: Mutex::new(HashMap::new()),
             enabled: AtomicBool::new(true),
+            told: Mutex::new(HashMap::new()),
         })
     }
 
@@ -192,14 +247,7 @@ impl ArtifactHub {
                 let v = s
                     .read(|c| genie_store::artifacts::versions(c, id))
                     .map_err(sd)?;
-                Ok(v.into_iter()
-                    .map(|v| Version {
-                        n: u32::try_from(v.n).unwrap_or(0),
-                        message_id: v.message_id,
-                        content: v.content,
-                        blob_id: v.blob_id,
-                    })
-                    .collect())
+                Ok(v.into_iter().map(version_of).collect())
             }
             Backend::Memory(m) => Ok(m
                 .lock()
@@ -295,7 +343,7 @@ impl ArtifactHub {
     }
 
     /// Latest content on the session's active path, staged versions first: `(n, text)`.
-    fn current(&self, session: &str, id: &str) -> Result<Option<(u32, String)>, Defect> {
+    pub(crate) fn current(&self, session: &str, id: &str) -> Result<Option<(u32, String)>, Defect> {
         let staged = self
             .lock_staged()
             .values()
@@ -310,7 +358,7 @@ impl ArtifactHub {
         let Some(v) = self
             .stored_versions(id)?
             .into_iter()
-            .filter(|v| path.contains(&v.message_id))
+            .filter(|v| v.on(&path))
             .max_by_key(|v| v.n)
         else {
             return Ok(None);
@@ -387,6 +435,7 @@ impl ArtifactHub {
                         message_id: m.id().to_string(),
                         artifact_type: s.meta.ty.clone(),
                         title: s.meta.title.clone(),
+                        author: None,
                     })),
                 Err(e) => tracing::error!(incident_id = %e.incident_id, artifact = %s.meta.id,
                     "artifact version not stored"),
@@ -420,9 +469,11 @@ impl ArtifactHub {
                 let n = entry.1.iter().map(|v| v.n).max().unwrap_or(0) + 1;
                 entry.1.push(Version {
                     n,
-                    message_id: message_id.to_string(),
+                    message_id: Some(message_id.to_string()),
                     content: Some(s.content.clone()),
                     blob_id: None,
+                    user: false,
+                    created: now_ms(),
                 });
                 Ok(n)
             }
@@ -442,7 +493,7 @@ impl ArtifactHub {
             let ns: Vec<u32> = self
                 .stored_versions(&a.id)?
                 .into_iter()
-                .filter(|v| path.contains(&v.message_id))
+                .filter(|v| v.on(&path))
                 .map(|v| v.n)
                 .collect();
             if !ns.is_empty() {
@@ -462,6 +513,137 @@ impl ArtifactHub {
             .into_iter()
             .find(|v| v.n == n)
             .map(|v| (meta, v)))
+    }
+
+    /// The active leaf of `session` (where a user edit is anchored), if any.
+    fn active_leaf(&self, session: &str) -> Result<Option<String>, Defect> {
+        let Some(conv) = self.conversation.get() else {
+            return Ok(None);
+        };
+        Ok(conv.path(session)?.last().map(|m| m.id().to_string()))
+    }
+
+    /// `artifact.create` from the app (a Docs/Slides/Sheets tile): a new artifact whose
+    /// first version is the user's. `content` defaults to the type's empty form.
+    pub fn create_by_user(
+        &self,
+        session: &str,
+        ty: &str,
+        title: &str,
+        content: Option<&str>,
+    ) -> Result<(ArtifactMeta, u32), SaveError> {
+        if !USER_EDITABLE.contains(&ty) {
+            return Err(SaveError::Invalid(format!(
+                "the app creates {} artifacts, not `{ty}`",
+                USER_EDITABLE.join(", ")
+            )));
+        }
+        let text = match content {
+            Some(c) => c.to_string(),
+            None => super::artifact_formats::empty(ty),
+        };
+        let text = super::artifact_formats::validate(ty, &text).map_err(SaveError::Invalid)?;
+        let meta = ArtifactMeta {
+            id: new_id("art"),
+            session_id: session.to_string(),
+            ty: ty.to_string(),
+            title: title.trim().to_string(),
+            created: now_ms(),
+        };
+        match self.for_session(session) {
+            Backend::Store(st) => {
+                if st.read(|c| genie_store::sessions::get(c, session)).map_err(sd)?.is_none() {
+                    return Err(SaveError::NotFound);
+                }
+                let a = genie_store::artifacts::Artifact {
+                    id: meta.id.clone(),
+                    session_id: meta.session_id.clone(),
+                    ty: meta.ty.clone(),
+                    title: Some(meta.title.clone()),
+                    created: meta.created,
+                };
+                st.write(|tx| genie_store::artifacts::insert(tx, &a)).map_err(sd)?;
+                let v = st.save_user_artifact_version(&meta.id, 0, &text).map_err(save_err)?;
+                Ok((meta, u32::try_from(v.n).unwrap_or(0)))
+            }
+            Backend::Memory(mem) => {
+                let leaf = self.active_leaf(session)?;
+                let mut g = mem.lock().unwrap_or_else(|e| e.into_inner());
+                g.items.insert(
+                    meta.id.clone(),
+                    (meta.clone(), vec![Version { n: 1, message_id: leaf, content: Some(text), blob_id: None, user: true, created: now_ms() }]),
+                );
+                Ok((meta, 1))
+            }
+        }
+    }
+
+    /// `artifact.save`: the user's edit on top of version `base_n`. Autosaves merge into
+    /// the user's own newest version. Refused while a model turn is writing this artifact,
+    /// or when `base_n` is not the newest version.
+    pub fn save_user(&self, id: &str, base_n: u32, content: &str) -> Result<(ArtifactMeta, u32), SaveError> {
+        let meta = self.stored_meta(id)?.ok_or(SaveError::NotFound)?;
+        if !USER_EDITABLE.contains(&meta.ty.as_str()) {
+            return Err(SaveError::Invalid(format!("`{}` artifacts can't be edited in the app", meta.ty)));
+        }
+        if self.lock_staged().values().flatten().any(|s| s.meta.id == id) {
+            return Err(SaveError::Conflict("Genie is editing this artifact right now".into()));
+        }
+        if content.len() > MAX_CONTENT {
+            return Err(SaveError::Invalid(format!("artifacts are limited to {MAX_CONTENT} bytes")));
+        }
+        let text = super::artifact_formats::validate(&meta.ty, content).map_err(SaveError::Invalid)?;
+        let n = match self.for_session(&meta.session_id) {
+            Backend::Store(st) => {
+                let v = st.save_user_artifact_version(id, i64::from(base_n), &text).map_err(save_err)?;
+                u32::try_from(v.n).unwrap_or(0)
+            }
+            Backend::Memory(mem) => {
+                let leaf = self.active_leaf(&meta.session_id)?;
+                let mut g = mem.lock().unwrap_or_else(|e| e.into_inner());
+                let (_, versions) = g.items.get_mut(id).ok_or(SaveError::NotFound)?;
+                let newest = versions.iter().map(|v| v.n).max().unwrap_or(0);
+                if newest != base_n {
+                    return Err(SaveError::Conflict(format!("artifact changed: version {newest} is newer than {base_n}")));
+                }
+                match versions.iter_mut().find(|v| v.n == newest && v.user) {
+                    Some(v) => {
+                        v.content = Some(text);
+                        v.message_id = leaf;
+                        v.created = now_ms();
+                        newest
+                    }
+                    None => {
+                        versions.push(Version { n: newest + 1, message_id: leaf, content: Some(text), blob_id: None, user: true, created: now_ms() });
+                        newest + 1
+                    }
+                }
+            }
+        };
+        Ok((meta, n))
+    }
+
+    /// Artifacts of `session` whose newest version on the active path is a user edit the
+    /// model has not been told about yet; marks them told. For the next turn's note.
+    pub fn take_user_edits(&self, session: &str) -> Result<Vec<(ArtifactMeta, u32)>, Defect> {
+        let path = self.path_ids(session, None)?;
+        let mut told = self.told.lock().unwrap_or_else(|e| e.into_inner());
+        let mut out = vec![];
+        for a in self.session_artifacts(session)? {
+            let Some(v) = self.stored_versions(&a.id)?.into_iter().filter(|v| v.on(&path)).max_by_key(|v| v.n) else {
+                continue;
+            };
+            if !v.user {
+                continue;
+            }
+            let stamp = (v.n, v.created);
+            if told.get(&a.id) == Some(&stamp) {
+                continue;
+            }
+            told.insert(a.id.clone(), stamp);
+            out.push((a, v.n));
+        }
+        Ok(out)
     }
 }
 
@@ -537,6 +719,14 @@ fn check_size(content: &str) -> Result<(), ToolError> {
     Ok(())
 }
 
+/// Check a structured artifact (`slides`, `sheet`) and return its canonical form; the
+/// error goes back to the model, and nothing is stored.
+fn checked(ty: &str, content: &str) -> Result<String, ToolError> {
+    super::artifact_formats::validate(ty, content).map_err(|e| {
+        ToolError::invalid_input(vec![format!("{e}. Nothing was saved; fix the JSON and try again.")])
+    })
+}
+
 /// The artifact `id` of this session, or a model-readable error.
 fn own(hub: &ArtifactHub, ctx: &ToolCtx, id: &str) -> Result<ArtifactMeta, ToolError> {
     match hub.meta(id).map_err(|e| internal(&e))? {
@@ -594,7 +784,7 @@ pub fn tools(hub: &Arc<ArtifactHub>) -> Vec<Arc<dyn Tool>> {
                 "type": "object",
                 "properties": {
                     "type": {"type": "string", "enum": TYPES,
-                        "description": "document (Markdown), code, svg, mermaid, html (single file) or react (one component, default export)."},
+                        "description": "document (Markdown), code, svg, mermaid, html (single file), react (one component, default export), slides (a deck as JSON; use it for any presentation, deck or PowerPoint) or sheet (a spreadsheet as JSON; use it for spreadsheets, budgets, trackers or Excel). The slides and sheet formats are described in the system prompt."},
                     "title": {"type": "string", "description": "Short title shown on the artifact card."},
                     "content": {"type": "string", "description": "The full content."},
                     "language": {"type": "string", "description": "For `code`: the language, e.g. python."}
@@ -659,7 +849,8 @@ impl Tool for ArtifactCreate {
     fn description(&self, _env: &ToolEnv) -> Cow<'_, str> {
         Cow::Owned(format!(
             "Create an artifact: self-contained content shown in a side panel (documents, code \
-             files, SVG, Mermaid diagrams, HTML pages, React components). Artifacts have no \
+             files, SVG, Mermaid diagrams, HTML pages, React components, slide decks, \
+             spreadsheets). The user can edit documents, slides and sheets too. Artifacts have no \
              network access; only these libraries can be imported: {ARTIFACT_LIBRARIES}. Returns \
              the artifact id; change it later with `{UPDATE}` or `{REWRITE}`."
         ))
@@ -677,6 +868,7 @@ impl Tool for ArtifactCreate {
             return Err(ToolError::invalid_input(vec!["title is empty".into()]));
         }
         check_size(&i.content)?;
+        let content = checked(&i.ty, &i.content)?;
         let meta = ArtifactMeta {
             id: new_id("art"),
             session_id: ctx.env.session_id.clone(),
@@ -687,7 +879,7 @@ impl Tool for ArtifactCreate {
         let id = meta.id.clone();
         let n = self
             .hub
-            .stage(&ctx, meta, i.content)
+            .stage(&ctx, meta, content)
             .map_err(|e| internal(&e))?;
         let lang = i
             .language
@@ -740,6 +932,7 @@ impl Tool for ArtifactUpdate {
         }
         let next = current.replacen(&i.old_str, &i.new_str, 1);
         check_size(&next)?;
+        let next = checked(&meta.ty, &next)?;
         let n = self
             .hub
             .stage(&ctx, meta.clone(), next)
@@ -766,9 +959,10 @@ impl Tool for ArtifactRewrite {
         let i: RewriteInput = genie_tools::parse_input(input, &self.schema)?;
         let meta = own(&self.hub, &ctx, &i.id)?;
         check_size(&i.content)?;
+        let content = checked(&meta.ty, &i.content)?;
         let n = self
             .hub
-            .stage(&ctx, meta.clone(), i.content)
+            .stage(&ctx, meta.clone(), content)
             .map_err(|e| internal(&e))?;
         Ok(ToolOutput::Text(format!(
             "Rewrote artifact {} \"{}\" as version {n}.",

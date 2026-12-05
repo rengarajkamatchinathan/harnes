@@ -22,6 +22,7 @@ futures.workspace = true
 genie-process.workspace = true
 genie-protocol.workspace = true
 genie-secrets.workspace = true
+getrandom.workspace = true
 hex.workspace = true
 reqwest.workspace = true
 serde.workspace = true
@@ -31,6 +32,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

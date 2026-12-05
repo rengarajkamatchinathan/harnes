@@ -60,6 +60,21 @@ pub struct McpPorts {
 }
 
 impl McpPorts {
+    /// stdio + Streamable HTTP (`reqwest`), OAuth 2.1 sign-in with tokens in `secrets`
+    /// (sign-in waits run on `scope`), literal secrets.
+    pub fn with_oauth(
+        secrets: Arc<dyn genie_secrets::SecretBackend>,
+        scope: &TaskScope,
+    ) -> Result<McpPorts, String> {
+        let mut ports = McpPorts::default_ports()?;
+        ports.auth = Arc::new(genie_mcp::oauth::McpOAuth::new(
+            secrets,
+            scope.tracker(),
+            scope.token().child_token(),
+        )?);
+        Ok(ports)
+    }
+
     /// stdio + Streamable HTTP (`reqwest`), no OAuth, literal secrets.
     pub fn default_ports() -> Result<McpPorts, String> {
         let http = genie_mcp::transport::http::ReqwestClient::new()?;
@@ -371,7 +386,8 @@ impl McpHub {
         store: Option<Arc<genie_store::Store>>,
     ) -> Arc<McpHub> {
         let calls = Arc::new(Calls::default());
-        Arc::new(McpHub {
+        let authorized = ports.auth.authorized();
+        let me = Arc::new(McpHub {
             hub,
             scope,
             ports,
@@ -387,7 +403,48 @@ impl McpHub {
             toggles: Mutex::new(HashMap::new()),
             status: broadcast::channel(256).0,
             store,
-        })
+        });
+        // A finished OAuth sign-in: reconnect that server everywhere it runs.
+        if let Some(mut rx) = authorized {
+            let weak = Arc::downgrade(&me);
+            me.scope.spawn_cancellable(async move {
+                loop {
+                    match rx.recv().await {
+                        Ok(key) => {
+                            let Some(h) = weak.upgrade() else { break };
+                            for s in h.servers_named(&key.server) {
+                                s.restart();
+                            }
+                        }
+                        Err(broadcast::error::RecvError::Lagged(_)) => {}
+                        Err(broadcast::error::RecvError::Closed) => break,
+                    }
+                }
+            });
+        }
+        me
+    }
+
+    /// Every running instance of `name` (shared and per-project managers).
+    fn servers_named(&self, name: &str) -> Vec<McpServer> {
+        self.managers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .filter_map(|m| m.get(name).ok())
+            .collect()
+    }
+
+    /// `mcp.auth.clear`: sign out of a remote server (forget its tokens) and reconnect.
+    pub fn sign_out(&self, name: &str) -> Result<(), String> {
+        let servers = self.servers_named(name);
+        if servers.is_empty() {
+            return Err(format!("no MCP server `{name}`"));
+        }
+        for s in servers {
+            s.sign_out();
+        }
+        Ok(())
     }
 
     /// `mcp.status` changes for the workspace feed.
@@ -495,6 +552,9 @@ impl McpHub {
                                     "waiting for approval of this project server (trust.approve_definition)"
                                         .into(),
                                 ),
+                                transport: None,
+                                target: None,
+                                authed: false,
                             });
                         }
                     }
@@ -731,11 +791,22 @@ impl McpHub {
         cwd: Option<&Path>,
     ) -> Result<bool, String> {
         let root = cwd.map(project_root);
+        let keys: Vec<_> = self
+            .servers_named(name)
+            .iter()
+            .filter_map(McpServer::auth_key)
+            .collect();
         let removed = self
             .hub
             .edit_mcp_servers(root.as_deref(), scope, |m| m.remove(name).is_some())
             .map_err(|e| e.to_string())?;
         self.reconcile_all();
+        // Removing a connector signs it out, unless another scope still defines it.
+        if removed && self.servers_named(name).is_empty() {
+            for k in keys {
+                self.ports.auth.forget(&k);
+            }
+        }
         Ok(removed)
     }
 
