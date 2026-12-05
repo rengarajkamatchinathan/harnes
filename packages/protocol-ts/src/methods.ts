@@ -129,6 +129,7 @@ export interface Requests {
   "project.index.status": { params: T.ProjectIdParams; result: T.IndexStatus };
   "artifact.list": { params: T.ArtifactListParams; result: T.ArtifactListResult };
   "artifact.get": { params: T.ArtifactGetParams; result: T.ArtifactGetResult };
+  "artifact.recent": { params: T.ArtifactRecentParams; result: T.ArtifactRecentResult };
   "memory.list": { params: T.MemoryScopeParams; result: T.MemoryListResult };
   "memory.update": { params: T.MemoryUpdateParams; result: T.Empty };
   "memory.delete": { params: T.MemoryIdParams; result: T.Empty };
@@ -315,6 +316,7 @@ export const METHODS: readonly { name: string; direction: MethodDirection; needs
   { name: "project.index.status", direction: "request", needsLease: false },
   { name: "artifact.list", direction: "request", needsLease: false },
   { name: "artifact.get", direction: "request", needsLease: false },
+  { name: "artifact.recent", direction: "request", needsLease: false },
   { name: "memory.list", direction: "request", needsLease: false },
   { name: "memory.update", direction: "request", needsLease: false },
   { name: "memory.delete", direction: "request", needsLease: false },
@@ -376,6 +378,7 @@ export class GenieClient {
   readonly artifact = {
     get: (params: T.ArtifactGetParams): Promise<T.ArtifactGetResult> => this.t.request("artifact.get", params) as Promise<T.ArtifactGetResult>,
     list: (params: T.ArtifactListParams): Promise<T.ArtifactListResult> => this.t.request("artifact.list", params) as Promise<T.ArtifactListResult>,
+    recent: (params: T.ArtifactRecentParams): Promise<T.ArtifactRecentResult> => this.t.request("artifact.recent", params) as Promise<T.ArtifactRecentResult>,
   };
   readonly blob = {
     get: (params: T.BlobGetParams): Promise<T.BlobGetResult> => this.t.request("blob.get", params) as Promise<T.BlobGetResult>,

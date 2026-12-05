@@ -14,6 +14,7 @@ import { SettingsPage } from "./settings/SettingsPage";
 import { stepZoom } from "./settings/schema";
 import { FirstRun } from "./FirstRun";
 import { ProjectPage, ProjectsPage } from "./ProjectPage";
+import { ArtifactsPage } from "./ArtifactsPage";
 import { CodeProjectPage } from "./code/CodeProjectPage";
 import { EnvironmentDialogs } from "./code/Environments";
 import { MASCOT_KEY, toggledMascot } from "./code/mascots";
@@ -160,7 +161,7 @@ function Shell() {
     };
   }, [app, handoffImport.open]);
   const { panelShown, detailsShown } = dockState(ui);
-  const panelPill = ui.view !== "project" && ui.view !== "handoff" && ui.panelOpen && ui.panelMinimized;
+  const panelPill = ui.view !== "project" && ui.view !== "handoff" && ui.view !== "artifacts" && ui.panelOpen && ui.panelMinimized;
   const pillTab = activeTab(ui);
   const { narrow, overlay, panelWidth, panelMax, sidebarMax } = layoutFor(width, { sidebarWidth: ui.sidebarWidth, panelOpen: panelShown, panelWidth: ui.panelWidth, detailsOpen: detailsShown });
   const [drawerOpen, setDrawer] = useState(false);
@@ -247,6 +248,8 @@ function Shell() {
         )}
         {ui.view === "handoff" ? (
           <HandoffView />
+        ) : ui.view === "artifacts" ? (
+          <ArtifactsPage />
         ) : ui.view === "project" ? (
           ui.activeProject ? <ProjectPage id={ui.activeProject} /> : <ProjectsPage />
         ) : ui.view === "folder" && ui.mode === "code" ? (

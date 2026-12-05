@@ -16,7 +16,7 @@ use genie_core::runtime::{NoModels, RuntimeBuilder};
 use genie_core::{EngineBuilder, TaskScope, TurnCtx, TurnError, TurnRunner};
 use genie_daemon::{DaemonConfig, DaemonState, Registry, Services, serve_stream};
 use genie_protocol::api::project::{
-    ArtifactGetParams, ArtifactListParams, BLOB_CHUNK_BYTES, BlobGetParams, BlobPutBeginParams,
+    ArtifactGetParams, ArtifactListParams, ArtifactRecentParams,BLOB_CHUNK_BYTES, BlobGetParams, BlobPutBeginParams,
     BlobPutChunkParams, BlobPutPathParams, IndexMode, MemoryIdParams, MemoryPreviewParams,
     MemorySetPinnedParams,
     MemoryScopeParams,
@@ -736,6 +736,65 @@ fn seed_session(store: &genie_store::Store) -> (String, String, String, String) 
             Ok((sid, u.id, a1.id, a2.id))
         })
         .unwrap()
+}
+
+#[tokio::test]
+async fn artifact_recent_lists_across_sessions() {
+    use genie_store::messages as sm;
+    let mem = daemon();
+    let c = connect(&mem).await;
+    let (sid, ..) = seed_session(&mem.store);
+    // A second session with a newer artifact, and an archived one that must not show.
+    mem.store
+        .write(|tx| {
+            for (s, art, title, at, archived) in [
+                ("ses_two", "art_two", "Budget sheet", 9_000, false),
+                ("ses_old", "art_arch", "Hidden", 10_000, true),
+            ] {
+                genie_store::sessions::ensure(tx, s)?;
+                genie_store::sessions::set_title(tx, s, Some("Second"))?;
+                genie_store::sessions::set_archived(tx, s, archived)?;
+                let m = sm::Message::new(s, None, "assistant");
+                sm::insert(tx, &m)?;
+                genie_store::artifacts::insert(
+                    tx,
+                    &genie_store::artifacts::Artifact {
+                        id: art.into(),
+                        session_id: s.into(),
+                        ty: "html".into(),
+                        title: Some(title.into()),
+                        created: 2,
+                    },
+                )?;
+                genie_store::artifacts::add_version(tx, art, &m.id, Some("<p>x</p>"), None)?;
+                tx.execute(&format!("UPDATE artifact_version SET created = {at} WHERE artifact_id = '{art}'"), [])?;
+            }
+            tx.execute("UPDATE artifact_version SET created = n WHERE artifact_id = 'art_seed'", [])?;
+            Ok(())
+        })
+        .unwrap();
+
+    let all = c.call::<m::ArtifactRecent>(ArtifactRecentParams::default()).await.unwrap().artifacts;
+    let ids: Vec<&str> = all.iter().map(|a| a.artifact_id.as_str()).collect();
+    assert_eq!(ids, vec!["art_two", "art_seed"], "newest first, archived skipped");
+    assert_eq!(all[1].session_id, sid);
+    assert_eq!(all[1].session_title.as_deref(), Some("Trip planning"));
+    assert_eq!((all[1].latest_n, all[1].updated, all[1].artifact_type.as_str()), (2, 2, "document"));
+
+    let q = c
+        .call::<m::ArtifactRecent>(ArtifactRecentParams { query: Some("lisB".into()), ..Default::default() })
+        .await
+        .unwrap()
+        .artifacts;
+    assert_eq!(q.len(), 1);
+    assert_eq!(q[0].title, "Lisbon");
+    let page = c
+        .call::<m::ArtifactRecent>(ArtifactRecentParams { limit: Some(1), offset: Some(1), ..Default::default() })
+        .await
+        .unwrap()
+        .artifacts;
+    assert_eq!(page.len(), 1);
+    assert_eq!(page[0].artifact_id, "art_seed");
 }
 
 #[tokio::test]

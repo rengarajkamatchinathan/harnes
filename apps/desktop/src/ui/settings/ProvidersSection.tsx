@@ -308,8 +308,8 @@ export function ProvidersSection({ advanced }: { advanced?: ReactNode }) {
         </SettingRow>
       </SettingsGroup>
 
-      <SettingsGroup>
-        <SettingRow label={t("providers.catalogTitle")} description={catalog.data ? catalogText(catalog.data.source, catalog.data.fetched_at) : t("common.loading")}>
+      <SettingsGroup title={t("providers.catalogTitle")}>
+        <SettingRow label={t("providers.catalogRow")} description={catalog.data ? catalogText(catalog.data.source, catalog.data.fetched_at) : t("common.loading")}>
           <Button size="sm" icon="refresh" disabled={refreshing} onClick={() => void refreshCatalog()}>
             {refreshing ? t("providers.refreshing") : t("providers.refresh")}
           </Button>

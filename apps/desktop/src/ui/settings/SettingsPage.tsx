@@ -10,8 +10,8 @@ import { Banner, Button, Icon, Input, Segmented, Select, SettingRow, SettingsGro
 import { t, type MsgKey } from "../../i18n";
 import { useApp, useAsync } from "../context";
 import { ProfileFooter } from "../Sidebar";
-import { coerce, controlFor, description, keySchema, matches, NAV_SECTIONS, sectionOf, SECTIONS, uiKeys, type Control, type KeyMeta, type SectionId } from "./schema";
-import { AccountSection, AppearanceSection, CapabilitiesSection, CodeSection, ConnectorsSection, DeveloperSection, GeneralSection, GenieSection, PrivacySection, UsageSection } from "./Sections";
+import { coerce, controlFor, description, keySchema, matches, navGroups, sectionOf, SECTIONS, uiKeys, type Control, type KeyMeta, type SectionId } from "./schema";
+import { AccountSection, AppearanceSection, BrowserDataRow, CapabilitiesSection, ConnectorsSection, DeveloperSection, GeneralSection, GenieSection, PrivacySection, UsageSection } from "./Sections";
 import { EnvironmentsSection } from "./EnvironmentsSection";
 import { ProvidersSection, providerMeta } from "./ProvidersSection";
 import { ModelsSection } from "./ModelsSection";
@@ -23,6 +23,7 @@ const sectionName = (s: SectionId) => t(`settings.section.${s}` as MsgKey);
 /** The card title over a section's schema-generated settings. */
 const SCHEMA_GROUP: Partial<Record<SectionId, MsgKey>> = {
   general: "settings.group.updates",
+  code: "settings.group.code",
   models: "settings.group.defaults",
   genie: "settings.group.memory",
   capabilities: "settings.group.capabilities",
@@ -32,49 +33,75 @@ const SCHEMA_GROUP: Partial<Record<SectionId, MsgKey>> = {
   developer: "settings.group.engine",
 };
 
-/** A line under the page title, where the reference has one. */
-const LEDE: Partial<Record<SectionId, MsgKey>> = {
+/** The line under each section's title. */
+const LEDE: Record<SectionId, MsgKey> = {
+  general: "settings.lede.general",
+  appearance: "settings.lede.appearance",
+  code: "settings.lede.code",
+  environments: "env.settings.lede",
+  genie: "settings.lede.genie",
   models: "settings.lede.models",
   providers: "providers.lede",
-  environments: "env.settings.lede",
+  capabilities: "settings.lede.capabilities",
+  connectors: "settings.lede.connectors",
+  permissions: "settings.lede.permissions",
+  usage: "settings.lede.usage",
+  privacy: "settings.lede.privacy",
+  developer: "settings.lede.developer",
+  account: "settings.lede.account",
 };
 
+/**
+ * Keys a hand-built panel draws itself, so the schema card leaves them out: Appearance its
+ * theme, Models the per-model switches, the saved-rules table the permission lists, and
+ * Providers / Connectors their raw JSON under an "edit as JSON" disclosure.
+ */
+const HAND_DRAWN = new Set(["theme", "providers", "hiddenModels", "mcpServers", "permissions.allow", "permissions.ask", "permissions.deny"]);
+const isBrowserKey = (k: KeyMeta) => k.key.startsWith("browser.");
+
 /** Hand-built settings, so search finds them too (schema keys are searched directly). */
-const HAND_BUILT: { section: SectionId; label: MsgKey; hint?: MsgKey }[] = [
+const HAND_BUILT: { section: SectionId; label: MsgKey; hint?: MsgKey; /** Only with "Show developer settings" on. */ dev?: boolean }[] = [
   { section: "general", label: "settings.osNotifications", hint: "settings.osNotificationsHint" },
   { section: "general", label: "settings.completionSound", hint: "settings.completionSoundHint" },
+  { section: "general", label: "code.pet.label" },
   { section: "general", label: "settings.import", hint: "settings.importHint" },
   { section: "general", label: "settings.installCli", hint: "settings.installCliHint" },
+  { section: "general", label: "settings.showDeveloper", hint: "settings.showDeveloperHint" },
   { section: "appearance", label: "appearance.theme", hint: "appearance.themeHint" },
   { section: "appearance", label: "appearance.density", hint: "appearance.densityHint" },
   { section: "appearance", label: "appearance.wrap", hint: "appearance.wrapHint" },
   { section: "appearance", label: "appearance.zoom", hint: "appearance.zoomHint" },
   { section: "appearance", label: "appearance.fontSize", hint: "appearance.fontSizeHint" },
   { section: "appearance", label: "appearance.chatFont", hint: "appearance.chatFontHint" },
-  { section: "code", label: "code.pet.label", hint: "code.pet.hint" },
   { section: "environments", label: "env.addSsh", hint: "env.ssh.note" },
   { section: "environments", label: "env.new", hint: "env.custom.varsHint" },
   { section: "genie", label: "memory.saved" },
   { section: "models", label: "models.list", hint: "settings.lede.models" },
-  { section: "models", label: "modelLogs.title", hint: "modelLogs.recordHint" },
+  { section: "models", label: "modelLogs.title", hint: "modelLogs.recordHint", dev: true },
   { section: "capabilities", label: "capabilities.skills" },
   { section: "capabilities", label: "capabilities.browser" },
   { section: "connectors", label: "connectors.title" },
+  { section: "connectors", label: "connectors.json", hint: "connectors.jsonHint" },
   { section: "permissions", label: "permissions.rules" },
   { section: "permissions", label: "permissions.trusted" },
-  { section: "usage", label: "usage.budget", hint: "usage.budgetHint" },
+  { section: "usage", label: "budget.overallTitle", hint: "budget.overallHint" },
   { section: "privacy", label: "privacy.exportAll", hint: "privacy.exportHint" },
   { section: "privacy", label: "privacy.deleteAll", hint: "privacy.deleteAllHint" },
-  { section: "developer", label: "developer.daemon" },
-  { section: "developer", label: "developer.copyDiagnostics" },
-  { section: "developer", label: "developer.memory.index", hint: "developer.memory.previewAsHint" },
+  { section: "developer", label: "developer.daemon", dev: true },
+  { section: "developer", label: "developer.copyDiagnostics", dev: true },
+  { section: "developer", label: "developer.policy", dev: true },
+  { section: "developer", label: "developer.memory.index", hint: "developer.memory.previewAsHint", dev: true },
   { section: "account", label: "account.callYou", hint: "account.callYouHint" },
   { section: "account", label: "account.licenceLabel" },
 ];
 
 export function SettingsPage() {
   const app = useApp();
-  const section = (SECTIONS.includes(app.ui.settingsSection as SectionId) ? app.ui.settingsSection : "general") as SectionId;
+  const showDev = app.ui.showDeveloper;
+  const groups = navGroups(showDev);
+  const allowed = (s: SectionId) => showDev || s !== "developer";
+  const requested = app.ui.settingsSection as SectionId;
+  const section: SectionId = SECTIONS.includes(requested) && allowed(requested) ? requested : "general";
   const [q, setQ] = useState("");
   const schema = useAsync(() => app.client.config.schema({}), []);
   const policy = useAsync(() => app.client.policy.effective({}), []);
@@ -82,13 +109,11 @@ export function SettingsPage() {
   const keys = useMemo(() => uiKeys(schema.data?.ui), [schema.data]);
   const [restart, setRestart] = useState(false);
 
-  // Hand-built panels draw these keys themselves: Appearance its theme control, Models the
-  // per-model switches, and Providers tucks the raw `providers` JSON under its Advanced disclosure.
-  const own = (k: KeyMeta) => k.key !== "theme" && k.key !== "providers" && k.key !== "hiddenModels";
-  const rawProviders = keys.filter((k) => k.key === "providers");
+  const own = (k: KeyMeta) => !HAND_DRAWN.has(k.key) && allowed(sectionOf(k.key));
+  const raw = (key: string) => keys.filter((k) => k.key === key);
   const shown = q ? keys.filter((k) => own(k) && matches(q, k, keySchema(schema.data?.schema, k.key))) : keys.filter((k) => own(k) && sectionOf(k.key) === section);
   const needle = q.trim().toLowerCase();
-  const handHits = needle ? HAND_BUILT.filter((h) => [t(h.label), h.hint ? t(h.hint) : "", sectionName(h.section)].some((x) => x.toLowerCase().includes(needle))) : [];
+  const handHits = needle ? HAND_BUILT.filter((h) => (showDev || !h.dev) && [t(h.label), h.hint ? t(h.hint) : "", sectionName(h.section)].some((x) => x.toLowerCase().includes(needle))) : [];
 
   const go = (s: SectionId) => (setQ(""), app.setUi({ settingsSection: s, settingsItem: null }));
   const close = () => app.setUi({ view: app.settingsFrom === "settings" ? "main" : app.settingsFrom });
@@ -99,14 +124,18 @@ export function SettingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const schemaFields = (metas: KeyMeta[], title?: string) => (metas.length ? <SchemaFields metas={metas} title={title} schema={schema.data?.schema} org={org} onRestart={() => setRestart(true)} /> : null);
+  const fieldsProps = { schema: schema.data?.schema, org, onRestart: () => setRestart(true) };
+  const schemaFields = (metas: KeyMeta[], title?: string) => (metas.length ? <SchemaFields metas={metas} title={title} {...fieldsProps} /> : null);
+  /** A raw JSON block (providers, mcpServers) for a section's "edit as JSON" disclosure. */
+  const rawFields = (key: string) => (raw(key).length ? <SchemaFields metas={raw(key)} {...fieldsProps} bare /> : undefined);
   const groupTitle = SCHEMA_GROUP[section] ? t(SCHEMA_GROUP[section]!) : undefined;
-  const fields = schemaFields(shown, groupTitle);
+  // Every section leads with its schema card, then its hand-built cards.
+  const fields = schemaFields(section === "capabilities" ? shown.filter((k) => !isBrowserKey(k)) : shown, groupTitle);
 
   const body: Record<SectionId, () => ReactNode> = {
-    general: () => <GeneralSection updates={fields} onAccount={() => go("account")} />,
+    general: () => <GeneralSection updates={fields} />,
     appearance: () => <AppearanceSection />,
-    code: () => <CodeSection />,
+    code: () => fields ?? (schema.error ? null : <p className="muted settings-empty">{schema.data ? t("settings.notServed") : t("common.loading")}</p>),
     environments: () => <EnvironmentsSection />,
     genie: () => (
       <>
@@ -118,26 +147,30 @@ export function SettingsPage() {
       <>
         {fields}
         <ModelsSection />
-        <ModelLogsCard />
+        {showDev && <ModelLogsCard />}
       </>
     ),
-    providers: () => <ProvidersSection advanced={rawProviders.length ? <SchemaFields metas={rawProviders} schema={schema.data?.schema} org={org} onRestart={() => setRestart(true)} bare /> : undefined} />,
+    providers: () => <ProvidersSection advanced={rawFields("providers")} />,
     capabilities: () => (
       <>
         {fields}
+        {/* The browser.* switches and the installed browser / Clear data share one card. */}
+        <SchemaFields metas={shown.filter(isBrowserKey)} title={t("capabilities.browser")} {...fieldsProps}>
+          <BrowserDataRow />
+        </SchemaFields>
         <CapabilitiesSection />
       </>
     ),
     connectors: () => (
       <>
-        <ConnectorsSection />
         {fields}
+        <ConnectorsSection advanced={rawFields("mcpServers")} />
       </>
     ),
     permissions: () => (
       <>
-        <PermissionsSection />
         {fields}
+        <PermissionsSection />
       </>
     ),
     usage: () => <UsageSection />,
@@ -149,8 +182,8 @@ export function SettingsPage() {
     ),
     developer: () => (
       <>
-        <DeveloperSection />
         {fields}
+        <DeveloperSection />
       </>
     ),
     account: () => <AccountSection />,
@@ -162,7 +195,7 @@ export function SettingsPage() {
     return (
       <>
         {bySection.map(([s, ks]) => (
-          <SchemaFields key={s} metas={ks} title={sectionName(s)} schema={schema.data?.schema} org={org} onRestart={() => setRestart(true)} />
+          <SchemaFields key={s} metas={ks} title={sectionName(s)} {...fieldsProps} />
         ))}
         {handHits.length > 0 && (
           <SettingsGroup title={t("settings.search.more")}>
@@ -197,13 +230,17 @@ export function SettingsPage() {
           <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && q && (e.preventDefault(), setQ(""))} placeholder={t("settings.search")} />
         </label>
         <nav className="settings__nav" aria-label={t("settings.title")}>
-          {NAV_SECTIONS.map((s) => (
-            <div key={s} className="settings__navgroup">
-              {NAV_BREAK.has(s) && <hr className="settings__sep" />}
-              <button type="button" className={`settings__navitem ${!q && s === section ? "is-active" : ""}`} aria-current={!q && s === section ? "page" : undefined} onClick={() => go(s)}>
-                <Icon name={SECTION_ICON[s]} size={15} />
-                {sectionName(s)}
-              </button>
+          {groups.map((g) => (
+            <div key={g.label} className="settings__navgroup" role="group" aria-labelledby={`settings-nav-${g.label}`}>
+              <span className="settings__navlabel" id={`settings-nav-${g.label}`}>
+                {t(`settings.nav.${g.label}`)}
+              </span>
+              {g.sections.map((s) => (
+                <button key={s} type="button" className={`settings__navitem ${!q && s === section ? "is-active" : ""}`} aria-current={!q && s === section ? "page" : undefined} onClick={() => go(s)}>
+                  <Icon name={SECTION_ICON[s]} size={15} />
+                  {sectionName(s)}
+                </button>
+              ))}
             </div>
           ))}
         </nav>
@@ -217,7 +254,7 @@ export function SettingsPage() {
             <ModelLogsPage item={logsItem} />
           </div>
         ) : (
-          <div className={`settings__inner ${section === "code" && !q ? "settings__inner--wide" : ""}`}>
+          <div className="settings__inner">
             <header className="settings__header">
               <h1 className="settings__title">{q ? t("settings.search") : sectionName(section)}</h1>
               {lede && <p className="settings__lede">{t(lede)}</p>}
@@ -248,9 +285,6 @@ export const SECTION_ICON: Record<SectionId, IconName> = {
   developer: "code",
   account: "user",
 };
-/** A divider above these, grouping the nav like the reference. */
-const NAV_BREAK = new Set<SectionId>(["usage"]);
-
 const MODEL_KEYS = new Set(["model", "smallModel"]);
 
 /** "accept_edits" → "Accept edits" for enum options the schema leaves raw. */
@@ -259,7 +293,25 @@ export function humanize(v: string): string {
   return s ? s[0].toUpperCase() + s.slice(1) : v;
 }
 
-function SchemaFields({ metas, title, schema, org, onRestart, bare }: { metas: KeyMeta[]; title?: string; schema: unknown; org: string; onRestart: () => void; /** No schema descriptions (the caller explains). */ bare?: boolean }) {
+function SchemaFields({
+  metas,
+  title,
+  schema,
+  org,
+  onRestart,
+  bare,
+  children,
+}: {
+  metas: KeyMeta[];
+  title?: string;
+  schema: unknown;
+  org: string;
+  onRestart: () => void;
+  /** No schema descriptions (the caller explains). */
+  bare?: boolean;
+  /** Hand-built rows after the generated ones, in the same card. */
+  children?: ReactNode;
+}) {
   const app = useApp();
   const session = app.ui.activeSession ? app.sessions.get(app.ui.activeSession) : null;
   const cwd = app.ui.mode === "code" ? (session?.workspace_id ?? null) : null;
@@ -267,6 +319,7 @@ function SchemaFields({ metas, title, schema, org, onRestart, bare }: { metas: K
   const [values, setValues] = useState<ConfigGetResult | null>(null);
   const keyList = metas.map((m) => m.key).join(",");
   useEffect(() => {
+    if (!keyList) return;
     const load = () =>
       app.client.config
         .get({ keys: keyList.split(","), cwd, scope: null })
@@ -298,6 +351,7 @@ function SchemaFields({ metas, title, schema, org, onRestart, bare }: { metas: K
       action={scopable ? <Segmented label={t("settings.scope")} value={scope} onChange={(v) => setScope(v)} options={(["user", "project", "local"] as const).map((s) => ({ value: s, label: t(`settings.scope.${s}`) }))} /> : undefined}
     >
       {basic.map(render)}
+      {children}
       {advanced.length > 0 && (
         <details className="g-sgroup__flush settings-adv">
           <summary>

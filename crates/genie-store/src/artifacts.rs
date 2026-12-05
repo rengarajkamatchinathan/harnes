@@ -165,6 +165,56 @@ pub fn versions_on_active_path(
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// One row of the cross-session artifact gallery: the artifact, its session's title, and
+/// its latest version (`latest_n`, `updated` = that version's time).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecentArtifact {
+    pub artifact: Artifact,
+    pub session_title: Option<String>,
+    pub latest_n: i64,
+    pub updated: i64,
+}
+
+/// Artifacts of every non-archived session that have at least one version, most recently
+/// updated first. `query` filters on the artifact title (case-insensitive substring).
+pub fn recent(
+    conn: &Connection,
+    query: Option<&str>,
+    limit: u32,
+    offset: u32,
+) -> Result<Vec<RecentArtifact>> {
+    let pattern = query
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+        .map(|q| format!("%{}%", q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")));
+    let mut st = conn.prepare(
+        "SELECT a.id, a.session_id, a.type, a.title, a.created, s.title, v.latest_n, v.updated
+         FROM artifact a
+         JOIN session s ON s.id = a.session_id
+         JOIN (SELECT artifact_id, max(n) AS latest_n, max(created) AS updated
+               FROM artifact_version GROUP BY artifact_id) v ON v.artifact_id = a.id
+         WHERE s.archived = 0
+           AND (?1 IS NULL OR coalesce(a.title, '') LIKE ?1 ESCAPE '\\')
+         ORDER BY v.updated DESC, a.id
+         LIMIT ?2 OFFSET ?3",
+    )?;
+    let rows = st.query_map(params![pattern, limit, offset], |r| {
+        Ok(RecentArtifact {
+            artifact: Artifact {
+                id: r.get(0)?,
+                session_id: r.get(1)?,
+                ty: r.get(2)?,
+                title: r.get(3)?,
+                created: r.get(4)?,
+            },
+            session_title: r.get(5)?,
+            latest_n: r.get(6)?,
+            updated: r.get(7)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// Insert an artifact row with a caller-chosen id (the engine hands the id to the model
 /// before the producing message is stored, D28). An existing id is left as it is.
 pub fn insert(conn: &Connection, a: &Artifact) -> Result<()> {

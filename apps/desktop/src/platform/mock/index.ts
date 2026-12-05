@@ -3,6 +3,7 @@
 // daemon for the methods the UI uses; anything else fails with `method_not_found`, the
 // same way an unserved method fails on the real daemon.
 import type {
+  ArtifactCard,
   Ask,
   InputPart,
   Message,
@@ -30,6 +31,8 @@ export interface MockOptions {
   /** Settings keys an admin policy locks (`config.get` → `locked`, `config.set` refuses). In the
    * browser, `?mockLocked=updates.auto,hiddenModels` sets this. */
   lockedKeys?: string[];
+  /** Artifacts the engine has (`artifact.recent`, `artifact.list`, `artifact.get`); default none. */
+  artifacts?: (ArtifactCard & { content?: string })[];
 }
 
 /** A mock terminal: a line-echoing "shell" with a replay ring and absolute offsets. */
@@ -1015,7 +1018,22 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
     "daemon.status": () => ({ version: "0.1.0-mock", pid: 1, uptime_s: 42, socket: "mock", channel: "dev", clients: [], sessions_running: 0 }),
     "doctor.run": () => ({ checks: [{ id: "daemon", status: "ok", detail: "mock engine" }] }),
     "diagnostics.collect": () => ({ text: "mock diagnostics" }),
-    "artifact.list": () => ({ artifacts: [] }),
+    "artifact.list": (p) => ({
+      artifacts: (opts.artifacts ?? [])
+        .filter((a) => a.session_id === p.session_id)
+        .map((a) => ({ artifact_id: a.artifact_id, title: a.title, type: a.type, versions: Array.from({ length: a.latest_n }, (_, i) => i + 1) })),
+    }),
+    "artifact.get": (p) => {
+      const a = (opts.artifacts ?? []).find((x) => x.artifact_id === p.artifact_id && p.n >= 1 && p.n <= x.latest_n);
+      if (!a) throw err("not_found", "artifact version not found");
+      return { title: a.title, type: a.type, content: a.content ?? "" };
+    },
+    "artifact.recent": (p) => {
+      const q = String(p.query ?? "").toLowerCase();
+      const offset = Number(p.offset ?? 0);
+      const all = [...(opts.artifacts ?? [])].filter((a) => !q || a.title.toLowerCase().includes(q)).sort((a, b) => b.updated - a.updated);
+      return { artifacts: all.slice(offset, offset + Number(p.limit ?? 60)).map(({ content: _c, ...card }) => card) };
+    },
     // `?mockBrowser` in the browser preview pretends Chrome is installed (pane screenshots).
     "browser.status": () => ({
       installed: typeof location !== "undefined" && /[?&]mockBrowser\b/.test(location.search) ? [{ kind: "chrome", path: "chrome", version: "130" }] : [],

@@ -257,6 +257,7 @@ export function Sidebar({ hidden = false }: { hidden?: boolean }) {
         <NavRow icon="plus" label={t("sidebar.new")} onClick={startNew} active={isNew} />
         <NavRow icon="search" label={t("sidebar.search")} onClick={() => setSearch(true)} badge={<kbd className="nav-row__kbd">{modKey()}K</kbd>} />
         {ui.mode === "chat" && <NavRow icon="projects" label={t("sidebar.projects")} onClick={() => app.setUi({ view: "project", activeProject: null, activeSession: null })} active={ui.view === "project" && !ui.activeProject} />}
+        <NavRow icon="artifacts" label={t("sidebar.artifacts")} onClick={() => app.setUi({ view: "artifacts", activeSession: null })} active={ui.view === "artifacts"} />
         <NavRow icon="customize" label={t("sidebar.customize")} onClick={() => app.openDeepLink("genie://settings/general")} />
         <Menu
           label={t("sidebar.more")}

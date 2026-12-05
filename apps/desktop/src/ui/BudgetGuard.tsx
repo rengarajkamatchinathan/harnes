@@ -192,15 +192,23 @@ export function ProjectBudgetCard({ projectId }: { projectId: string }) {
   );
 }
 
-/** Settings → Usage: the overall monthly budget. */
+/**
+ * Settings → Usage: the one monthly budget. It drives the desktop guard and, when it is in US
+ * dollars, the engine's spend notifications too (`usage.budget.set`), so there is one limit to set.
+ */
 export function OverallBudget() {
   const app = useApp();
   const spend = useSpend(app, true, true);
+  const save = (b: Budget | null) => {
+    setBudgets(app, (x) => ({ ...x, overall: b }));
+    // Best effort: an engine without budgets still has the guard.
+    void app.client.usage.budget.set({ monthly_usd: b?.unit === "usd" ? b.amount : null }).catch(() => {});
+  };
   return (
     <SettingsGroup title={t("budget.overallTitle")}>
       <div className="budget-overall">
         <p className="muted settings-note">{t("budget.overallHint")}</p>
-        <BudgetPanel budget={app.ui.budgets.overall} spent={spend.loadedAt ? spend.total : null} error={spend.error} onSave={(b) => setBudgets(app, (x) => ({ ...x, overall: b }))} />
+        <BudgetPanel budget={app.ui.budgets.overall} spent={spend.loadedAt ? spend.total : null} error={spend.error} onSave={save} />
         <p className="muted settings-note">{t("budget.codeNote")}</p>
       </div>
     </SettingsGroup>

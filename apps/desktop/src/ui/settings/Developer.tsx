@@ -1,12 +1,13 @@
-// Settings → Developer: engine status and checks, configuration problems, effective policy,
-// and the memory inspector. Built from the same parts as the other sections (stat tiles,
-// setting rows, badges) so it reads like the rest of Settings.
+// Settings → Developer (shown with General → Advanced → "Show developer settings"): engine
+// status and checks, configuration problems, effective policy, and the memory inspector.
+// Versions live in Account → About; raw details (socket, clients, policy) are collapsed.
 import { useState } from "react";
 import { Badge, Button, IconButton, SettingRow, SettingsGroup } from "@genie/ui";
 import { t } from "../../i18n";
 import { errorKind } from "../../platform";
 import { useApp, useAsync } from "../context";
 import { MemoryInspector } from "./MemoryInspector";
+import { CardDisclosure, CardNote } from "./parts";
 
 function uptime(s: number): string {
   const m = Math.floor(s / 60);
@@ -55,15 +56,10 @@ export function DeveloperSection() {
           </div>
         }
       >
-        {status.error ? <p className="muted">{describe(status.error)}</p> : null}
-        {!s && !status.error && <p className="muted">{t("common.loading")}</p>}
+        {status.error ? <CardNote>{describe(status.error)}</CardNote> : null}
+        {!s && !status.error && <CardNote>{t("common.loading")}</CardNote>}
         {s && (
           <div className="usage-cards dev-tiles">
-            <div className="usage-card">
-              <span className="usage-card__label">{t("developer.version")}</span>
-              <strong className="usage-card__value">{s.version.startsWith("v") ? s.version : `v${s.version}`}</strong>
-              <span className="usage-card__meta">{t("developer.channel", { channel: s.channel })}</span>
-            </div>
             <div className="usage-card">
               <span className="usage-card__label">{t("developer.uptime")}</span>
               <strong className="usage-card__value">{uptime(s.uptime_s)}</strong>
@@ -88,9 +84,13 @@ export function DeveloperSection() {
           <SettingRow label={t("developer.socket")} description={<code className="dev-mono">{s.socket}</code>}>
             <IconButton icon="copy" size="sm" label={t("developer.copySocket")} onClick={() => void navigator.clipboard?.writeText(s.socket).then(() => app.toast({ title: t("chat.copied"), tone: "success" }))} />
           </SettingRow>
-          {s.clients.map((c, i) => (
-            <SettingRow key={i} label={c.client_kind} description={t("developer.clientVersion", { v: c.client_version })} />
-          ))}
+          {s.clients.length > 0 && (
+            <CardDisclosure label={t("developer.clients")}>
+              {s.clients.map((c, i) => (
+                <SettingRow key={i} label={c.client_kind} description={t("developer.clientVersion", { v: c.client_version })} />
+              ))}
+            </CardDisclosure>
+          )}
         </SettingsGroup>
       )}
 
@@ -102,7 +102,7 @@ export function DeveloperSection() {
           </Button>
         }
       >
-        {!doctor && <SettingRow label={t("developer.doctorIdle")} description={t("developer.doctorIdleHint")} />}
+        {!doctor && <CardNote>{t("developer.doctorIdleHint")}</CardNote>}
         {doctor?.map((c) => (
           <SettingRow key={c.id} label={c.id} description={c.detail}>
             <Badge tone={tone(c.status)}>{statusLabel(c.status)}</Badge>
@@ -111,13 +111,9 @@ export function DeveloperSection() {
       </SettingsGroup>
 
       <SettingsGroup title={t("developer.problems")}>
-        {problems.error ? <p className="muted">{describe(problems.error)}</p> : null}
-        {!problems.data && !problems.error && <p className="muted">{t("common.loading")}</p>}
-        {problems.data?.problems.length === 0 && (
-          <SettingRow label={t("developer.noProblems")}>
-            <Badge tone="success">{t("developer.ok")}</Badge>
-          </SettingRow>
-        )}
+        {problems.error ? <CardNote>{describe(problems.error)}</CardNote> : null}
+        {!problems.data && !problems.error && <CardNote>{t("common.loading")}</CardNote>}
+        {problems.data?.problems.length === 0 && <CardNote>{t("developer.noProblems")}</CardNote>}
         {problems.data?.problems.map((p, i) => (
           <SettingRow key={i} label={p.message} description={[p.key, p.source].filter(Boolean).join(" · ") || undefined}>
             <Badge tone={tone(p.severity)}>{statusLabel(p.severity)}</Badge>
@@ -127,11 +123,11 @@ export function DeveloperSection() {
 
       <SettingsGroup title={t("developer.policy")}>
         {Object.keys(policyValues).length > 0 ? (
-          <div>
+          <CardDisclosure label={t("developer.policyShow", { n: Object.keys(policyValues).length })}>
             <pre className="code dev-code">{JSON.stringify(policyValues, null, 2)}</pre>
-          </div>
+          </CardDisclosure>
         ) : (
-          <SettingRow label={t("developer.noPolicy")} />
+          <CardNote>{t("developer.noPolicy")}</CardNote>
         )}
       </SettingsGroup>
 

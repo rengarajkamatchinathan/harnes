@@ -8,6 +8,7 @@ import { t } from "../../i18n";
 import { errorKind } from "../../platform";
 import { formatBytes } from "../../state/attachments";
 import { useApp, useAsync } from "../context";
+import { CardNote } from "./parts";
 
 const CLASS_TONE = { allow: "success", ask: "warning", deny: "danger", unknown: "neutral" } as const;
 
@@ -33,8 +34,9 @@ export function PermissionsSection() {
           <Select value={cwd} onChange={setCwd} aria-label={t("permissions.folder")} options={[{ value: "", label: t("permissions.allFolders") }, ...app.ui.recentWorkspaces.map((w) => ({ value: w, label: w }))]} />
         </SettingRow>
       )}
-      {rules.error ? <p className="muted">{app.describeError(rules.error)}</p> : null}
-      {rules.data && !list.length && <p className="muted">{t("permissions.none")}</p>}
+      {rules.error ? <CardNote>{app.describeError(rules.error)}</CardNote> : null}
+      {!rules.data && !rules.error && <CardNote>{t("common.loading")}</CardNote>}
+      {rules.data && !list.length && <CardNote>{t("permissions.none")}</CardNote>}
       {list.length > 0 && (
         <table className="table">
           <tbody>
@@ -68,8 +70,9 @@ export function PermissionsSection() {
       )}
     </SettingsGroup>
     <SettingsGroup title={t("permissions.trusted")}>
-      {trust.error ? <p className="muted">{app.describeError(trust.error)}</p> : null}
-      {trust.data && !trust.data.items.length && <p className="muted">{t("permissions.noTrusted")}</p>}
+      {trust.error ? <CardNote>{app.describeError(trust.error)}</CardNote> : null}
+      {!trust.data && !trust.error && <CardNote>{t("common.loading")}</CardNote>}
+      {trust.data && !trust.data.items.length && <CardNote>{t("permissions.noTrusted")}</CardNote>}
       {(trust.data?.items ?? []).map((f) => (
         <SettingRow
           key={f.path}

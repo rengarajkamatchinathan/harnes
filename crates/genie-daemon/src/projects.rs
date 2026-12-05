@@ -12,7 +12,7 @@ use genie_core::runtime::memory_ctl::MemoryControl;
 use genie_core::runtime::projects::{ProjectError, ProjectsConfig, ProjectsHub, embedder_from_env};
 use genie_core::runtime::{ModelResolver, RuntimeBuilder};
 use genie_protocol::api::project::{
-    ArtifactGetResult, ArtifactListResult, ArtifactSummary, FileIdResult, MemoryItem,
+    ArtifactCard, ArtifactGetResult, ArtifactListResult, ArtifactRecentResult, ArtifactSummary, FileIdResult, MemoryItem,
     MemoryListResult, MemoryPreviewResult, MemoryPreviewScope, MemoryState, ProjectFileInfo, ProjectFileListResult, ProjectIdResult,
     ProjectInfo, ProjectListResult,
 };
@@ -292,6 +292,7 @@ pub(crate) fn dispatch(svc: &Services, r: &Request) -> Option<Result<Value, RpcE
         m::ProjectIndexStatus::NAME,
         m::ArtifactList::NAME,
         m::ArtifactGet::NAME,
+        m::ArtifactRecent::NAME,
         m::MemoryList::NAME,
         m::MemoryUpdate::NAME,
         m::MemoryDelete::NAME,
@@ -411,6 +412,28 @@ pub(crate) fn dispatch(svc: &Services, r: &Request) -> Option<Result<Value, RpcE
                 title: a.title,
                 content: v.content,
                 blob_id: v.blob_id,
+            })
+        }),
+        n if n == m::ArtifactRecent::NAME => params::<m::ArtifactRecent>(r).and_then(|p| {
+            let limit = p.limit.unwrap_or(60).clamp(1, 200);
+            let offset = p.offset.unwrap_or(0);
+            let rows = store
+                .read(|c| genie_store::artifacts::recent(c, p.query.as_deref(), limit, offset))
+                .map_err(store_err)?;
+            to_result(&ArtifactRecentResult {
+                artifacts: rows
+                    .into_iter()
+                    .map(|row| ArtifactCard {
+                        title: row.artifact.title.unwrap_or_default(),
+                        artifact_id: row.artifact.id,
+                        session_id: row.artifact.session_id,
+                        session_title: row.session_title,
+                        artifact_type: row.artifact.ty,
+                        latest_n: u32::try_from(row.latest_n).unwrap_or(0),
+                        created: row.artifact.created,
+                        updated: row.updated,
+                    })
+                    .collect(),
             })
         }),
 

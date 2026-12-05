@@ -85,10 +85,24 @@ export function description(s: Json | undefined): string | undefined {
 
 export type SectionId = "general" | "appearance" | "code" | "environments" | "genie" | "models" | "providers" | "capabilities" | "connectors" | "permissions" | "usage" | "privacy" | "developer" | "account";
 
-export const SECTIONS: SectionId[] = ["general", "appearance", "code", "environments", "genie", "models", "providers", "capabilities", "connectors", "permissions", "usage", "privacy", "developer", "account"];
+/** The left column's groups, in order. Account opens from the profile row at its foot. */
+export const NAV_GROUPS: { label: "app" | "assistant" | "code" | "data" | "developer"; sections: SectionId[] }[] = [
+  { label: "app", sections: ["general", "appearance"] },
+  { label: "assistant", sections: ["genie", "models", "providers", "capabilities", "connectors"] },
+  { label: "code", sections: ["code", "environments", "permissions"] },
+  { label: "data", sections: ["usage", "privacy"] },
+  { label: "developer", sections: ["developer"] },
+];
+
+export const SECTIONS: SectionId[] = [...NAV_GROUPS.flatMap((g) => g.sections), "account"];
 
 /** Sections listed in the left column; Account opens from the profile row at its foot. */
 export const NAV_SECTIONS: SectionId[] = SECTIONS.filter((s) => s !== "account");
+
+/** The nav groups to show: Developer only when "Show developer settings" is on. */
+export function navGroups(showDeveloper: boolean) {
+  return NAV_GROUPS.filter((g) => showDeveloper || g.label !== "developer");
+}
 
 /** Zoom steps for Appearance → Zoom and ⌘= / ⌘-, as in a browser. */
 export const ZOOM_STEPS = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -111,6 +125,7 @@ export function sectionOf(key: string): SectionId {
   if (top === "permissions") return "permissions";
   if (top === "telemetry") return "privacy";
   if (top === "providers") return "providers";
+  if (["shell", "formatter", "hooks", "subagents"].includes(top)) return "code";
   return "developer";
 }
 

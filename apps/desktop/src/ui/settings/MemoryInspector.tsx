@@ -7,6 +7,7 @@ import { Badge, Banner, IconButton, Progress, Segmented, Select, SettingRow, Set
 import { t } from "../../i18n";
 import { errorKind } from "../../platform";
 import { useApp, useAsync } from "../context";
+import { CardNote } from "./parts";
 
 type Filter = "all" | "prompt" | "pinned" | "stale";
 
@@ -57,8 +58,8 @@ export function MemoryInspector() {
         </SettingRow>
         {p && !p.allowed && <Banner tone="warning">{t("developer.memory.blocked")}</Banner>}
         {p && p.allowed && p.state === "paused" && <Banner tone="warning">{t("developer.memory.paused")}</Banner>}
-        {preview.error ? <p className="muted">{describe(preview.error)}</p> : null}
-        {!p && !preview.error && <p className="muted">{t("common.loading")}</p>}
+        {preview.error ? <CardNote>{describe(preview.error)}</CardNote> : null}
+        {!p && !preview.error && <CardNote>{t("common.loading")}</CardNote>}
         {p?.scopes.flatMap((s) => [
           <SettingRow key={`${s.scope}-row`} label={scopeName(s.scope)} description={t("developer.memory.scopeStats", { included: s.included.length, total: s.total, stale: s.stale })}>
             <div className="dev-meter">
@@ -87,9 +88,9 @@ export function MemoryInspector() {
           />
         }
       >
-        {list.error ? <p className="muted">{describe(list.error)}</p> : null}
-        {!list.data && !list.error && <p className="muted">{t("common.loading")}</p>}
-        {list.data && !shown.length && <SettingRow label={all.length ? t("developer.memory.noneMatch") : t("memory.empty")} />}
+        {list.error ? <CardNote>{describe(list.error)}</CardNote> : null}
+        {!list.data && !list.error && <CardNote>{t("common.loading")}</CardNote>}
+        {list.data && !shown.length && <CardNote>{all.length ? t("developer.memory.noneMatch") : t("memory.empty")}</CardNote>}
         {shown.length > 0 && <MemoryTable items={shown} scopeName={scopeName} inIndex={inIndex} onCopy={copy} />}
       </SettingsGroup>
     </>

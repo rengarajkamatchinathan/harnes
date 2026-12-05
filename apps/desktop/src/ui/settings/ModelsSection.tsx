@@ -1,8 +1,8 @@
 // Settings → Models: every chat model from a connected provider with a switch that keeps it
 // in or out of the model pickers (`hiddenModels`, user scope). Defaults (model, small model,
-// effort) are the schema card above this one.
+// effort) are the schema card above this one. The catalog refresh lives in Providers.
 import { useEffect, useState } from "react";
-import { Button, Icon, IconButton, SettingRow, SettingsGroup, Switch } from "@genie/ui";
+import { Button, Icon, SettingRow, SettingsGroup, Switch } from "@genie/ui";
 import { t } from "../../i18n";
 import { errorKind } from "../../platform";
 import { useApp } from "../context";
@@ -11,7 +11,6 @@ import { providerMeta } from "./ProvidersSection";
 export function ModelsSection() {
   const app = useApp();
   const [q, setQ] = useState("");
-  const [refreshing, setRefreshing] = useState(false);
   const [locked, setLocked] = useState(false);
   const models = app.chatReadyModels;
   const hidden = app.hiddenModels;
@@ -39,18 +38,6 @@ export function ModelsSection() {
     save(next);
   };
 
-  const refresh = async () => {
-    setRefreshing(true);
-    try {
-      await app.client.catalog.refresh({});
-      await app.refreshLists();
-    } catch (e) {
-      fail(e);
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
   const needle = q.trim().toLowerCase();
   const providerName = (id: string) => providerMeta({ id, kind: id }).name;
   const shown = needle ? models.filter((m) => [m.name, m.id, providerName(m.provider)].some((s) => s.toLowerCase().includes(needle))) : models;
@@ -74,7 +61,6 @@ export function ModelsSection() {
           <span className="g-sr-only">{t("models.search")}</span>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("models.search")} />
         </label>
-        <IconButton icon="refresh" size="sm" label={t("models.refresh")} disabled={refreshing} onClick={() => void refresh()} />
       </div>
       {locked && (
         <p className="muted">

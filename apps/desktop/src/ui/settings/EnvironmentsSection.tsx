@@ -1,11 +1,12 @@
 // Settings → Environments: where Code sessions run. This computer, the WSL distributions the
 // host found, saved SSH connections and saved environments (variables + setup script), each
 // with its connection state.
-import { Badge, Button, EmptyState, Icon, SettingRow, SettingsGroup } from "@genie/ui";
+import { Badge, Button, Icon, IconButton, SettingRow, SettingsGroup } from "@genie/ui";
 import { t } from "../../i18n";
 import { LOCAL_ENV, sshTarget, type Environment } from "../../state/environments";
 import { envIcon } from "../code/Environments";
 import { useApp } from "../context";
+import { CardNote } from "./parts";
 
 function Status({ id }: { id: string }) {
   const app = useApp();
@@ -63,7 +64,7 @@ export function EnvironmentsSection() {
               </SettingRow>
             ))
           ) : (
-            <div className="g-sgroup__empty muted">{t("env.settings.wslNone")}</div>
+            <CardNote>{t("env.settings.wslNone")}</CardNote>
           )}
         </SettingsGroup>
       )}
@@ -97,13 +98,13 @@ export function EnvironmentsSection() {
               <div className="row">
                 {e.kind === "ssh" && <Status id={e.id} />}
                 {e.kind === "ssh" && connectButtons(e)}
-                <Button size="sm" variant="ghost" icon="edit" aria-label={t("env.edit")} onClick={() => app.openEnvDialog({ kind: e.kind, edit: e })} />
-                <Button size="sm" variant="ghost" icon="trash" aria-label={t("env.delete")} onClick={() => app.deleteEnvironment(e.id)} />
+                <IconButton icon="edit" size="sm" label={t("env.edit")} onClick={() => app.openEnvDialog({ kind: e.kind, edit: e })} />
+                <IconButton icon="trash" size="sm" label={t("env.delete")} onClick={() => app.deleteEnvironment(e.id)} />
               </div>
             </SettingRow>
           ))
         ) : (
-          <EmptyState icon="server" title={t("env.settings.empty")} hint={t("env.settings.lede")} />
+          <CardNote>{t("env.settings.empty")}</CardNote>
         )}
       </SettingsGroup>
     </>

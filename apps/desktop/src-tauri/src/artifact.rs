@@ -31,6 +31,19 @@ pub const BRIDGE_JS: &str = r#"(function () {
   window.confirm = function () { return false; };
   window.prompt = function () { return null; };
   window.open = function () { return null; };
+  // A thin, translucent scrollbar that reads on light and dark pages alike (the page's
+  // own CSS, which comes later, still wins), and smooth in-page scrolling.
+  try {
+    var st = document.createElement("style");
+    st.textContent =
+      "::-webkit-scrollbar{width:10px;height:10px}" +
+      "::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}" +
+      "::-webkit-scrollbar-thumb{background:rgba(128,128,128,.32);border:3px solid transparent;border-radius:999px;background-clip:padding-box}" +
+      "::-webkit-scrollbar-thumb:hover{background-color:rgba(128,128,128,.55)}" +
+      "html{overscroll-behavior:contain}" +
+      "@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}";
+    (document.head || document.documentElement).appendChild(st);
+  } catch (e) {}
   window.addEventListener("error", function (e) {
     post({ type: "runtime_error", message: String(e.message || e), stack: e.error && e.error.stack ? String(e.error.stack) : "" });
   });

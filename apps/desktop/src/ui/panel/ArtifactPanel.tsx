@@ -42,20 +42,37 @@ export function ArtifactPanel({ sessionId }: { sessionId: string }) {
   const [error, setError] = useState<{ message: string; stack: string } | null>(null);
   const [full, setFull] = useState(false);
   const versionsSeen = store?.model.artifacts.length ?? 0;
+  // An artifact picked in the Artifacts gallery for this session.
+  const wanted = app.pendingArtifact?.sessionId === sessionId ? app.pendingArtifact.artifactId : null;
 
   useEffect(() => {
+    let live = true;
     app.client.artifact
       .list({ session_id: sessionId, leaf_id: store?.model.info?.active_leaf_id ?? null })
       .then((r) => {
+        if (!live) return;
         setList(r.artifacts);
         const last = r.artifacts[r.artifacts.length - 1];
+        if (wanted) {
+          app.pendingArtifact = null;
+          if (r.artifacts.some((a) => a.artifact_id === wanted)) {
+            setSel(wanted);
+            setN(null);
+            return;
+          }
+          // Made on another branch of this chat: not on the active path.
+          app.toast({ title: t("artifacts.otherBranch"), tone: "info" });
+        }
         if (last) {
           setSel((s) => s ?? last.artifact_id);
           setN(null);
         }
       })
-      .catch(() => setList([]));
-  }, [app, sessionId, versionsSeen, store?.model.info?.active_leaf_id]);
+      .catch(() => live && setList([]));
+    return () => {
+      live = false;
+    };
+  }, [app, sessionId, versionsSeen, store?.model.info?.active_leaf_id, wanted]);
 
   const current = list.find((a) => a.artifact_id === sel) ?? null;
   const version = n ?? current?.versions[current.versions.length - 1] ?? null;
@@ -113,7 +130,7 @@ export function ArtifactPanel({ sessionId }: { sessionId: string }) {
           {t("artifact.error", { message: error.message })}
         </Banner>
       )}
-      <div className="artifact__body">
+      <div key={`${view}:${sel}:${version}`} className={`artifact__body ${view === "preview" && art && type !== "svg" && runsInSandbox ? "artifact__body--frame" : ""}`}>
         {view === "code" || !art ? (
           <pre className="code" dangerouslySetInnerHTML={{ __html: highlight(content, type === "html" ? "xml" : type === "react" ? "javascript" : undefined) }} />
         ) : type === "document" ? (
@@ -136,20 +153,20 @@ export function ArtifactPanel({ sessionId }: { sessionId: string }) {
 
 function Sandbox({ src, title, onError, onFullscreen }: { src: string; title: string; onError: (e: { message: string; stack: string }) => void; onFullscreen: () => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
-  const [height, setHeight] = useState(400);
+  const [loaded, setLoaded] = useState(false);
   const handlers = useMemo(() => ({ onError, onFullscreen }), [onError, onFullscreen]);
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
       if (e.source !== ref.current?.contentWindow) return; // only our iframe
       const m = parseArtifactMessage(e.data);
       if (!m) return;
-      if (m.type === "resize") setHeight(Math.max(200, m.height));
-      else if (m.type === "runtime_error") handlers.onError({ message: m.message, stack: m.stack });
+      // The frame fills the panel and scrolls itself, so `resize` needs no handling.
+      if (m.type === "runtime_error") handlers.onError({ message: m.message, stack: m.stack });
       else if (m.type === "request_fullscreen") handlers.onFullscreen();
     };
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
   }, [handlers]);
   // No allow-same-origin: opaque origin, no storage, no parent DOM, no IPC (05 §8).
-  return <iframe ref={ref} className="artifact__frame" title={title} src={src} sandbox="allow-scripts" referrerPolicy="no-referrer" style={{ height }} />;
+  return <iframe ref={ref} className={`artifact__frame ${loaded ? "is-loaded" : ""}`} title={title} src={src} sandbox="allow-scripts" referrerPolicy="no-referrer" onLoad={() => setLoaded(true)} />;
 }

@@ -44,7 +44,7 @@ export function panelTabs(mode: string): PanelTab[] {
 
 /** What the right dock shows: the tabbed panel and/or the session details column. */
 export function dockState(ui: Pick<UiState, "view" | "panelOpen" | "panelMinimized" | "detailsOpen">) {
-  const here = ui.view !== "project" && ui.view !== "handoff";
+  const here = ui.view !== "project" && ui.view !== "handoff" && ui.view !== "artifacts";
   return { panelShown: here && ui.panelOpen && !ui.panelMinimized, detailsShown: here && ui.detailsOpen };
 }
 

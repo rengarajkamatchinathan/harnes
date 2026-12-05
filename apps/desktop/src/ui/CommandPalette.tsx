@@ -85,11 +85,12 @@ export function CommandPalette({ onClose, onNewProject, onNewCode }: { onClose: 
       { id: "toggle-sidebar", group: "actions", label: t("sidebar.toggle"), icon: "sidebar", shortcut: `${modKey()}.`, run: () => app.setUi({ sidebarCollapsed: !app.ui.sidebarCollapsed }) },
       { id: "home", group: "nav", label: t("palette.home"), icon: "chat", keywords: "start new", run: go({ view: "main", activeSession: null, activeProject: null }) },
       { id: "projects", group: "nav", label: t("sidebar.projects"), icon: "projects", run: go({ mode: "chat", view: "project", activeProject: null, activeSession: null }) },
+      { id: "artifacts", group: "nav", label: t("sidebar.artifacts"), icon: "artifacts", keywords: "gallery pages documents", run: go({ view: "artifacts", activeSession: null }) },
       { id: "mode-chat", group: "nav", label: t("palette.chatMode"), icon: "modeChat", run: go({ mode: "chat", view: "main", activeSession: null, activeProject: null }) },
       { id: "mode-code", group: "nav", label: t("palette.codeMode"), icon: "modeCode", run: go({ mode: "code", view: "main", activeSession: null, activeProject: null }) },
       { id: "settings", group: "nav", label: t("sidebar.settings"), icon: "settings", keywords: "preferences customize", shortcut: `${modKey()},`, run: go({ view: "settings", settingsSection: "general", settingsItem: null }) },
       ...app.projects.map<Command>((p) => ({ id: `project:${p.project_id}`, group: "nav", label: p.name, icon: "folder", hint: t("palette.project"), run: go({ mode: "chat", view: "project", activeProject: p.project_id }) })),
-      ...SECTIONS.map<Command>((s) => {
+      ...SECTIONS.filter((s) => s !== "developer" || app.ui.showDeveloper).map<Command>((s) => {
         const label = t(`settings.section.${s}` as Parameters<typeof t>[0]);
         return { id: `settings:${s}`, group: "settings", label, icon: SECTION_ICON[s], keywords: "settings", run: () => app.openDeepLink(`genie://settings/${s}`) };
       }),

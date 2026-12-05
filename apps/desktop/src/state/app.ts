@@ -34,7 +34,7 @@ import type { Handoff } from "./handoff";
 import { chatModels } from "./modelFilter";
 import { playChime } from "./sound";
 
-export type View = "main" | "settings" | "project" | "folder" | "handoff";
+export type View = "main" | "settings" | "project" | "folder" | "handoff" | "artifacts";
 export type PanelTab = "artifact" | "browser" | "changes" | "files" | "terminal" | "sidechat" | "tasks";
 
 export interface UiState {
@@ -106,6 +106,8 @@ export interface UiState {
   osNotifications: boolean;
   /** Play a short chime when a turn finishes or Genie needs approval (Settings → General). */
   completionSound: boolean;
+  /** Settings → General → Advanced: show the Developer section and model logs. */
+  showDeveloper: boolean;
   /** Whole-window zoom, 1 = 100% (Settings → Appearance). */
   zoom: number;
   /** Wrap long lines in chat code blocks instead of scrolling sideways. */
@@ -135,6 +137,8 @@ export interface UiState {
   browserViewport: string;
   /** Budget guard: monthly limits per Chat project and overall (desktop-side; see state/budget.ts). */
   budgets: Budgets;
+  /** The Artifacts gallery's layout. */
+  artifactsLayout: "grid" | "list";
 }
 
 /** The Browser pane's `session_id` with no session open (genie-protocol `STANDALONE_SESSION`):
@@ -193,6 +197,7 @@ const DEFAULT_UI: UiState = {
   terminals: {},
   osNotifications: true,
   completionSound: false,
+  showDeveloper: false,
   zoom: 1,
   codeWrap: false,
   codeExecNoticeSeen: false,
@@ -208,6 +213,7 @@ const DEFAULT_UI: UiState = {
   browserMini: false,
   browserViewport: "responsive",
   budgets: NO_BUDGETS,
+  artifactsLayout: "grid",
 };
 
 /** Server request ids are per engine: key them with the environment. */
@@ -280,6 +286,8 @@ export class App extends Emitter {
   commandsVersion = 0;
   /** Bumped by `/resume`: the sidebar opens its search dialog. */
   searchRequest = 0;
+  /** An artifact the Artifact panel should select next (from the gallery); the panel clears it. */
+  pendingArtifact: { sessionId: string; artifactId: string } | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly terminals: Terminals;
@@ -628,6 +636,13 @@ export class App extends Emitter {
   openSearch() {
     this.searchRequest++;
     this.changed();
+  }
+
+  /** Open a session with one of its artifacts showing in the Artifact panel. */
+  openArtifact(sessionId: string, artifactId: string) {
+    this.pendingArtifact = { sessionId, artifactId };
+    this.selectSession(sessionId);
+    this.setUi({ panelOpen: true, panelTab: "artifact" });
   }
 
   selectSession(id: string | null) {

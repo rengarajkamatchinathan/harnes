@@ -81,6 +81,8 @@ import {
   Laptop,
   ListFilter,
   List,
+  LayoutGrid,
+  FileText,
   FileDiff,
   type LucideIcon,
 } from "lucide-react";
@@ -148,6 +150,8 @@ const ICONS = {
   share: Share,
   filter: ListFilter,
   list: List,
+  grid: LayoutGrid,
+  document: FileText,
   diff: FileDiff,
   projects: FolderKanban,
   artifacts: SquareStack,

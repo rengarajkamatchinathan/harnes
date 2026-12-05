@@ -128,6 +128,41 @@ pub struct ArtifactListResult {
     pub artifacts: Vec<ArtifactSummary>,
 }
 
+/// `artifact.recent`: artifacts across every non-archived session, newest first.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ArtifactRecentParams {
+    /// Case-insensitive substring of the title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+    /// Default 60, at most 200.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ArtifactCard {
+    pub artifact_id: String,
+    pub session_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_title: Option<String>,
+    #[serde(rename = "type")]
+    pub artifact_type: String,
+    pub title: String,
+    /// The newest version number (across branches).
+    pub latest_n: u32,
+    /// Unix ms.
+    pub created: i64,
+    /// Unix ms of the newest version.
+    pub updated: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ArtifactRecentResult {
+    pub artifacts: Vec<ArtifactCard>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ArtifactGetParams {
     pub artifact_id: String,

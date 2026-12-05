@@ -263,6 +263,7 @@ methods! {
     ProjectIndexStatus = "project.index.status", Request, false, project::ProjectIdParams => project::IndexStatus;
     ArtifactList = "artifact.list", Request, false, project::ArtifactListParams => project::ArtifactListResult;
     ArtifactGet = "artifact.get", Request, false, project::ArtifactGetParams => project::ArtifactGetResult;
+    ArtifactRecent = "artifact.recent", Request, false, project::ArtifactRecentParams => project::ArtifactRecentResult;
     MemoryList = "memory.list", Request, false, project::MemoryScopeParams => project::MemoryListResult;
     MemoryUpdate = "memory.update", Request, false, project::MemoryUpdateParams => Empty;
     MemoryDelete = "memory.delete", Request, false, project::MemoryIdParams => Empty;

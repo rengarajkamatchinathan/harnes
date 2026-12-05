@@ -39,6 +39,20 @@ export interface ApproveDefinitionParams {
   path: string;
 }
 
+export interface ArtifactCard {
+  artifact_id: string;
+  /** Unix ms. */
+  created: number;
+  /** The newest version number (across branches). */
+  latest_n: number;
+  session_id: string;
+  session_title?: string | null;
+  title: string;
+  type: string;
+  /** Unix ms of the newest version. */
+  updated: number;
+}
+
 export interface ArtifactGetParams {
   artifact_id: string;
   n: number;
@@ -58,6 +72,19 @@ export interface ArtifactListParams {
 
 export interface ArtifactListResult {
   artifacts: ArtifactSummary[];
+}
+
+/** `artifact.recent`: artifacts across every non-archived session, newest first. */
+export interface ArtifactRecentParams {
+  /** Default 60, at most 200. */
+  limit?: number | null;
+  offset?: number | null;
+  /** Case-insensitive substring of the title. */
+  query?: string | null;
+}
+
+export interface ArtifactRecentResult {
+  artifacts: ArtifactCard[];
 }
 
 export interface ArtifactSummary {

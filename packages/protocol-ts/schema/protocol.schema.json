@@ -141,6 +141,54 @@
       ],
       "type": "object"
     },
+    "ArtifactCard": {
+      "properties": {
+        "artifact_id": {
+          "type": "string"
+        },
+        "created": {
+          "description": "Unix ms.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "latest_n": {
+          "description": "The newest version number (across branches).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "session_title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "updated": {
+          "description": "Unix ms of the newest version.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "session_id",
+        "type",
+        "title",
+        "latest_n",
+        "created",
+        "updated"
+      ],
+      "type": "object"
+    },
     "ArtifactGetParams": {
       "properties": {
         "artifact_id": {
@@ -207,6 +255,50 @@
         "artifacts": {
           "items": {
             "$ref": "#/$defs/ArtifactSummary"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "artifacts"
+      ],
+      "type": "object"
+    },
+    "ArtifactRecentParams": {
+      "description": "`artifact.recent`: artifacts across every non-archived session, newest first.",
+      "properties": {
+        "limit": {
+          "description": "Default 60, at most 200.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "offset": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "query": {
+          "description": "Case-insensitive substring of the title.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ArtifactRecentResult": {
+      "properties": {
+        "artifacts": {
+          "items": {
+            "$ref": "#/$defs/ArtifactCard"
           },
           "type": "array"
         }

@@ -11,26 +11,32 @@ import { DeleteAllData } from "./ManageSections";
 export { DeveloperSection } from "./Developer";
 import { OverallBudget } from "../BudgetGuard";
 import { stepZoom, ZOOM_STEPS } from "./schema";
+import { CardDisclosure, CardNote, SectionDisclosure } from "./parts";
 
-function Unavailable({ error }: { error: unknown }) {
+export function Unavailable({ error }: { error: unknown }) {
   const app = useApp();
   if (!error) return null;
-  return <p className="muted">{errorKind(error) === "method_not_found" ? t("settings.notServed") : app.describeError(error)}</p>;
+  return <CardNote>{errorKind(error) === "method_not_found" ? t("settings.notServed") : app.describeError(error)}</CardNote>;
 }
 
-export function GeneralSection({ updates, onAccount }: { /** The schema-generated Updates card. */ updates: ReactNode; onAccount: () => void }) {
+/** Loading / error / empty for a card fed by one request. Renders nothing once there is data to show. */
+function LoadState({ loading, error, empty, emptyText }: { loading: boolean; error: unknown; empty: boolean; emptyText: string }) {
+  if (error) return <Unavailable error={error} />;
+  if (loading) return <CardNote>{t("common.loading")}</CardNote>;
+  if (empty) return <CardNote>{emptyText}</CardNote>;
+  return null;
+}
+
+type ImportItem = { id?: string; name?: string; source?: string; kind?: string; status?: string };
+
+export function GeneralSection({ updates }: { /** The schema-generated Updates card. */ updates: ReactNode }) {
   const app = useApp();
-  const [report, setReport] = useState<unknown>(null);
+  const [report, setReport] = useState<{ items?: ImportItem[] } | null>(null);
   const [err, setErr] = useState<unknown>(null);
+  const items = report?.items ?? [];
+  const pending = items.filter((i) => i.status === "import" || i.status === "conflict");
   return (
     <>
-      <SettingsGroup>
-        <SettingRow label={t("settings.section.account")} description={t("settings.accountHint")}>
-          <Button size="sm" onClick={onAccount}>
-            {t("settings.manage")}
-          </Button>
-        </SettingRow>
-      </SettingsGroup>
       {updates}
       <SettingsGroup title={t("settings.group.notifications")}>
         <SettingRow label={t("settings.osNotifications")} description={t("settings.osNotificationsHint")}>
@@ -40,20 +46,44 @@ export function GeneralSection({ updates, onAccount }: { /** The schema-generate
           <Switch checked={app.ui.completionSound} onChange={(v) => (app.setUi({ completionSound: v }), v && app.chime())} aria-label={t("settings.completionSound")} />
         </SettingRow>
       </SettingsGroup>
+      {/* The studio draws its own card. */}
+      <SettingsGroup title={t("code.pet.label")} className="g-sgroup--bare">
+        <PetStudio />
+      </SettingsGroup>
       <SettingsGroup title={t("settings.group.tools")}>
-        <SettingRow label={t("settings.import")} description={t("settings.importHint")}>
-          <Button size="sm" onClick={() => void app.client.import.scan({}).then((r) => setReport(r.report), setErr)}>
+        <SettingRow
+          label={t("settings.import")}
+          description={report ? (items.length ? t("settings.importFound", { n: items.length }) : t("settings.importNothing")) : t("settings.importHint")}
+        >
+          <Button size="sm" onClick={() => void app.client.import.scan({}).then((r) => (setErr(null), setReport(r.report as typeof report)), setErr)}>
             {t("settings.importScan")}
           </Button>
-          {report != null && (
-            <Button size="sm" variant="primary" onClick={() => void app.client.import.apply({}).then((r) => (setReport(r.report), app.toast({ title: t("settings.imported"), tone: "success" })), setErr)}>
+          {pending.length > 0 && (
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => void app.client.import.apply({}).then((r) => (setReport(r.report as typeof report), app.toast({ title: t("settings.imported"), tone: "success" })), setErr)}
+            >
               {t("settings.importApply")}
             </Button>
           )}
         </SettingRow>
-        {report != null && <pre className="code">{JSON.stringify(report, null, 2)}</pre>}
+        {items.length > 0 && (
+          <CardDisclosure label={t("settings.importDetails")}>
+            {items.map((i, n) => (
+              <SettingRow key={i.id ?? n} label={i.name || i.id || "—"} description={[i.source, i.kind].filter(Boolean).join(" · ") || undefined}>
+                {i.status && <Badge tone={i.status === "conflict" ? "warning" : i.status === "import" ? "info" : "neutral"}>{i.status}</Badge>}
+              </SettingRow>
+            ))}
+          </CardDisclosure>
+        )}
         {err != null && <Unavailable error={err} />}
         <InstallCli />
+      </SettingsGroup>
+      <SettingsGroup title={t("settings.group.advanced")}>
+        <SettingRow label={t("settings.showDeveloper")} description={t("settings.showDeveloperHint")}>
+          <Switch checked={app.ui.showDeveloper} onChange={(v) => app.setUi({ showDeveloper: v })} aria-label={t("settings.showDeveloper")} />
+        </SettingRow>
       </SettingsGroup>
     </>
   );
@@ -104,12 +134,10 @@ export function AppearanceSection() {
   };
   return (
     <>
-      <SettingsGroup>
+      <SettingsGroup title={t("appearance.group.display")}>
         <SettingRow label={t("appearance.theme")} description={t("appearance.themeHint")} htmlFor="set-theme">
           <Select id="set-theme" value={a.theme} onChange={(v) => set({ theme: v as ThemePref })} options={(["system", "light", "dark"] as const).map((v) => ({ value: v, label: t(`appearance.${v}`) }))} />
         </SettingRow>
-      </SettingsGroup>
-      <SettingsGroup title={t("appearance.group.chat")}>
         <SettingRow label={t("appearance.density")} description={t("appearance.densityHint")} htmlFor="set-density">
           <Select id="set-density" value={a.density} onChange={(v) => set({ density: v as Density })} options={(["comfortable", "compact"] as const).map((v) => ({ value: v, label: t(`appearance.${v}`) }))} />
         </SettingRow>
@@ -130,11 +158,6 @@ export function AppearanceSection() {
       </SettingsGroup>
     </>
   );
-}
-
-/** Settings → Code: the pet studio (pick a pet, dress it up). */
-export function CodeSection() {
-  return <PetStudio />;
 }
 
 export function GenieSection() {
@@ -158,8 +181,7 @@ export function GenieSection() {
           )
         }
       >
-        {mem.error ? <Unavailable error={mem.error} /> : null}
-        {mem.data && !items.length && <p className="muted">{t("memory.empty")}</p>}
+        <LoadState loading={!mem.data} error={mem.error} empty={!items.length} emptyText={t("memory.empty")} />
         {items.map((m) => (
           <SettingRow
             key={m.memory_id}
@@ -185,7 +207,6 @@ export function GenieSection() {
             <IconButton icon="trash" size="sm" label={t("common.delete")} onClick={() => void app.client.memory.delete({ memory_id: m.memory_id }).then(mem.reload, fail)} />
           </SettingRow>
         ))}
-        {!mem.data && !mem.error && <p className="muted">{t("common.loading")}</p>}
       </SettingsGroup>
       <Dialog
         open={!!editing}
@@ -231,36 +252,30 @@ export function GenieSection() {
   );
 }
 
+/** Capabilities → Browser: what's installed and "Clear data". Sits under the browser.* switches. */
+export function BrowserDataRow() {
+  const app = useApp();
+  const browser = useAsync(() => app.client.browser.status({}), []);
+  const fail = (e: unknown) => app.toast({ title: app.describeError(e), tone: "danger" });
+  const found = browser.data?.installed ?? [];
+  if (!browser.data) return <LoadState loading={!browser.error} error={browser.error} empty={false} emptyText="" />;
+  return (
+    <SettingRow label={t("capabilities.browserLabel")} description={found.length ? found.map((b) => t("capabilities.browserFound", { kind: b.kind, version: b.version })).join(", ") : t("browser.none")}>
+      <Button size="sm" onClick={() => void app.client.browser.data.clear({ what: "all" }).then(() => app.toast({ title: t("capabilities.cleared"), tone: "success" }), fail)}>
+        {t("capabilities.clearData")}
+      </Button>
+    </SettingRow>
+  );
+}
+
+/** Capabilities: site permissions (only when some are saved) and skills. */
 export function CapabilitiesSection() {
   const app = useApp();
   const skills = useAsync(() => app.client.skill.list({}), []);
-  const browser = useAsync(() => app.client.browser.status({}), []);
   const sites = useAsync(() => app.client.browser.sites.list({}), []);
   const fail = (e: unknown) => app.toast({ title: app.describeError(e), tone: "danger" });
-  const found = browser.data?.installed ?? [];
   return (
     <>
-      <SettingsGroup title={t("capabilities.skills")}>
-        {skills.error ? <Unavailable error={skills.error} /> : null}
-        {skills.data && !skills.data.skills.length && <p className="muted">{t("capabilities.noSkills")}</p>}
-        {!skills.data && !skills.error && <p className="muted">{t("common.loading")}</p>}
-        {skills.data?.skills.map((s) => (
-          <SettingRow key={s.id} label={s.name} description={[s.description, s.source].filter(Boolean).join(" · ")}>
-            <Switch checked={s.enabled} aria-label={s.name} onChange={(v) => void app.client.skill.set_enabled({ id: s.id, enabled: v }).then(skills.reload, fail)} />
-          </SettingRow>
-        ))}
-      </SettingsGroup>
-      <SettingsGroup title={t("capabilities.browser")}>
-        {browser.error ? <Unavailable error={browser.error} /> : null}
-        {!browser.data && !browser.error && <p className="muted">{t("common.loading")}</p>}
-        {browser.data && (
-          <SettingRow label={t("capabilities.browserLabel")} description={found.length ? found.map((b) => t("capabilities.browserFound", { kind: b.kind, version: b.version })).join(", ") : t("browser.none")}>
-            <Button size="sm" onClick={() => void app.client.browser.data.clear({ what: "all" }).then(() => app.toast({ title: t("capabilities.cleared"), tone: "success" }), fail)}>
-              {t("capabilities.clearData")}
-            </Button>
-          </SettingRow>
-        )}
-      </SettingsGroup>
       {sites.data && sites.data.sites.length > 0 && (
         <SettingsGroup title={t("capabilities.sites")}>
           {sites.data.sites.map((s) => (
@@ -270,13 +285,21 @@ export function CapabilitiesSection() {
           ))}
         </SettingsGroup>
       )}
+      <SettingsGroup title={t("capabilities.skills")}>
+        <LoadState loading={!skills.data} error={skills.error} empty={!skills.data?.skills.length} emptyText={t("capabilities.noSkills")} />
+        {skills.data?.skills.map((s) => (
+          <SettingRow key={s.id} label={s.name} description={[s.description, s.source].filter(Boolean).join(" · ")}>
+            <Switch checked={s.enabled} aria-label={s.name} onChange={(v) => void app.client.skill.set_enabled({ id: s.id, enabled: v }).then(skills.reload, fail)} />
+          </SettingRow>
+        ))}
+      </SettingsGroup>
     </>
   );
 }
 
 const MCP_TONE = { connected: "success", failed: "danger", needs_auth: "warning" } as const;
 
-export function ConnectorsSection() {
+export function ConnectorsSection({ advanced }: { /** The raw `mcpServers` editor, under a disclosure. */ advanced?: ReactNode }) {
   const app = useApp();
   const list = useAsync(() => app.client.mcp.list({}), []);
   const [logs, setLogs] = useState<{ name: string; lines: string[] } | null>(null);
@@ -292,9 +315,7 @@ export function ConnectorsSection() {
   return (
     <>
       <SettingsGroup title={t("connectors.title")}>
-        {list.error ? <Unavailable error={list.error} /> : null}
-        {list.data && !list.data.servers.length && <p className="muted">{t("connectors.none")}</p>}
-        {!list.data && !list.error && <p className="muted">{t("common.loading")}</p>}
+        <LoadState loading={!list.data} error={list.error} empty={!list.data?.servers.length} emptyText={t("connectors.none")} />
         {list.data?.servers.map((s) => (
           <SettingRow
             key={s.name}
@@ -319,8 +340,6 @@ export function ConnectorsSection() {
             <Switch checked={s.status !== "disabled"} aria-label={t("connectors.enabled")} onChange={(v) => void app.client.mcp.set_enabled({ name: s.name, enabled: v }).then(list.reload, fail)} />
           </SettingRow>
         ))}
-      </SettingsGroup>
-      <SettingsGroup title={t("connectors.add")}>
         <SettingRow label={t("connectors.add")} description={t("connectors.addHint")} stacked>
           <div className="row">
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("connectors.name")} aria-label={t("connectors.name")} style={{ maxWidth: 160 }} />
@@ -331,6 +350,11 @@ export function ConnectorsSection() {
           </div>
         </SettingRow>
       </SettingsGroup>
+      {advanced && (
+        <SectionDisclosure label={t("connectors.json")} hint={t("connectors.jsonHint")}>
+          {advanced}
+        </SectionDisclosure>
+      )}
       <Dialog open={!!logs} title={`${logs?.name ?? ""} · ${t("connectors.logs")}`} width={760} onClose={() => setLogs(null)} footer={<Button onClick={() => setLogs(null)}>{t("common.close")}</Button>}>
         <pre className="code">{logs?.lines.join("\n")}</pre>
       </Dialog>
@@ -384,7 +408,6 @@ export function UsageSection() {
   const from = new Date(to.getTime() - 30 * 86_400_000);
   const [group, setGroup] = useState<"day" | "provider" | "model" | "project">("provider");
   const rows = useAsync(() => app.client.usage.query({ from: from.toISOString(), to: to.toISOString(), group_by: [group] }), [group]);
-  const [budget, setBudget] = useState("");
   // Bars follow cost, or tokens when every model is free (e.g. a company deployment).
   const tokensOf = (r: { usage: { input_tokens?: number; output_tokens?: number } }) => (r.usage.input_tokens ?? 0) + (r.usage.output_tokens ?? 0);
   const byCost = (rows.data?.rows ?? []).some((r) => r.cost.usd > 0);
@@ -395,8 +418,7 @@ export function UsageSection() {
       <UsageOverview />
       <OverallBudget />
       <SettingsGroup title={t("usage.last30")} action={<Segmented label={t("usage.groupBy")} value={group} onChange={setGroup} options={(["day", "provider", "model", "project"] as const).map((g) => ({ value: g, label: t(`usage.by.${g}`) }))} />}>
-        {rows.error ? <Unavailable error={rows.error} /> : null}
-        {rows.data?.rows.length === 0 && <p className="muted">{t("usage.none")}</p>}
+        <LoadState loading={!rows.data} error={rows.error} empty={!rows.data?.rows.length} emptyText={t("usage.none")} />
         {!!rows.data?.rows.length && (
           <table className="table table--usage">
             <thead>
@@ -421,14 +443,6 @@ export function UsageSection() {
             </tbody>
           </table>
         )}
-      </SettingsGroup>
-      <SettingsGroup>
-        <SettingRow label={t("usage.budget")} description={t("usage.budgetHint")}>
-          <Input type="number" min={0} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder={t("usage.noBudget")} aria-label={t("usage.budget")} style={{ width: 120 }} />
-          <Button size="sm" onClick={() => void app.client.usage.budget.set({ monthly_usd: budget ? Number(budget) : null }).then(() => app.toast({ title: t("settings.saved"), tone: "success" }), (e) => app.toast({ title: app.describeError(e), tone: "danger" }))}>
-            {t("common.save")}
-          </Button>
-        </SettingRow>
       </SettingsGroup>
     </>
   );
@@ -486,14 +500,13 @@ export function AccountSection() {
       </SettingsGroup>
       <SettingsGroup title={t("account.notices")}>
         {notices.loading ? (
-          <p className="muted">{t("common.loading")}</p>
+          <CardNote>{t("common.loading")}</CardNote>
         ) : notices.data ? (
-          <details className="notices">
-            <summary>{t("account.showNotices")}</summary>
+          <CardDisclosure label={t("account.showNotices")}>
             <pre className="code notices__text">{notices.data}</pre>
-          </details>
+          </CardDisclosure>
         ) : (
-          <p className="muted">{t("account.noNotices")}</p>
+          <CardNote>{t("account.noNotices")}</CardNote>
         )}
       </SettingsGroup>
     </>

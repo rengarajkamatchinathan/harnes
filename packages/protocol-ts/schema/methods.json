@@ -1526,6 +1526,18 @@
     },
     {
       "direction": "request",
+      "ident": "ArtifactRecent",
+      "name": "artifact.recent",
+      "needs_lease": false,
+      "params": {
+        "$ref": "#/$defs/ArtifactRecentParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ArtifactRecentResult"
+      }
+    },
+    {
+      "direction": "request",
       "ident": "MemoryList",
       "name": "memory.list",
       "needs_lease": false,
