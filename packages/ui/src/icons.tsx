@@ -88,6 +88,11 @@ import {
   Sheet,
   Table,
   Link,
+  GraduationCap,
+  Glasses,
+  Ribbon,
+  Disc3,
+  Ban,
   type LucideIcon,
 } from "lucide-react";
 
@@ -183,6 +188,12 @@ const ICONS = {
   sheet: Sheet,
   table: Table,
   link: Link,
+  // Pet studio wardrobe slots, and "wear nothing here".
+  hat: GraduationCap,
+  glasses: Glasses,
+  ribbon: Ribbon,
+  disc: Disc3,
+  ban: Ban,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

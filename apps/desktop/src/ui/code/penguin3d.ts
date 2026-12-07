@@ -352,6 +352,8 @@ export class Penguin3D {
   private look: PetLook = DEFAULT_LOOK;
   private pet = "";
   private framing: Framing = "full";
+  /** Draw only the worn accessories (wardrobe tiles): the pet itself is hidden. */
+  private solo = false;
   private underLight: THREE.PointLight;
   private bounceLight: THREE.PointLight;
   private eyeMarks: { x: THREE.Object3D[]; swirl: THREE.Object3D[]; irises: THREE.Object3D[] } = { x: [], swirl: [], irises: [] };
@@ -449,7 +451,7 @@ export class Penguin3D {
     spin.add(this.bounceLight);
 
     // ── The board: glossy orange shell, dark grip, glowing rim, two thruster pads. ──
-    const board = new THREE.Group();
+    const board = (p.board = new THREE.Group());
     spin.add(board);
     const disc = new THREE.CylinderGeometry(1, 1, 1, 72);
     this.underMat = physical("#7A300A", { roughness: 0.5 });
@@ -601,6 +603,7 @@ export class Penguin3D {
       if (this.outfit.neck) this.parts.peng.add(this.outfit.neck);
       // A hat goes over the headphones' band; the cups stay on as earmuffs.
       for (const b of this.band) b.visible = !this.outfit.hat;
+      this.applySolo();
     }
     const paint = BOARD_PAINT[look.board];
     this.shellMat.color.set(paint.shell);
@@ -629,6 +632,25 @@ export class Penguin3D {
   setFraming(f: Framing) {
     this.framing = f;
     this.frameCamera();
+    this.applySolo();
+  }
+
+  /** Show only the accessories (true) or the whole dressed pet (false). The board counts as an
+   *  accessory only when the camera is on it. */
+  setSolo(on: boolean) {
+    this.solo = on;
+    this.applySolo();
+  }
+
+  private applySolo() {
+    const { peng, head, board } = this.parts;
+    const worn = new Set<THREE.Object3D>();
+    for (const piece of [this.outfit.hat, this.outfit.glasses, this.outfit.neck]) if (piece) worn.add(piece);
+    const onBoard = this.framing === "board";
+    board.visible = !this.solo || onBoard;
+    peng.visible = !this.solo || !onBoard;
+    for (const c of peng.children) if (c !== head && !worn.has(c)) c.visible = !this.solo;
+    for (const c of head.children) if (!worn.has(c)) c.visible = !this.solo && !(this.outfit.hat && this.band.includes(c));
   }
 
   /** Draw one still frame now, in the rest pose (for thumbnails). */

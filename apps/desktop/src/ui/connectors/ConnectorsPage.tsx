@@ -1,12 +1,13 @@
 // Connectors (MCP servers): the ones you have, a directory of well-known ones, and "Add ▾" with
 // "Add custom connector". Status follows `mcp.status` live (App.mcpVersion).
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import type { McpServerInfo } from "@genie/protocol";
 import { Button, Dialog, Icon, IconButton, Menu, Switch } from "@genie/ui";
 import { t, type MsgKey } from "../../i18n";
 import { useApp, useAsync } from "../context";
 import { TitlebarControls } from "../Sidebar";
 import { useShell } from "../shell";
+import { stagger } from "../motion";
 import { CATALOG, type CatalogEntry } from "./catalog";
 import { catalogMatch, entryConfig, uniqueName } from "./connectorConfig";
 import { CustomConnectorDialog, connectAfterAdd, signIn } from "./CustomConnectorDialog";
@@ -15,9 +16,6 @@ import { ConnectorIcon, StatusDot } from "./ConnectorIcon";
 
 type Tab = "all" | "installed" | "directory";
 const TABS: Tab[] = ["all", "installed", "directory"];
-
-/** Index-based delay for the entrance animation (capped so long lists don't lag). */
-const stagger = (i: number) => ({ "--i": Math.min(i, 12) }) as CSSProperties;
 
 export const statusLabel = (s: McpServerInfo["status"]) => t(`connectors.status.${s}` as MsgKey);
 

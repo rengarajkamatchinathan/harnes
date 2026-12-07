@@ -13,7 +13,7 @@ import { WindowControls } from "./WindowControls";
 import { SettingsPage } from "./settings/SettingsPage";
 import { stepZoom } from "./settings/schema";
 import { FirstRun } from "./FirstRun";
-import { ProjectPage, ProjectsPage } from "./ProjectPage";
+import { ProjectsView } from "./ProjectPage";
 import { ArtifactsPage } from "./ArtifactsPage";
 import { ArtifactWorkspace } from "./workspace/ArtifactWorkspace";
 import { ConnectorsPage } from "./connectors/ConnectorsPage";
@@ -259,7 +259,7 @@ function Shell() {
         ) : ui.view === "connectors" ? (
           <ConnectorsPage />
         ) : ui.view === "project" ? (
-          ui.activeProject ? <ProjectPage id={ui.activeProject} /> : <ProjectsPage />
+          <ProjectsView />
         ) : ui.view === "folder" && ui.mode === "code" ? (
           <CodeProjectPage key={ui.codeWorkspace} path={ui.codeWorkspace} />
         ) : workspace && ui.activeSession ? (

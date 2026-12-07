@@ -7,11 +7,21 @@ import { formatBytes, uploadBlob } from "../state/attachments";
 import { useApp } from "./context";
 import { NewProject, TitlebarControls } from "./Sidebar";
 import { useShell } from "./shell";
+import { stagger, useViewDirection, type ViewDirection } from "./motion";
 import { GenieMark } from "./GenieMark";
 import { ProjectBudgetCard } from "./BudgetGuard";
 
+/** The Projects view: the overview, or one project. Going into a project slides in, the
+ *  "Projects" crumb slides back. */
+export function ProjectsView() {
+  const app = useApp();
+  const id = app.ui.activeProject;
+  const motion = useViewDirection(id ?? "", id ? 1 : 0);
+  return id ? <ProjectPage key={id} id={id} motion={motion} /> : <ProjectsPage motion={motion} />;
+}
+
 /** Projects overview: every project as a card, with search and "New project". */
-export function ProjectsPage() {
+export function ProjectsPage({ motion = "fade" }: { motion?: ViewDirection }) {
   const shell = useShell();
   const app = useApp();
   const [q, setQ] = useState("");
@@ -36,10 +46,10 @@ export function ProjectsPage() {
         {shell.sidebarHidden && <TitlebarControls />}
       </header>
       <div className="page">
-        <div className="page__inner projects">
+        <div className={`page__inner projects m-view--${motion}`}>
           <div className="projects__head">
             <h1 className="projects__title">{t("sidebar.projects")}</h1>
-            <button className="g-btn g-btn--primary projects__new" onClick={() => setCreating(true)}>
+            <button className="g-btn g-btn--primary projects__new m-plus" onClick={() => setCreating(true)}>
               <Icon name="plus" />
               <span>{t("sidebar.newProject")}</span>
             </button>
@@ -53,7 +63,7 @@ export function ProjectsPage() {
           )}
 
           {app.projects.length === 0 ? (
-            <div className="projects__empty">
+            <div className="projects__empty m-rise">
               <span className="project__icon" aria-hidden>
                 <Icon name="projects" size={18} />
               </span>
@@ -64,10 +74,10 @@ export function ProjectsPage() {
             <p className="muted projects__none">{t("sidebar.noResults")}</p>
           ) : (
             <div className="projects__grid">
-              {list.map((p) => {
+              {list.map((p, i) => {
                 const c = counts.get(p.project_id);
                 return (
-                  <button key={p.project_id} className="projects__card" onClick={() => app.setUi({ view: "project", activeProject: p.project_id })}>
+                  <button key={p.project_id} className="projects__card m-lift m-rise" style={stagger(i)} onClick={() => app.setUi({ view: "project", activeProject: p.project_id })}>
                     <div className="projects__card-head">
                       <span className="project__icon" aria-hidden>
                         <Icon name="folder" size={16} />
@@ -92,7 +102,7 @@ export function ProjectsPage() {
   );
 }
 
-export function ProjectPage({ id }: { id: string }) {
+export function ProjectPage({ id, motion = "fade" }: { id: string; motion?: ViewDirection }) {
   const shell = useShell();
   const app = useApp();
   const p = app.projects.find((x) => x.project_id === id);
@@ -136,7 +146,7 @@ export function ProjectPage({ id }: { id: string }) {
         </button>
       </header>
       <div className="page">
-        <div className="page__inner project">
+        <div className={`page__inner project m-view--${motion}`}>
           <div className="project__head">
             <span className="project__icon" aria-hidden>
               <Icon name="folder" size={18} />
@@ -165,8 +175,8 @@ export function ProjectPage({ id }: { id: string }) {
                 <p className="muted settings-note">{t("project.noChats")}</p>
               ) : (
                 <div className="list-box">
-                  {chats.map((s) => (
-                    <div key={s.session_id} className="list-box__row project__chat">
+                  {chats.map((s, i) => (
+                    <div key={s.session_id} className="list-box__row project__chat m-row m-rise" style={stagger(i)}>
                       <button className="project__chat-link" onClick={() => app.selectSession(s.session_id)}>
                         <span className="sidebar__mark" aria-hidden>
                           <GenieMark size={14} />
@@ -178,7 +188,7 @@ export function ProjectPage({ id }: { id: string }) {
                         label={t("chat.options")}
                         align="right"
                         items={[{ id: "out", label: t("project.moveOut"), icon: "folder", onSelect: () => void app.moveToProject(s.session_id, null).catch(fail) }]}
-                        trigger={(tp) => <IconButton icon="more" size="sm" label={t("chat.options")} {...tp} />}
+                        trigger={(tp) => <IconButton icon="more" size="sm" className="m-row__more" label={t("chat.options")} {...tp} />}
                       />
                     </div>
                   ))}
@@ -219,8 +229,8 @@ export function ProjectPage({ id }: { id: string }) {
                   </div>
                 )}
                 {files && !files.length && <p className="muted project__meta">{t("project.noFiles")}</p>}
-                {(files ?? []).map((f) => (
-                  <div key={f.file_id} className="row project__file">
+                {(files ?? []).map((f, i) => (
+                  <div key={f.file_id} className="row project__file m-row m-rise" style={stagger(i)}>
                     <Icon name="file" size={14} />
                     <span className="grow sidebar__title">{f.name}</span>
                     <span className="muted project__meta">{[f.size != null ? formatBytes(f.size) : null, f.tokens != null ? `${f.tokens} tokens` : null].filter(Boolean).join(" · ")}</span>

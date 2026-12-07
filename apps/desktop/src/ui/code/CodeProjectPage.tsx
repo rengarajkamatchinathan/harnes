@@ -8,6 +8,7 @@ import { sameWorkspace } from "../../state/app";
 import { useApp } from "../context";
 import { folderName, TitlebarControls } from "../Sidebar";
 import { useShell } from "../shell";
+import { stagger } from "../motion";
 import { GenieMark } from "../GenieMark";
 import { GitGraph } from "./GitGraph";
 import { LOCAL_ENV } from "../../state/environments";
@@ -87,7 +88,7 @@ export function CodeProjectPage({ path }: { path: string }) {
         <span className="chat__title chat__title--muted">{t("code.projects")}</span>
       </header>
       <div className="page">
-        <div className="page__inner project">
+        <div className="page__inner project m-view--fade">
           <div className="project__head">
             <span className="project__icon" aria-hidden>
               <Icon name="repo" size={18} />
@@ -110,8 +111,8 @@ export function CodeProjectPage({ path }: { path: string }) {
                 <p className="muted settings-note">{t("code.noSessions")}</p>
               ) : (
                 <div className="list-box">
-                  {sessions.map((s) => (
-                    <div key={s.session_id} className="list-box__row project__chat">
+                  {sessions.map((s, i) => (
+                    <div key={s.session_id} className="list-box__row project__chat m-row m-rise" style={stagger(i)}>
                       <button className="project__chat-link" onClick={() => app.selectSession(s.session_id)}>
                         {RUNNING.has(s.status) ? (
                           <span className={`dot ${s.status === "running" ? "dot--running" : "dot--ask"}`} aria-label={s.status} />
@@ -141,7 +142,7 @@ export function CodeProjectPage({ path }: { path: string }) {
                           { id: "archive", label: t("row.archive"), icon: "folder", onSelect: () => void app.client.session.update({ session_id: s.session_id, archived: true }).catch(fail) },
                           { id: "delete", label: t("row.delete"), icon: "trash", danger: true, separatorBefore: true, keepFocus: true, onSelect: () => setConfirm(s.session_id) },
                         ]}
-                        trigger={(tp) => <IconButton icon="more" size="sm" label={t("row.actions")} {...tp} />}
+                        trigger={(tp) => <IconButton icon="more" size="sm" className="m-row__more" label={t("row.actions")} {...tp} />}
                       />
                     </div>
                   ))}

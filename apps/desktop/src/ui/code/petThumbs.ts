@@ -9,12 +9,12 @@ import type { PetLook } from "./wardrobe";
 const PX = 160;
 
 const cache = new Map<string, string>();
-const waiting = new Map<string, { look: PetLook; pet: string; framing: Framing; done: Set<(url: string) => void> }>();
+const waiting = new Map<string, { look: PetLook; pet: string; framing: Framing; solo: boolean; done: Set<(url: string) => void> }>();
 let engine: Penguin3D | null = null;
 let failed = false;
 let scheduled = false;
 
-const keyOf = (pet: string, framing: Framing, look: PetLook) => `${pet}|${framing}|${look.hat}|${look.glasses}|${look.neck}|${look.board}`;
+const keyOf = (pet: string, framing: Framing, look: PetLook, solo: boolean) => `${pet}|${framing}|${solo ? "solo" : "worn"}|${look.hat}|${look.glasses}|${look.neck}|${look.board}`;
 
 function drawNext() {
   scheduled = false;
@@ -29,6 +29,7 @@ function drawNext() {
       engine = new Penguin3D(canvas);
     }
     engine.setFraming(job.framing);
+    engine.setSolo(job.solo);
     engine.setSize(PX);
     engine.setLook(job.look, job.pet);
     url = engine.snapshot();
@@ -46,9 +47,10 @@ function schedule() {
   requestAnimationFrame(drawNext);
 }
 
-/** A picture of `pet` wearing `look`, framed on one slot (or "full"); "" until it is drawn or if it can't be. */
-export function usePetThumb(pet: string, look: PetLook, framing: Framing): string {
-  const key = keyOf(pet, framing, look);
+/** A picture of `pet` wearing `look`, framed on one slot (or "full"); "" until it is drawn or if it can't be.
+ *  With `solo`, only the accessories are drawn, without the pet (wardrobe item tiles). */
+export function usePetThumb(pet: string, look: PetLook, framing: Framing, solo = false): string {
+  const key = keyOf(pet, framing, look, solo);
   const [url, setUrl] = useState(() => cache.get(key) ?? "");
   useEffect(() => {
     const have = cache.get(key);
@@ -57,7 +59,7 @@ export function usePetThumb(pet: string, look: PetLook, framing: Framing): strin
     if (failed || !canUseWebGL()) return;
     let live = true;
     const done = (u: string) => live && setUrl(u);
-    const job = waiting.get(key) ?? { look, pet, framing, done: new Set() };
+    const job = waiting.get(key) ?? { look, pet, framing, solo, done: new Set() };
     job.done.add(done);
     waiting.set(key, job);
     schedule();

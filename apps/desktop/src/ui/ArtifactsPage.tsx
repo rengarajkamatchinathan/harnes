@@ -8,6 +8,7 @@ import type { App } from "../state/app";
 import { useApp } from "./context";
 import { TitlebarControls } from "./Sidebar";
 import { useShell } from "./shell";
+import { stagger } from "./motion";
 import { ago } from "./code/gitLayout";
 import { ARTIFACT_KINDS, type ArtifactKind } from "../state/app";
 import { DeckThumb } from "./workspace/slides/SlidesEditor";
@@ -84,7 +85,7 @@ export function ArtifactsPage() {
         {shell.sidebarHidden && <TitlebarControls />}
       </header>
       <div className="page">
-        <div className="page__inner artifacts">
+        <div className="page__inner artifacts m-view--fade">
           <h1 className="projects__title">{t("sidebar.artifacts")}</h1>
 
           <MakeNew app={app} />
@@ -108,10 +109,11 @@ export function ArtifactsPage() {
             </div>
           </div>
 
+          <div key={`${tab}:${layout}`} className="m-tabview">
           {cards === null ? (
             <div className={`artifacts__${layout}`} aria-busy>
               {Array.from({ length: 6 }, (_, i) => (
-                <div key={i} className={`artifacts__${layout === "grid" ? "card" : "row"} is-skeleton`} />
+                <div key={i} className={`artifacts__${layout === "grid" ? "card" : "row"} is-skeleton`} style={stagger(i)} />
               ))}
             </div>
           ) : cards.length === 0 && !query ? (
@@ -126,8 +128,8 @@ export function ArtifactsPage() {
             <p className="muted projects__none">{t("artifacts.noMatch")}</p>
           ) : layout === "grid" ? (
             <div className="artifacts__grid">
-              {shown.map((c) => (
-                <button key={c.artifact_id} className="artifacts__card" onClick={() => open(c)} title={c.title || t("artifacts.untitled")}>
+              {shown.map((c, i) => (
+                <button key={c.artifact_id} className="artifacts__card" style={stagger(i % PAGE)} onClick={() => open(c)} title={c.title || t("artifacts.untitled")}>
                   <ArtifactThumb app={app} card={c} />
                   <span className="artifacts__card-foot">
                     <span className="artifacts__name">{c.title || t("artifacts.untitled")}</span>
@@ -140,8 +142,8 @@ export function ArtifactsPage() {
             </div>
           ) : (
             <div className="artifacts__list">
-              {shown.map((c) => (
-                <button key={c.artifact_id} className="artifacts__row" onClick={() => open(c)}>
+              {shown.map((c, i) => (
+                <button key={c.artifact_id} className="artifacts__row" style={stagger(i % PAGE)} onClick={() => open(c)}>
                   <span className="artifacts__row-icon" aria-hidden>
                     <Icon name={typeIcon(c.type)} />
                   </span>
@@ -153,6 +155,7 @@ export function ArtifactsPage() {
               ))}
             </div>
           )}
+          </div>
           {more && <div ref={sentinel} className="artifacts__sentinel" aria-hidden />}
         </div>
       </div>
@@ -277,8 +280,8 @@ function MakeNew({ app }: { app: App }) {
     <section className="makenew" aria-label={t("artifacts.makeNew")}>
       <h2 className="makenew__title">{t("artifacts.makeNew")}</h2>
       <div className="makenew__row">
-        {ARTIFACT_KINDS.map((k) => (
-          <button key={k} className={`makenew__tile makenew__tile--${k}`} disabled={busy !== null} onClick={() => void make(k)}>
+        {ARTIFACT_KINDS.map((k, i) => (
+          <button key={k} className={`makenew__tile makenew__tile--${k} m-lift m-rise`} style={stagger(i)} disabled={busy !== null} onClick={() => void make(k)}>
             <span className="makenew__art" aria-hidden>
               <Icon name={KIND_ICON[k]} size={26} />
             </span>

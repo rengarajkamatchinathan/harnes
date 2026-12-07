@@ -1,10 +1,11 @@
 // Settings → Code: the pet studio. Left: the pet's name (click to rename), a live 3D view you can
 // turn by dragging or with the arrows, and which pet (or none). Right: the wardrobe, a grid of the
-// open slot's items pictured on the pet, with a rail of slots (hat, glasses, neck, board) at the edge. Looks are saved
+// open slot's items (each accessory pictured on its own, worn on the big pet once picked), with a rail
+// of slot tabs (hat, glasses, neck, board) at the edge. Looks are saved
 // per pet (ui.codePetLooks) and every item is free. Pictures come from one shared offscreen
 // renderer (petThumbs.ts); without WebGL the flat pet is shown and the lists show names only.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { Icon, IconButton, Input } from "@genie/ui";
+import { Icon, IconButton, Input, type IconName } from "@genie/ui";
 import { t } from "../../i18n";
 import { useApp } from "../context";
 import { PenguinSvg, usePetLook } from "./CodeMascot";
@@ -231,9 +232,11 @@ function Stage({ pet, look, ref }: { pet: string; look: PetLook; ref: React.Ref<
 }
 
 const FRAMING: Record<Slot, Framing> = { hat: "hat", glasses: "glasses", neck: "neck", board: "board" };
+const SLOT_ICON: Record<Slot, IconName> = { hat: "hat", glasses: "glasses", neck: "ribbon", board: "disc" };
+/** A tile's look: just this one item, nothing else worn, so the tile shows the accessory alone. */
+const only = (look: PetLook, slot: Slot, id: string) => ({ ...DEFAULT_LOOK, board: look.board, [slot]: id }) as PetLook;
 
-/** The wardrobe: a grid of the open slot's items, pictured on the pet, beside a rail of slots
- *  (each showing what is worn there). */
+/** The wardrobe: a grid of the open slot's items, each pictured on its own, beside a rail of slot tabs. */
 function Wardrobe({ pet, look, gl, onWear }: { pet: string; look: PetLook; gl: boolean; onWear: (next: PetLook, hop?: boolean) => void }) {
   const [tab, setTab] = useState<Slot>("hat");
   const slots = WARDROBE.map((w) => w.slot);
@@ -251,7 +254,15 @@ function Wardrobe({ pet, look, gl, onWear }: { pet: string; look: PetLook; gl: b
         <div className="studio__grid" role="radiogroup" aria-label={t(current.label)} onKeyDown={(e) => arrowPick(e, current.items, on, choose)}>
           {current.items.map((id) => (
             <button key={id} type="button" role="radio" aria-checked={on === id} tabIndex={on === id ? 0 : -1} data-id={id} className="studio__item" title={t(itemLabel(tab, id))} onClick={() => choose(id)}>
-              {gl ? <TileArt pet={pet} look={{ ...look, [tab]: id } as PetLook} framing={FRAMING[tab]} /> : <span className="studio__thumb" />}
+              {id === "none" ? (
+                <span className="studio__thumb studio__thumb--none">
+                  <Icon name="ban" size={22} />
+                </span>
+              ) : gl ? (
+                <TileArt pet={pet} look={only(look, tab, id)} framing={FRAMING[tab]} solo />
+              ) : (
+                <span className="studio__thumb" />
+              )}
               <span className="studio__item-label">{t(itemLabel(tab, id))}</span>
               {on === id && (
                 <span className="studio__check" aria-hidden>
@@ -277,7 +288,7 @@ function Wardrobe({ pet, look, gl, onWear }: { pet: string; look: PetLook; gl: b
             className="studio__slot"
             onClick={() => setTab(w.slot)}
           >
-            {gl ? <TileArt pet={pet} look={look} framing={FRAMING[w.slot]} /> : <span className="studio__thumb" />}
+            <Icon name={SLOT_ICON[w.slot]} size={20} />
             <span className="studio__slot-label">{t(w.label)}</span>
           </button>
         ))}
@@ -286,7 +297,7 @@ function Wardrobe({ pet, look, gl, onWear }: { pet: string; look: PetLook; gl: b
   );
 }
 
-function TileArt({ pet, look, framing }: { pet: string; look: PetLook; framing: Framing }) {
-  const url = usePetThumb(pet, look, framing);
+function TileArt({ pet, look, framing, solo = false }: { pet: string; look: PetLook; framing: Framing; solo?: boolean }) {
+  const url = usePetThumb(pet, look, framing, solo);
   return <span className="studio__thumb">{url ? <img src={url} alt="" /> : null}</span>;
 }

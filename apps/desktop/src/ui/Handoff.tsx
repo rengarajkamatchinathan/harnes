@@ -17,6 +17,7 @@ import {
 } from "../state/handoff";
 import type { PartView } from "../state/sessionModel";
 import { useApp } from "./context";
+import { stagger } from "./motion";
 import { TextPart } from "./chat/Markdown";
 
 function waitLoaded(s: { loading: boolean; subscribe: (f: () => void) => () => void }): Promise<void> {
@@ -143,7 +144,7 @@ function fmtDate(iso: string): string {
 
 function ReplayMessage({ m, i }: { m: HandoffMessage; i: number }) {
   return (
-    <div className={`handoff-msg handoff-msg--${m.role}`}>
+    <div className={`handoff-msg handoff-msg--${m.role} m-rise`} style={stagger(i)}>
       {m.reasoning && (
         <details className="handoff-fold">
           <summary>{t("handoff.reasoning")}</summary>
@@ -177,7 +178,7 @@ export function HandoffView() {
   if (!h) {
     return (
       <div className="page">
-        <div className="page__inner handoff">
+        <div className="page__inner handoff m-view--fade">
           <p className="muted">{t("handoff.none")}</p>
           <Button onClick={() => app.setUi({ view: "main" })}>{t("palette.home")}</Button>
         </div>
@@ -208,8 +209,8 @@ export function HandoffView() {
   const st = h.stats;
   return (
     <div className="page">
-      <div className="page__inner handoff">
-        <header className="handoff__head">
+      <div className="page__inner handoff m-view--fade">
+        <header className="handoff__head m-rise">
           <div className="handoff__titlerow">
             <h1 className="handoff__title">{h.title}</h1>
             <Badge tone="warning">{t("handoff.readOnly")}</Badge>

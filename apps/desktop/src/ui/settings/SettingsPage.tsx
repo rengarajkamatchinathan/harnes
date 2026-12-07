@@ -250,11 +250,11 @@ export function SettingsPage() {
       <div className="settings__body">
         <div className="settings__drag settings__drag--body" data-tauri-drag-region />
         {logsItem ? (
-          <div className={`settings__inner ${logsItem !== "logs" ? "settings__inner--wide" : ""}`}>
+          <div key={`logs:${logsItem}`} className={`settings__inner m-tabview ${logsItem !== "logs" ? "settings__inner--wide" : ""}`}>
             <ModelLogsPage item={logsItem} />
           </div>
         ) : (
-          <div className="settings__inner">
+          <div key={q ? "search" : section} className="settings__inner m-tabview">
             <header className="settings__header">
               <h1 className="settings__title">{q ? t("settings.search") : sectionName(section)}</h1>
               {lede && <p className="settings__lede">{t(lede)}</p>}
