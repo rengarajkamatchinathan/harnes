@@ -8,11 +8,22 @@
 //!   the parent as a synthetic `<subagent …>` message (D20 inbox) and publishes
 //!   `subagent.started` / `subagent.ended {status, summary, cost}` on the parent.
 //!   `session_id` sends a follow-up prompt to an existing, idle child.
-//! - **Waiting:** a parent turn that ends (`finish = stop`) while its children run waits for
-//!   their reports (`status` activity `waiting_for_children`) and continues with them. If the
-//!   parent turn is no longer running (interrupted without `stop_subagents`, ended at max
-//!   steps), the report arrives as a new turn ("background" completion). `task_wait`
+//! - **Three flows (as in Claude Code):**
+//!   - *background* (default): `task` returns at once. A **main** session's turn then ends
+//!     normally (the chat goes idle); each report is steered into the inbox, so it is
+//!     injected at the next step of a running turn, or wakes an idle parent as a new turn.
+//!   - *foreground* (`background: false`): the `task` call waits; the report is the tool
+//!     result and the turn continues. `session.background_tool` on that call (Ctrl+B)
+//!     detaches it: the call returns "backgrounded" and the report arrives as above.
+//!   - *mixed*: the parent keeps working (other tools, text) while background children run.
+//!
+//!   A **child** session's turn that ends while its own children run waits for their
+//!   reports (`waiting_for_children`), because its parent treats `turn.settled` as done.
+//!   An agent definition's `background: true` forces the background flow. `task_wait`
 //!   blocks explicitly.
+//! - **Progress:** the supervisor turns the child's events into an ephemeral
+//!   `subagent.progress` on the parent (phase, tool, tool count, tokens, cost, elapsed);
+//!   `session.get` lists running children with their last progress.
 //! - **Asks:** the child's asks are raised in the parent session with `Ask.subagent`
 //!   (`SessionHandle::set_ask_relay`), so they surface wherever the parent is shown.
 //! - **Limits:** depth 1 by default (only the main agent gets `task`); `subagents.maxDepth`
@@ -20,16 +31,19 @@
 //!   The child shares the parent's provider cache key behaviour (its own session id is the
 //!   key; see README gaps).
 //! - **Cancellation:** `session.interrupt {stop_subagents: true}` → [`SubagentHub::stop_children`];
+//!   `session.interrupt` on a child → [`SubagentHub::stop_child`] (no report);
 //!   deleting the parent closes its children.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use async_trait::async_trait;
+use genie_protocol::api::session::SubagentSummary;
 use genie_protocol::common::{Cost, SessionKind};
 use genie_protocol::event::{
-    Activity, SessionCreated, SessionEvent, StatusEvent, SubagentEnded, SubagentStarted, TurnStatus,
+    Activity, SessionCreated, SessionEvent, StatusEvent, SubagentEnded, SubagentPhase,
+    SubagentProgress, SubagentStarted, TurnStatus,
 };
 use genie_protocol::message::InputPart;
 use genie_protocol::session::{Delivery, LiveStatus};
@@ -40,10 +54,12 @@ use genie_tools::{
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::sync::{Semaphore, watch};
+use std::time::{Duration, Instant};
+
+use tokio::sync::{Semaphore, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
-use crate::bus::SubItem;
+use crate::bus::{CoreEvent, SubItem};
 use crate::config::{ConfigHub, project_root};
 use crate::engine::Engine;
 use crate::error::TurnError;
@@ -85,11 +101,151 @@ pub trait ChildRegistrar: Send + Sync {
 struct Child {
     parent: String,
     agent: String,
+    description: String,
     depth: u32,
     settings: SessionSettings,
     running: bool,
     stop: CancellationToken,
     last: Option<TurnStatus>,
+    /// The current run's mode: `false` while a foreground `task` call waits for it.
+    background: bool,
+    /// Foreground only: where the report goes (the waiting tool call).
+    report_tx: Option<oneshot::Sender<String>>,
+    /// Foreground only: the waiting call, to mirror progress on its tool row.
+    fg_ctx: Option<ToolCtx>,
+    /// Last progress of the current run (snapshot, final usage).
+    progress: Option<SubagentProgress>,
+    /// When the current run started, for the snapshot's order.
+    order: u64,
+    /// Follow-ups sent into the current run (`task` with the session_id of a running
+    /// agent) that the child hasn't admitted yet: the run isn't over until it has.
+    steers: HashSet<String>,
+    /// The run's last turn settled and its report is being written: too late to steer.
+    settling: bool,
+}
+
+/// What a `task` follow-up to a running agent did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Steered {
+    /// Delivered into its current run; the report covers it.
+    Sent,
+    /// It was just finishing: its report is on the way; resume it after that.
+    Finishing,
+}
+
+/// Start order of runs (the agent map lists agents oldest first).
+fn next_order() -> u64 {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// What `start` hands back to the `task` tool.
+struct Started {
+    child_id: String,
+    agent: String,
+    queued: bool,
+    /// Foreground: the report, once the child ends.
+    report: Option<oneshot::Receiver<String>>,
+}
+
+/// Turns child events into `subagent.progress` (see the module docs).
+struct ProgressTracker {
+    p: SubagentProgress,
+    started: Instant,
+    last_label_sent: Option<Instant>,
+}
+
+/// `tool.progress` updates are folded to at most this often.
+const PROGRESS_LABEL_EVERY: Duration = Duration::from_millis(250);
+
+impl ProgressTracker {
+    fn new(child: &str, background: bool) -> ProgressTracker {
+        ProgressTracker {
+            p: SubagentProgress {
+                child_session_id: child.to_string(),
+                phase: SubagentPhase::Thinking,
+                tool: None,
+                label: None,
+                tool_uses: 0,
+                tokens: 0,
+                cost: Cost { usd: 0.0 },
+                elapsed_ms: 0,
+                background,
+            },
+            started: Instant::now(),
+            last_label_sent: None,
+        }
+    }
+
+    /// Apply one child event. `Some` = a snapshot worth publishing now.
+    fn apply(&mut self, e: &SessionEvent) -> Option<SubagentProgress> {
+        match e {
+            SessionEvent::StepStarted(_) => {
+                self.p.phase = SubagentPhase::Thinking;
+                self.p.tool = None;
+                self.p.label = None;
+            }
+            SessionEvent::ToolStarted(t) => {
+                self.p.phase = SubagentPhase::Tool;
+                self.p.tool = Some(t.name.clone());
+                self.p.label.clone_from(&t.resource);
+                self.p.tool_uses += 1;
+            }
+            SessionEvent::ToolProgress(t) => {
+                let msg = t.message.as_ref()?;
+                let now = Instant::now();
+                if self
+                    .last_label_sent
+                    .is_some_and(|at| now.duration_since(at) < PROGRESS_LABEL_EVERY)
+                {
+                    self.p.label = Some(msg.clone());
+                    return None;
+                }
+                self.last_label_sent = Some(now);
+                self.p.label = Some(msg.clone());
+            }
+            SessionEvent::ToolEnded(_) => {
+                self.p.phase = SubagentPhase::Thinking;
+                self.p.tool = None;
+                self.p.label = None;
+            }
+            SessionEvent::StepEnded(s) => {
+                self.p.tokens += s.usage.input_tokens + s.usage.output_tokens;
+                self.p.cost.usd += s.cost.usd;
+            }
+            SessionEvent::Status(s) => match s.activity {
+                Some(Activity::WaitingForChildren) => {
+                    self.p.phase = SubagentPhase::Waiting;
+                    self.p.tool = None;
+                    self.p.label = None;
+                }
+                _ => return None,
+            },
+            _ => return None,
+        }
+        Some(self.snapshot())
+    }
+
+    fn snapshot(&self) -> SubagentProgress {
+        let mut p = self.p.clone();
+        p.elapsed_ms = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        p
+    }
+}
+
+/// One line for the waiting foreground tool row, e.g. "explore · Reading src/lib.rs".
+fn progress_line(agent: &str, p: &SubagentProgress) -> String {
+    let what = match p.phase {
+        SubagentPhase::Tool => match (&p.tool, &p.label) {
+            (Some(t), Some(l)) => format!("{t} {l}"),
+            (Some(t), None) => t.clone(),
+            _ => "working".into(),
+        },
+        SubagentPhase::Waiting => "waiting for its subagents".into(),
+        SubagentPhase::Queued => "queued".into(),
+        _ => "thinking".into(),
+    };
+    format!("{agent} · {what} · {} tools", p.tool_uses)
 }
 
 struct ParentState {
@@ -352,6 +508,117 @@ impl SubagentHub {
         n
     }
 
+    /// Stop one running child (the agent panel's ■). Terminal: no report is delivered.
+    /// `None` when `child` isn't a subagent; `Some(false)` when it isn't running.
+    pub fn stop_child(&self, child: &str) -> Option<bool> {
+        let g = self.children();
+        let c = g.get(child)?;
+        if !c.running {
+            return Some(false);
+        }
+        c.stop.cancel();
+        Some(true)
+    }
+
+    /// Move a foreground child to the background (Ctrl+B): its waiting `task` call returns
+    /// and the report is steered in later. `false` when it already reported or isn't
+    /// foreground.
+    pub fn detach(&self, child: &str) -> bool {
+        let parent = {
+            let mut g = self.children();
+            let Some(c) = g.get_mut(child) else {
+                return false;
+            };
+            if c.background || c.report_tx.is_none() {
+                return false;
+            }
+            c.background = true;
+            c.report_tx = None;
+            c.fg_ctx = None;
+            if let Some(p) = &mut c.progress {
+                p.background = true;
+            }
+            c.parent.clone()
+        };
+        self.bump(&parent);
+        true
+    }
+
+    /// `task` with the session_id of an agent that is still running (Claude Code's
+    /// `SendMessage`): steer `prompt` into its current run, read at its next step. Its one
+    /// report then covers the follow-up. `None` when `child` isn't a running agent of
+    /// `parent` (the caller resumes it instead).
+    pub fn steer(
+        &self,
+        parent: &str,
+        child: &str,
+        prompt: &str,
+    ) -> Result<Option<Steered>, ToolError> {
+        let engine = self
+            .engine
+            .get()
+            .cloned()
+            .ok_or_else(|| ToolError::failed("subagents are not available in this engine"))?;
+        let mut g = self.children();
+        let Some(c) = g.get_mut(child).filter(|c| c.parent == parent && c.running) else {
+            return Ok(None);
+        };
+        if c.settling {
+            return Ok(Some(Steered::Finishing));
+        }
+        let h = engine
+            .session(child)
+            .map_err(|d| ToolError::failed(d.to_string()))?;
+        let text = format!(
+            "<system-update>A follow-up from the agent that started you:</system-update>
+{prompt}"
+        );
+        // Under the lock, so `run_child` can't decide the run is over in between.
+        let (_, message_id) = h
+            .prompt_parts(vec![InputPart::text(text)], Delivery::Steer)
+            .map_err(|e| ToolError::failed(e.to_string()))?;
+        c.steers.insert(message_id);
+        Ok(Some(Steered::Sent))
+    }
+
+    /// Every subagent `parent` started, nested ones included, running or ended, oldest
+    /// first (`session.get`: the agent map and the live rows after a reload).
+    pub fn snapshot(&self, parent: &str) -> Vec<SubagentSummary> {
+        let g = self.children();
+        let under = |id: &str| {
+            let mut cur = g.get(id).map(|c| c.parent.as_str());
+            // Depth is capped (`MAX_DEPTH_CAP`), so this walk is short.
+            while let Some(p) = cur {
+                if p == parent {
+                    return true;
+                }
+                cur = g.get(p).map(|c| c.parent.as_str());
+            }
+            false
+        };
+        let mut v: Vec<(u64, SubagentSummary)> = g
+            .iter()
+            .filter(|(id, _)| under(id))
+            .map(|(id, c)| {
+                (
+                    c.order,
+                    SubagentSummary {
+                        child_session_id: id.clone(),
+                        parent_session_id: c.parent.clone(),
+                        status: if c.running { None } else { c.last },
+                        agent: c.agent.clone(),
+                        description: c.description.clone(),
+                        background: c.background,
+                        call_id: c.fg_ctx.as_ref().map(|x| x.call_id.clone()),
+                        progress: c.progress.clone(),
+                    },
+                )
+            })
+            .collect();
+        v.sort_by_key(|(o, _)| *o);
+        v.into_iter().map(|(_, s)| s).collect()
+    }
+
     /// A session actor ended. Deleting a parent closes its children (t19); a deleted
     /// child is forgotten. Eviction keeps everything (state lives in the store).
     pub fn session_ended(&self, id: &str, evicted: bool) {
@@ -435,8 +702,12 @@ impl SubagentHub {
             .unwrap_or_default()
     }
 
-    /// The `task` tool body.
-    async fn start(self: &Arc<Self>, input: TaskInput, ctx: &ToolCtx) -> Result<Value, ToolError> {
+    /// The `task` tool body: create or resume the child and start its run.
+    async fn start(
+        self: &Arc<Self>,
+        input: TaskInput,
+        ctx: &ToolCtx,
+    ) -> Result<Started, ToolError> {
         let engine = self
             .engine
             .get()
@@ -451,25 +722,58 @@ impl SubagentHub {
                 "this agent can't start subagents (depth limit)",
             ));
         }
-        let (child_id, agent, stop) = match input.session_id.as_deref().filter(|s| !s.is_empty()) {
+        let ws = parent_settings.workspace.clone();
+        // An agent defined with `background: true` never blocks its caller.
+        let forced_bg = |name: &str| {
+            self.agents
+                .get(name, ws.as_deref())
+                .is_some_and(|d| d.background)
+        };
+        let (report_tx, report_rx) = oneshot::channel::<String>();
+        let mut report_rx = Some(report_rx);
+        let mut report_tx = Some(report_tx);
+        let (child_id, agent, stop, background) = match input
+            .session_id
+            .as_deref()
+            .filter(|s| !s.is_empty())
+        {
             Some(cid) => {
-                let mut g = self.children();
-                let c = g
-                    .get_mut(cid)
+                let agent_name = self
+                    .children()
+                    .get(cid)
                     .filter(|c| c.parent == parent_id)
+                    .map(|c| c.agent.clone())
                     .ok_or_else(|| {
                         ToolError::invalid_input(vec![format!(
                             "`session_id` {cid} is not a subagent of this session"
                         )])
                     })?;
+                let background = input.background.unwrap_or(true) || forced_bg(&agent_name);
+                let mut g = self.children();
+                let Some(c) = g.get_mut(cid).filter(|c| c.parent == parent_id) else {
+                    return Err(ToolError::failed(format!("subagent {cid} is gone")));
+                };
                 if c.running {
                     return Err(ToolError::failed(format!(
                         "subagent {cid} is still running; its report arrives automatically (use task_wait to block)"
                     )));
                 }
                 c.running = true;
+                c.order = next_order();
+                c.steers.clear();
+                c.settling = false;
                 c.stop = CancellationToken::new();
-                (cid.to_string(), c.agent.clone(), c.stop.clone())
+                c.description.clone_from(&input.description);
+                c.background = background;
+                c.progress = None;
+                if background {
+                    c.report_tx = None;
+                    c.fg_ctx = None;
+                } else {
+                    c.report_tx = report_tx.take();
+                    c.fg_ctx = Some(ctx.clone());
+                }
+                (cid.to_string(), c.agent.clone(), c.stop.clone(), background)
             }
             None => {
                 let name = input.agent.trim();
@@ -497,6 +801,7 @@ impl SubagentHub {
                 if let Some(m) = input.model.as_deref().filter(|m| !m.trim().is_empty()) {
                     s.model = m.trim().to_string();
                 }
+                let background = input.background.unwrap_or(true) || def.background;
                 let h = engine.create_session();
                 let id = h.id().to_string();
                 let stop = CancellationToken::new();
@@ -506,11 +811,19 @@ impl SubagentHub {
                     Child {
                         parent: parent_id.clone(),
                         agent: def.name.clone(),
+                        description: input.description.clone(),
                         depth,
                         settings: s.clone(),
                         running: true,
                         stop: stop.clone(),
                         last: None,
+                        background,
+                        report_tx: if background { None } else { report_tx.take() },
+                        fg_ctx: (!background).then(|| ctx.clone()),
+                        progress: None,
+                        order: next_order(),
+                        steers: HashSet::new(),
+                        settling: false,
                     },
                 );
                 if let Some(r) = self.registrar.get() {
@@ -528,7 +841,7 @@ impl SubagentHub {
                 })) {
                     tracing::error!(error = %e, "publish child session.created failed");
                 }
-                (id, def.name, stop)
+                (id, def.name, stop, background)
             }
         };
         ctx.events
@@ -536,9 +849,17 @@ impl SubagentHub {
                 child_session_id: child_id.clone(),
                 agent: agent.clone(),
                 description: input.description.clone(),
+                background,
+                call_id: (!background).then(|| ctx.call_id.clone()),
             }));
         let (sem, _) = self.parent_state(&parent_id);
         let queued = sem.available_permits() == 0;
+        if queued {
+            let mut p = ProgressTracker::new(&child_id, background).snapshot();
+            p.phase = SubagentPhase::Queued;
+            p.elapsed_ms = 0;
+            self.publish_progress(&engine, &parent_id, &agent, p);
+        }
         self.bump(&parent_id);
         let hub = self.clone();
         let (cid, pid, ag, prompt) = (
@@ -550,13 +871,44 @@ impl SubagentHub {
         self.scope.spawn(async move {
             hub.supervise(engine, pid, cid, ag, prompt, stop).await;
         });
-        Ok(json!({
-            "status": "running",
-            "session_id": child_id,
-            "agent": agent,
-            "queued": queued,
-            "note": "The subagent runs in the background. Its report arrives automatically as a <subagent> message; don't poll. Use task_wait only if you need the result before you can continue.",
-        }))
+        Ok(Started {
+            child_id,
+            agent,
+            queued,
+            report: if background { None } else { report_rx.take() },
+        })
+    }
+
+    /// Publish a child's progress on its parent and keep it for the snapshot; mirror it
+    /// on the waiting tool row of a foreground child.
+    fn publish_progress(
+        &self,
+        engine: &Engine,
+        parent: &str,
+        agent: &str,
+        mut p: SubagentProgress,
+    ) {
+        let fg = {
+            let mut g = self.children();
+            match g.get_mut(&p.child_session_id) {
+                Some(c) => {
+                    // The mode can change mid-run (Ctrl+B): the child's record wins.
+                    p.background = c.background;
+                    c.progress = Some(p.clone());
+                    c.fg_ctx.clone()
+                }
+                None => None,
+            }
+        };
+        if let Some(ctx) = &fg {
+            ctx.progress(progress_line(agent, &p), None);
+        }
+        engine.bus().publish_ephemeral(
+            parent,
+            CoreEvent::Wire {
+                event: Box::new(SessionEvent::SubagentProgress(p)),
+            },
+        );
     }
 
     /// Run one child turn and report back (see the module docs).
@@ -601,47 +953,62 @@ impl SubagentHub {
         {
             text = format!("The subagent failed: {e}");
         }
-        let parent_h = engine.session(&parent).ok();
-        if !stopped && let Some(ph) = &parent_h {
-            // `subagent.end` hooks (Code) may add context to the report.
-            if let Some(hooks) = &self.hooks
-                && let Some(ps) = self.settings(&parent)
-            {
-                let specs = hooks.hooks_for(&ps);
-                if specs.iter().any(|h| h.event == HookEvent::SubagentEnd) {
-                    let mut hctx = HookCtx::for_session(&parent, &ps);
-                    hctx.agent.clone_from(&agent);
-                    let ph2 = ph.clone();
-                    let publish = move |r| {
-                        let _ = ph2.publish_wire(SessionEvent::HookRan(r));
-                    };
-                    let o = hooks
-                        .run(
-                            &specs,
-                            &hctx,
-                            HookEvent::SubagentEnd,
-                            json!({ "child_session_id": child, "agent": agent,
-                                    "status": status_word(status), "output": text }),
-                            &HookTarget::default(),
-                            &CancellationToken::new(),
-                            &publish,
-                        )
-                        .await;
-                    if let Some(c) = o.context_text(HookEvent::SubagentEnd) {
-                        text = format!("{text}\n\n{c}");
-                    }
+        // Shown in an attribute of the report tag: keep it from breaking the tag.
+        let description: String = self
+            .children()
+            .get(&child)
+            .map(|c| c.description.clone())
+            .unwrap_or_default()
+            .chars()
+            .map(|ch| {
+                if matches!(ch, '"' | '<' | '>') {
+                    '\''
+                } else {
+                    ch
                 }
-            }
-            let report = prompts::render(
-                fragments::SUBAGENT_REPORT.trim_end(),
-                &[
-                    ("name", &agent),
-                    ("session", &child),
-                    ("status", status_word(status)),
-                    ("text", text.trim()),
-                ],
-                &[],
-            );
+            })
+            .collect();
+        let (tool_uses, duration_ms) = self
+            .children()
+            .get(&child)
+            .and_then(|c| c.progress.as_ref())
+            .map_or((None, None), |p| (Some(p.tool_uses), Some(p.elapsed_ms)));
+        // A foreground child reports to its waiting `task` call (taken under the lock, so
+        // a concurrent Ctrl+B either wins before this or finds nothing to detach).
+        let fg_tx = {
+            let mut g = self.children();
+            g.get_mut(&child).and_then(|c| {
+                c.fg_ctx = None;
+                if c.background {
+                    None
+                } else {
+                    c.report_tx.take()
+                }
+            })
+        };
+        let parent_h = engine.session(&parent).ok();
+        if let Some(tx) = fg_tx {
+            let report = if stopped {
+                prompts::render(
+                    fragments::SUBAGENT_REPORT.trim_end(),
+                    &[
+                        ("name", &agent),
+                        ("description", &description),
+                        ("session", &child),
+                        ("status", "cancelled"),
+                        ("text", "The subagent was stopped before it finished."),
+                    ],
+                    &[],
+                )
+            } else {
+                self.report_text(&parent, &child, &agent, &description, status, text.clone())
+                    .await
+            };
+            let _ = tx.send(report);
+        } else if !stopped && let Some(ph) = &parent_h {
+            let report = self
+                .report_text(&parent, &child, &agent, &description, status, text.clone())
+                .await;
             // Outbox: persisted first; marked delivered once the parent's inbox has it.
             let saved = self.save_report(&parent, &child, &report);
             match ph.push_synthetic("subagent", report, Delivery::Steer) {
@@ -657,6 +1024,8 @@ impl SubagentHub {
                 status,
                 summary: (!text.trim().is_empty()).then(|| text.trim().to_string()),
                 cost: Cost { usd: cost },
+                tool_uses,
+                duration_ms,
             }))
         {
             tracing::error!(error = %e, "publish subagent.ended failed");
@@ -667,6 +1036,59 @@ impl SubagentHub {
         }
         drop(permit);
         self.bump(&parent);
+    }
+
+    /// The `<subagent …>` report for the parent, after `subagent.end` hooks (Code) had
+    /// their chance to add context.
+    async fn report_text(
+        &self,
+        parent: &str,
+        child: &str,
+        agent: &str,
+        description: &str,
+        status: TurnStatus,
+        mut text: String,
+    ) -> String {
+        if let (Some(hooks), Some(ps)) = (&self.hooks, self.settings(parent)) {
+            let specs = hooks.hooks_for(&ps);
+            if specs.iter().any(|h| h.event == HookEvent::SubagentEnd) {
+                let mut hctx = HookCtx::for_session(parent, &ps);
+                hctx.agent = agent.to_string();
+                let engine = self.engine.get().cloned();
+                let parent_id = parent.to_string();
+                let publish = move |r| {
+                    if let Some(ph) = engine.as_ref().and_then(|e| e.session(&parent_id).ok()) {
+                        let _ = ph.publish_wire(SessionEvent::HookRan(r));
+                    }
+                };
+                let o = hooks
+                    .run(
+                        &specs,
+                        &hctx,
+                        HookEvent::SubagentEnd,
+                        json!({ "child_session_id": child, "agent": agent,
+                                "status": status_word(status), "output": text }),
+                        &HookTarget::default(),
+                        &CancellationToken::new(),
+                        &publish,
+                    )
+                    .await;
+                if let Some(c) = o.context_text(HookEvent::SubagentEnd) {
+                    text = format!("{text}\n\n{c}");
+                }
+            }
+        }
+        prompts::render(
+            fragments::SUBAGENT_REPORT.trim_end(),
+            &[
+                ("name", agent),
+                ("description", description),
+                ("session", child),
+                ("status", status_word(status)),
+                ("text", text.trim()),
+            ],
+            &[],
+        )
     }
 
     /// Prompt the child and wait for its turn to settle: `(status, cost, error)`.
@@ -687,6 +1109,9 @@ impl SubagentHub {
         let mut sub = bus.subscribe(child, head).map_err(|d| d.to_string())?;
         ch.prompt_parts(vec![InputPart::text(prompt)], Delivery::Queue)
             .map_err(|e| e.to_string())?;
+        let background = self.children().get(child).is_none_or(|c| c.background);
+        let mut tracker = ProgressTracker::new(child, background);
+        self.publish_progress(engine, parent, agent, tracker.snapshot());
         let mut cost = 0.0;
         let mut interrupted = false;
         loop {
@@ -699,13 +1124,37 @@ impl SubagentHub {
                 }
             };
             match item {
-                Some(SubItem::Event(e)) => match e.to_wire().event {
-                    SessionEvent::StepEnded(s) => cost += s.cost.usd,
-                    SessionEvent::TurnSettled(t) => {
-                        return Ok((t.status, cost, t.error.map(|e| e.message)));
+                Some(SubItem::Event(e)) => {
+                    let ev = e.to_wire().event;
+                    if let Some(p) = tracker.apply(&ev) {
+                        self.publish_progress(engine, parent, agent, p);
                     }
-                    _ => {}
-                },
+                    match ev {
+                        SessionEvent::StepEnded(s) => cost += s.cost.usd,
+                        SessionEvent::MessageAdmitted(m) => {
+                            if let Some(c) = self.children().get_mut(child) {
+                                c.steers.remove(&m.message_id);
+                            }
+                        }
+                        SessionEvent::TurnSettled(t) => {
+                            // A follow-up sent after this turn's last step starts another
+                            // turn; the run (and its one report) ends after that.
+                            {
+                                let mut g = self.children();
+                                if let Some(c) = g.get_mut(child) {
+                                    if !c.steers.is_empty() && !interrupted {
+                                        continue;
+                                    }
+                                    c.settling = true;
+                                }
+                            }
+                            // Final usage for `subagent.ended`.
+                            self.publish_progress(engine, parent, agent, tracker.snapshot());
+                            return Ok((t.status, cost, t.error.map(|e| e.message)));
+                        }
+                        _ => {}
+                    }
+                }
                 Some(SubItem::Synced) => {}
                 Some(SubItem::ResyncRequired { from_seq }) => {
                     sub = bus.subscribe(child, from_seq).map_err(|d| d.to_string())?;
@@ -797,6 +1246,10 @@ pub struct TaskInput {
     /// Continue an existing subagent (its context is kept) instead of starting a new one.
     #[serde(default)]
     pub session_id: Option<String>,
+    /// Default true: return at once; the report starts a later turn. false: wait here and
+    /// get the report as this call's result (use it when you can't continue without it).
+    #[serde(default)]
+    pub background: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -831,7 +1284,7 @@ impl Tool for TaskTool {
     fn description(&self, env: &ToolEnv) -> Cow<'_, str> {
         let ws = self.hub.settings(&env.session_id).and_then(|s| s.workspace);
         let mut d = String::from(
-            "Start a subagent for a broad search or an independent sub-task. It runs in the background in its own session; this call returns at once with its session_id. Its final report arrives automatically as a <subagent> message, so don't poll. Give it a complete prompt: it sees nothing else of this conversation. Pass session_id to send a follow-up to an earlier subagent.\n\nAgents:",
+            "Start a subagent for a broad search or an independent sub-task. It runs in its own session. Give it a complete prompt: it sees nothing else of this conversation.\n\n- background (default): this call returns at once with its session_id. Keep working on other things, or, if you have nothing else to do, end your turn with one short line saying what is running. Each report arrives automatically as a <subagent> message and starts a new turn for you; don't poll.\n- background: false: this call waits and returns the report as its result. Use it only when you can't continue without the answer. The user may move it to the background; then the call returns \"backgrounded\" and the report arrives later as above.\n\nStart independent subagents in the same message so they run in parallel. Pass session_id to send a follow-up to an earlier subagent: a finished one continues with its context; one still running gets it mid-run and its single report covers it. You never need to call task just to wait for a running subagent.\n\nAgents:",
         );
         for a in self.hub.agents.list(ws.as_deref()) {
             d.push_str(&format!("\n- {}: {}", a.name, a.description));
@@ -858,7 +1311,62 @@ impl Tool for TaskTool {
 
     async fn execute(&self, input: Value, ctx: ToolCtx) -> Result<ToolOutput, ToolError> {
         let input: TaskInput = parse_input(input, &self.schema)?;
-        self.hub.start(input, &ctx).await.map(ToolOutput::Json)
+        // A follow-up to an agent that's still working goes into its current run.
+        if let Some(cid) = input.session_id.as_deref().filter(|s| !s.is_empty()) {
+            match self.hub.steer(&ctx.env.session_id, cid, &input.prompt)? {
+                Some(Steered::Sent) => {
+                    return Ok(ToolOutput::Json(json!({
+                        "status": "sent",
+                        "session_id": cid,
+                        "note": "The subagent was still running; it reads this at its next step, and its report (which arrives automatically as a <subagent> message) will cover it. Don't wait or poll.",
+                    })));
+                }
+                Some(Steered::Finishing) => {
+                    return Ok(ToolOutput::Json(json!({
+                        "status": "finishing",
+                        "session_id": cid,
+                        "note": "The subagent was just finishing, so it didn't get this. Its report arrives in a moment; if it doesn't cover this, call task again with the same session_id to continue it.",
+                    })));
+                }
+                None => {}
+            }
+        }
+        let started = self.hub.start(input, &ctx).await?;
+        let Some(mut report) = started.report else {
+            return Ok(ToolOutput::Json(json!({
+                "status": "running",
+                "background": true,
+                "session_id": started.child_id,
+                "agent": started.agent,
+                "queued": started.queued,
+                "note": "The subagent runs in the background. Its report arrives automatically as a <subagent> message and starts a new turn if you're idle; don't poll. Use task_wait only if you need the result before you can continue.",
+            })));
+        };
+        // Foreground: wait for the report, the user's Ctrl+B, or an interrupt.
+        tokio::select! {
+            r = &mut report => Ok(ToolOutput::text(
+                r.unwrap_or_else(|_| "The subagent ended without a report.".into()),
+            )),
+            () = ctx.detach.cancelled() => {
+                if self.hub.detach(&started.child_id) {
+                    Ok(ToolOutput::Json(json!({
+                        "status": "backgrounded",
+                        "session_id": started.child_id,
+                        "agent": started.agent,
+                        "note": "The user moved this subagent to the background. Its report will arrive as a <subagent> message in a later turn; continue with other work or end your turn.",
+                    })))
+                } else {
+                    // It reported first: the report is (about to be) in the channel.
+                    Ok(ToolOutput::text(report.await.unwrap_or_else(|_| {
+                        "The subagent ended without a report.".into()
+                    })))
+                }
+            }
+            () = ctx.cancel.cancelled() => {
+                self.hub.stop_child(&started.child_id);
+                Err(ToolError::Cancelled)
+            }
+        }
     }
 }
 

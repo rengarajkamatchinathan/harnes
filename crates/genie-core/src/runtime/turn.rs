@@ -373,7 +373,12 @@ impl Run {
              and keep the user's changes.",
         );
         for (a, n) in &edits {
-            let text = hub.current(&self.sid, &a.id).ok().flatten().map(|(_, t)| t).unwrap_or_default();
+            let text = hub
+                .current(&self.sid, &a.id)
+                .ok()
+                .flatten()
+                .map(|(_, t)| t)
+                .unwrap_or_default();
             let cut = text.chars().count() > QUOTE_MAX;
             let shown: String = text.chars().take(QUOTE_MAX).collect();
             out.push_str(&format!(
@@ -570,11 +575,18 @@ impl Run {
 
     /// Children still running (D47): wait for a report (it is steered in) or until none
     /// run. `true` = something was injected, take another step.
+    ///
+    /// Only a **subagent's** turn waits: its parent treats `turn.settled` as "done", so it
+    /// must not report before its own children. A main session's turn ends normally and
+    /// each report wakes it later as a new turn (Claude Code's background flow).
     async fn wait_for_children(&mut self) -> Result<bool, TurnError> {
         use crate::runtime::subagents::SubagentHub;
         let Some(hub) = self.rt.subagents.clone() else {
             return Ok(false);
         };
+        if !hub.is_child(&self.sid) {
+            return Ok(false);
+        }
         let mut waiting = false;
         let r = loop {
             match self.inject_steer().await {

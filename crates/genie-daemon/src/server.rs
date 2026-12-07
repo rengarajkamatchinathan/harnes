@@ -967,6 +967,13 @@ fn dispatch(state: &Arc<DaemonState>, conn: &Arc<Conn>, r: Request) -> Option<Re
             params::<m::SessionPrompt>(&r).and_then(|p| session_prompt(state, conn, p))
         }
         n if n == m::SessionInterrupt::NAME => params::<m::SessionInterrupt>(&r).and_then(|p| {
+            // A subagent is stopped through its supervisor (terminal, no report); its
+            // session is driven by the daemon, so no lease applies.
+            if let Some(stopped) = crate::agents::stop_subagent(state.runtime(), &p.session_id) {
+                return to_result(&sp::InterruptResult {
+                    interrupted: stopped,
+                });
+            }
             let h = leased_handle(state, conn, &p.session_id)?;
             if p.stop_subagents {
                 crate::agents::stop_subagents(state.runtime(), &p.session_id);
@@ -1452,6 +1459,7 @@ fn session_get(state: &DaemonState, id: &str) -> Result<Value, RpcError> {
         session: info,
         path,
         siblings: Default::default(),
+        subagents: crate::agents::subagents_of(state.runtime(), id),
     })
 }
 

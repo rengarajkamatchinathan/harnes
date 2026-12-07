@@ -15,6 +15,8 @@ use crate::render;
 /// Most rows the streaming tail may take in the footer.
 pub const MAX_LIVE_ROWS: usize = 12;
 const MENU_ROWS: usize = 8;
+/// Most subagent rows above the status line; the rest fold into "+N more".
+const AGENT_ROWS: usize = 3;
 
 pub struct Footer {
     pub lines: Vec<Line<'static>>,
@@ -211,6 +213,7 @@ pub fn footer(app: &App) -> Footer {
         }
     }
 
+    lines.extend(agent_rows(app, usize::from(w)));
     lines.push(status_line(app));
     let cursor = cursor.map(|(c, r)| {
         (
@@ -225,7 +228,48 @@ fn width(s: &str) -> usize {
     UnicodeWidthStr::width(s)
 }
 
-/// model · effort · mode · context % · cost · subagents · waiting for approval.
+/// One line per running subagent (Claude Code's agent panel), above the status line:
+/// `  ⏺ explore  Audit auth · read · src/auth.rs · 3 tools · 0:42`.
+fn agent_rows(app: &App, w: usize) -> Vec<Line<'static>> {
+    let th = &app.theme;
+    let mut out = vec![];
+    for row in app.subagents.values().take(AGENT_ROWS) {
+        let secs = row.elapsed_ms / 1000;
+        let mut tail = format!(
+            " · {} · {} tool{} · {}:{:02}",
+            row.doing(),
+            row.tool_uses,
+            if row.tool_uses == 1 { "" } else { "s" },
+            secs / 60,
+            secs % 60
+        );
+        if !row.background {
+            tail.push_str(" · Ctrl+B to background");
+        }
+        let head = format!("  ⏺ {}  {}", row.agent, row.description);
+        let line = render::truncate(&format!("{head}{tail}"), w.saturating_sub(1).max(20));
+        let split = head.len().min(line.len());
+        let (a, b) = line.split_at(if line.is_char_boundary(split) {
+            split
+        } else {
+            line.len()
+        });
+        out.push(Line::from(vec![
+            Span::styled(a.to_string(), th.style(Role::Text)),
+            Span::styled(b.to_string(), th.style(Role::Muted)),
+        ]));
+    }
+    let more = app.subagents.len().saturating_sub(AGENT_ROWS);
+    if more > 0 {
+        out.push(Line::from(Span::styled(
+            format!("  +{more} more"),
+            th.style(Role::Muted),
+        )));
+    }
+    out
+}
+
+/// model · effort · mode · context % · cost · ● N agents · waiting for approval.
 pub fn status_line(app: &App) -> Line<'static> {
     let th = &app.theme;
     let mut parts: Vec<String> = vec![];
@@ -242,17 +286,18 @@ pub fn status_line(app: &App) -> Line<'static> {
         parts.push(format!("ctx {p}%"));
     }
     parts.push(format!("${:.2}", app.cost_usd));
-    if !app.subagents.is_empty() {
-        let n = app.subagents.len();
-        parts.push(format!(
-            "{n} subagent{} running",
-            if n == 1 { "" } else { "s" }
-        ));
-    }
     let mut spans = vec![Span::styled(
         format!("  {}", parts.join(" · ")),
         th.style(Role::Muted),
     )];
+    if !app.subagents.is_empty() {
+        let n = app.subagents.len();
+        spans.push(Span::styled(" · ".to_string(), th.style(Role::Muted)));
+        spans.push(Span::styled(
+            format!("● {n} agent{}", if n == 1 { "" } else { "s" }),
+            th.style(Role::Success),
+        ));
+    }
     if !app.asks.is_empty() {
         spans.push(Span::styled(
             " · Waiting for approval".to_string(),
@@ -291,7 +336,7 @@ pub fn draw(frame: &mut Frame<'_>, f: &Footer) {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
-    use crate::tui::model::Msg;
+    use crate::tui::model::{Msg, SubagentRow};
     use crate::tui::theme::Theme;
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use genie_protocol::Id;
@@ -313,8 +358,14 @@ mod tests {
         a.effort = Some("high".into());
         a.cost_usd = 0.125;
         a.context_pct = Some(42);
-        a.subagents.insert("c1".into());
-        a.subagents.insert("c2".into());
+        a.subagents.insert(
+            "c1".into(),
+            SubagentRow::new("explore", "Audit auth", true, None),
+        );
+        a.subagents.insert(
+            "c2".into(),
+            SubagentRow::new("review", "Check tests", false, Some("call_1".into())),
+        );
         for c in "hi".chars() {
             a.update(Msg::Key(KeyEvent::new(
                 KeyCode::Char(c),
@@ -326,7 +377,17 @@ mod tests {
         assert_eq!(t[0], "› hi");
         assert_eq!(
             t.last().unwrap(),
-            "  claude-x · high · default · ctx 42% · $0.12 · 2 subagents running"
+            "  claude-x · high · default · ctx 42% · $0.12 · ● 2 agents"
+        );
+        assert!(
+            t.iter()
+                .any(|l| l.starts_with("  ⏺ explore  Audit auth · thinking · 0 tools · 0:00")),
+            "{t:?}"
+        );
+        assert!(
+            t.iter()
+                .any(|l| l.contains("review  Check tests") && l.contains("Ctrl+B to background")),
+            "{t:?}"
         );
         assert_eq!(f.cursor, Some((4, 0)));
     }

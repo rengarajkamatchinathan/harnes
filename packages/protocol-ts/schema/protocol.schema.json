@@ -2774,6 +2774,13 @@
           },
           "description": "For each message on the path with siblings: the sibling ids, in order.",
           "type": "object"
+        },
+        "subagents": {
+          "description": "Subagents of this session still running or queued (the live agent panel after a\nreload; `subagent.progress` updates them).",
+          "items": {
+            "$ref": "#/$defs/SubagentSummary"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -7085,6 +7092,20 @@
           "type": "object"
         },
         {
+          "$ref": "#/$defs/SubagentProgress",
+          "description": "A running subagent's live state, on the parent session.",
+          "properties": {
+            "type": {
+              "const": "subagent.progress",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
           "description": "An event type from a newer daemon. Skip it.",
           "properties": {
             "type": {
@@ -7802,6 +7823,15 @@
         "cost": {
           "$ref": "#/$defs/Cost"
         },
+        "duration_ms": {
+          "description": "Wall time of this run, queueing excluded.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "status": {
           "$ref": "#/$defs/TurnStatus"
         },
@@ -7810,12 +7840,105 @@
             "string",
             "null"
           ]
+        },
+        "tool_uses": {
+          "description": "Tool calls the child made in this run.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [
         "child_session_id",
         "status",
         "cost"
+      ],
+      "type": "object"
+    },
+    "SubagentPhase": {
+      "description": "What a running subagent is doing (ephemeral `subagent.progress`).",
+      "oneOf": [
+        {
+          "enum": [
+            "thinking",
+            "unknown"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "queued",
+          "description": "Waiting for a free slot (the per-parent limit).",
+          "type": "string"
+        },
+        {
+          "const": "tool",
+          "description": "Running `tool`.",
+          "type": "string"
+        },
+        {
+          "const": "waiting",
+          "description": "Waiting for its own subagents.",
+          "type": "string"
+        }
+      ]
+    },
+    "SubagentProgress": {
+      "description": "Live progress of one child, published on the parent (ephemeral, throttled).",
+      "properties": {
+        "background": {
+          "default": true,
+          "type": "boolean"
+        },
+        "child_session_id": {
+          "type": "string"
+        },
+        "cost": {
+          "$ref": "#/$defs/Cost"
+        },
+        "elapsed_ms": {
+          "description": "Since this run started (0 while queued).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "label": {
+          "description": "The tool's resource or progress message, e.g. a path.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "phase": {
+          "$ref": "#/$defs/SubagentPhase"
+        },
+        "tokens": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tool": {
+          "description": "The running tool (phase `tool`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tool_uses": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "child_session_id",
+        "phase",
+        "tool_uses",
+        "tokens",
+        "cost",
+        "elapsed_ms"
       ],
       "type": "object"
     },
@@ -7839,6 +7962,18 @@
         "agent": {
           "type": "string"
         },
+        "background": {
+          "default": true,
+          "description": "`false`: the parent's `task` call waits for the report (foreground). Older\ndaemons only ran background children.",
+          "type": "boolean"
+        },
+        "call_id": {
+          "description": "Foreground only: the parent's waiting `task` call (`session.background_tool` with it\nmoves the child to the background).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "child_session_id": {
           "type": "string"
         },
@@ -7850,6 +7985,64 @@
         "child_session_id",
         "agent",
         "description"
+      ],
+      "type": "object"
+    },
+    "SubagentSummary": {
+      "description": "One subagent in a `session.get` snapshot: every agent the session started this\ndaemon run (nested ones too), running or ended, oldest first (the agent map).",
+      "properties": {
+        "agent": {
+          "type": "string"
+        },
+        "background": {
+          "type": "boolean"
+        },
+        "call_id": {
+          "description": "Foreground only: the parent's waiting `task` call.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "child_session_id": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "parent_session_id": {
+          "default": "",
+          "description": "The session that started it: the snapshot's session, or another agent (nested).",
+          "type": "string"
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubagentProgress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its last progress (the final numbers once it ended), if any arrived."
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TurnStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How its last run ended; absent while it runs."
+        }
+      },
+      "required": [
+        "child_session_id",
+        "agent",
+        "description",
+        "background"
       ],
       "type": "object"
     },

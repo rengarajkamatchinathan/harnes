@@ -99,7 +99,9 @@ export function summarizeTool(name: string, input: unknown, outcome: ToolOutcome
     return { icon: "search", title: what ? `${name} ${what}` : name === "grep" ? "Searched the code" : "Found files" };
   }
   if (name === "todo_write") return { icon: "check", title: "Updated the plan" };
-  if (name === "task" || name === "subagent") return { icon: "sparkle", title: `Subagent · ${short(str(inp.description))}` };
+  // With a session_id it's a follow-up: sent into the agent's run, or continuing it.
+  if (name === "task" || name === "subagent") return { icon: "sparkle", title: `${str(inp.session_id) ? "Follow-up to subagent" : "Subagent"} · ${short(str(inp.description))}` };
+  if (name === "task_wait") return { icon: "sparkle", title: "Waited for subagents" };
   return { icon: "tool", title: name };
 }
 
@@ -155,6 +157,7 @@ export function toolActivity(name: string): string {
   if (name.startsWith("artifact_")) return "Creating an artifact";
   if (name === "todo_write") return "Planning";
   if (name === "task" || name === "subagent") return "Running a subagent";
+  if (name === "task_wait") return "Waiting for subagents";
   if (/skill/i.test(name)) return "Using a skill";
   return `Using ${name.replace(/_/g, " ")}`;
 }

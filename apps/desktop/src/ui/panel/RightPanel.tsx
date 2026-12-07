@@ -8,6 +8,7 @@ import type { App, PanelTab, UiState } from "../../state/app";
 import { useApp } from "../context";
 import { ResizeHandle } from "../ResizeHandle";
 import { PANEL_DEFAULT, PANEL_MIN, useShell } from "../shell";
+import { AgentPanel } from "./AgentPanel";
 import { ArtifactPanel } from "./ArtifactPanel";
 import { BrowserPanel, STANDALONE_BROWSER } from "./BrowserPanel";
 import { ChangesPanel, FilesPanel } from "./CodePanels";
@@ -15,7 +16,7 @@ import { TerminalPanel } from "./TerminalPanel";
 import { SideChatPanel } from "./SideChatPanel";
 import { TasksPanel } from "./TasksPanel";
 
-export const PANEL_ICON: Record<PanelTab, IconName> = { artifact: "artifacts", browser: "globe", changes: "diff", files: "folder", terminal: "terminal", sidechat: "chat", tasks: "layers" };
+export const PANEL_ICON: Record<PanelTab, IconName> = { artifact: "artifacts", browser: "globe", changes: "diff", files: "folder", terminal: "terminal", sidechat: "chat", tasks: "layers", agent: "sparkle" };
 
 const isMac = () => typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
 
@@ -39,7 +40,16 @@ export function panelShortcut(tab: PanelTab): string | undefined {
 }
 
 export function panelTabs(mode: string): PanelTab[] {
-  return mode === "code" ? ["changes", "browser", "files", "terminal", "sidechat", "tasks"] : ["artifact", "browser"];
+  return mode === "code" ? ["changes", "browser", "files", "terminal", "sidechat", "tasks", "agent"] : ["artifact", "browser"];
+}
+
+/** Panes the launcher offers (the Agent pane opens from the agent list, not from here). */
+const launchable = (mode: string) => panelTabs(mode).filter((x) => x !== "agent");
+
+/** Show a subagent's live transcript in the Agent pane. */
+export function openAgentPane(app: App, childSessionId: string) {
+  app.setUi({ panelAgent: childSessionId });
+  if (!paneShown(app.ui, "agent")) togglePanelTab(app, "agent");
 }
 
 /** What the right dock shows: the tabbed panel and/or the session details column. */
@@ -158,6 +168,8 @@ export function RightPanel() {
       <SideChatPanel key={sid} sessionId={sid} />
     ) : x === "tasks" ? (
       <TasksPanel sessionId={sid} />
+    ) : x === "agent" ? (
+      <AgentPanel key={ui.panelAgent ?? "none"} parentId={sid} childId={ui.panelAgent} />
     ) : (
       <TerminalPanel sessionId={sid} />
     );
@@ -212,7 +224,7 @@ export function RightPanel() {
           <div className="panel__body">
             <div className="panel-launcher">
               <div className="panel-launcher__list">
-                {panelTabs(ui.mode).map((x) => (
+                {launchable(ui.mode).map((x) => (
                   <button key={x} className="panel-launcher__row" onClick={() => togglePanelTab(app, x)}>
                     <Icon name={PANEL_ICON[x]} />
                     <span className="panel-launcher__label">{tabLabel(x)}</span>

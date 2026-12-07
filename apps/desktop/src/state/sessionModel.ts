@@ -22,6 +22,9 @@ import type {
   Role,
   SessionEventEnvelope,
   SessionInfo,
+  SubagentPhase,
+  SubagentProgress,
+  SubagentSummary,
   ToolOutcome,
   ToolProgress,
   TurnInterrupted,
@@ -68,11 +71,28 @@ export interface ToolView {
 
 export interface SubagentView {
   childSessionId: string;
+  /** The session that started it: this one, or another agent (nested, from the snapshot). */
+  parentSessionId: string | null;
   agent: string;
   description: string;
   status: "running" | "completed" | "failed" | "cancelled" | "unknown";
   costUsd: number;
   summary: string | null;
+  /** `false` while the parent's `task` call waits for it (foreground; Ctrl+B detaches). */
+  background: boolean;
+  /** Foreground only: the parent's waiting `task` call (what "Run in background" detaches). */
+  callId: string | null;
+  /** What it is doing now (`subagent.progress`). */
+  phase: SubagentPhase;
+  tool: string | null;
+  label: string | null;
+  toolUses: number;
+  tokens: number;
+  /** Epoch ms the current run started (from event timestamps), for the ticking timer. */
+  startedAt: number;
+  /** Epoch ms it ended; null while running. */
+  endedAt: number | null;
+  durationMs: number | null;
 }
 
 export interface SessionModel {
@@ -198,10 +218,50 @@ export function loadSnapshot(model: SessionModel, snap: GetResult): void {
         }
       }
     }
+  // Every agent this session started (nested ones too) survives a reload: the agent map.
+  setSubagents(model, snap.subagents ?? []);
   model.needsReload = false;
   model.synced = false;
   model.rev++;
 }
+
+/** Replace the agents with a `session.get` snapshot's (the agent map refreshes on open). */
+export function setSubagents(model: SessionModel, list: SubagentSummary[], now = Date.now()) {
+  model.subagents = new Map(list.map((s) => [s.child_session_id, subagentFromSummary(s, now)]));
+}
+
+function newSubagent(childSessionId: string, agent: string, description: string, background: boolean, callId: string | null, startedAt: number, parentSessionId: string | null = null): SubagentView {
+  return { childSessionId, parentSessionId, agent, description, status: "running", costUsd: 0, summary: null, background, callId: background ? null : callId, phase: "thinking", tool: null, label: null, toolUses: 0, tokens: 0, startedAt, endedAt: null, durationMs: null };
+}
+
+function withProgress(s: SubagentView, p: SubagentProgress, at: number): SubagentView {
+  return {
+    ...s,
+    background: p.background ?? s.background,
+    callId: (p.background ?? s.background) ? null : s.callId,
+    phase: p.phase,
+    tool: p.tool ?? null,
+    label: p.label ?? null,
+    toolUses: p.tool_uses,
+    tokens: p.tokens,
+    costUsd: p.cost.usd,
+    // Queued children haven't started; keep the timer at zero until they do.
+    startedAt: p.phase === "queued" ? at : at - p.elapsed_ms,
+  };
+}
+
+function subagentFromSummary(s: SubagentSummary, now: number): SubagentView {
+  const v = newSubagent(s.child_session_id, s.agent, s.description, s.background, s.call_id ?? null, now, s.parent_session_id || null);
+  const w = s.progress ? withProgress(v, s.progress, now) : v;
+  if (!s.status) return w;
+  // Ended: its last progress holds the final numbers.
+  return { ...w, status: s.status, callId: null, durationMs: s.progress?.elapsed_ms ?? 0, endedAt: now };
+}
+
+const tsOf = (env: SessionEventEnvelope) => {
+  const t = Date.parse(env.ts);
+  return Number.isNaN(t) ? Date.now() : t;
+};
 
 function findMessage(model: SessionModel, id: string): MessageView | undefined {
   for (let i = model.messages.length - 1; i >= 0; i--) if (model.messages[i].id === id) return model.messages[i];
@@ -398,12 +458,27 @@ export function applyEvent(model: SessionModel, env: SessionEventEnvelope): bool
     case "memory.changed":
       return false;
     case "subagent.started":
-      model.subagents = new Map(model.subagents).set(e.child_session_id, { childSessionId: e.child_session_id, agent: e.agent, description: e.description, status: "running", costUsd: 0, summary: null });
+      model.subagents = new Map(model.subagents).set(e.child_session_id, newSubagent(e.child_session_id, e.agent, e.description, e.background ?? true, e.call_id ?? null, tsOf(env), model.sessionId));
       break;
+    case "subagent.progress": {
+      const s = model.subagents.get(e.child_session_id);
+      if (!s || s.status !== "running") return false;
+      model.subagents = new Map(model.subagents).set(e.child_session_id, withProgress(s, e, tsOf(env)));
+      break;
+    }
     case "subagent.ended": {
       const s = model.subagents.get(e.child_session_id);
       if (!s) return false;
-      model.subagents = new Map(model.subagents).set(e.child_session_id, { ...s, status: e.status === "unknown" ? "unknown" : e.status, costUsd: e.cost.usd, summary: e.summary ?? null });
+      const at = tsOf(env);
+      model.subagents = new Map(model.subagents).set(e.child_session_id, {
+        ...s,
+        status: e.status === "unknown" ? "unknown" : e.status,
+        costUsd: e.cost.usd,
+        summary: e.summary ?? null,
+        toolUses: e.tool_uses ?? s.toolUses,
+        durationMs: e.duration_ms ?? at - s.startedAt,
+        endedAt: at,
+      });
       break;
     }
     case "checkpoint.created":

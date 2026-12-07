@@ -129,6 +129,7 @@ fn hidden_prompts() {
                 fragments::SUBAGENT_REPORT,
                 &[
                     ("name", "explore"),
+                    ("description", "Find the config loader"),
                     ("session", "ses_1"),
                     ("status", "done"),
                     ("text", "Found it."),

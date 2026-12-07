@@ -103,6 +103,8 @@ impl TurnRunner for Runner {
                         child_session_id: "ses_child".into(),
                         agent: "explorer".into(),
                         description: "look around".into(),
+                        background: true,
+                        call_id: None,
                     }))?;
                     tokio::time::sleep(Duration::from_millis(50)).await;
                     ctx.publish(SessionEvent::SubagentEnded(SubagentEnded {
@@ -110,6 +112,8 @@ impl TurnRunner for Runner {
                         status: TurnStatus::Completed,
                         summary: Some("found it".into()),
                         cost: Cost { usd: 0.5 },
+                        tool_uses: None,
+                        duration_ms: None,
                     }))?;
                     text_part(&ctx, "prt_s", &["parent done"])?;
                     step_end(&ctx)

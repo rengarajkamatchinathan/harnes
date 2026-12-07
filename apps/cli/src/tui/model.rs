@@ -5,15 +5,17 @@
 //! [`App::take_scrollback`] lines above the inline viewport and draws the footer with
 //! [`super::view`].
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use genie_protocol::Id;
+use genie_protocol::api::session::SubagentSummary;
 use genie_protocol::ask::{Ask, AskAnswer, AskKind, Decision};
 use genie_protocol::common::{Mode, RuleScope, SessionKind};
 use genie_protocol::event::{
-    InboxItemView, SessionEvent, SessionEventEnvelope, ToolOutcome, TurnStatus,
+    InboxItemView, SessionEvent, SessionEventEnvelope, SubagentPhase, SubagentProgress,
+    ToolOutcome, TurnStatus,
 };
 use genie_protocol::message::{InputPart, Part, PartKind, Role as MsgRole};
 use genie_protocol::session::{Delivery, LiveStatus};
@@ -60,6 +62,64 @@ pub enum Effect {
     /// Ask the runner to list agent definitions from disk (no protocol method yet).
     ListAgents,
     Exit,
+}
+
+/// One running subagent, as the footer lists it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SubagentRow {
+    pub agent: String,
+    pub description: String,
+    /// `false` while the parent's `task` call waits for it (Ctrl+B releases it).
+    pub background: bool,
+    /// Foreground only: the waiting call.
+    pub call_id: Option<String>,
+    pub phase: SubagentPhase,
+    pub tool: Option<String>,
+    pub label: Option<String>,
+    pub tool_uses: u32,
+    pub elapsed_ms: u64,
+}
+
+impl SubagentRow {
+    pub fn new(agent: &str, description: &str, background: bool, call_id: Option<String>) -> Self {
+        Self {
+            agent: agent.to_string(),
+            description: description.to_string(),
+            background,
+            call_id: if background { None } else { call_id },
+            phase: SubagentPhase::Thinking,
+            tool: None,
+            label: None,
+            tool_uses: 0,
+            elapsed_ms: 0,
+        }
+    }
+
+    fn apply(&mut self, p: &SubagentProgress) {
+        self.phase = p.phase;
+        self.tool.clone_from(&p.tool);
+        self.label.clone_from(&p.label);
+        self.tool_uses = p.tool_uses;
+        self.elapsed_ms = p.elapsed_ms;
+        if p.background {
+            self.background = true;
+            self.call_id = None;
+        }
+    }
+
+    /// What it is doing now: "read · src/lib.rs".
+    pub fn doing(&self) -> String {
+        match self.phase {
+            SubagentPhase::Queued => "queued".into(),
+            SubagentPhase::Waiting => "waiting for its subagents".into(),
+            SubagentPhase::Tool => match (&self.tool, &self.label) {
+                (Some(t), Some(l)) => format!("{t} · {l}"),
+                (Some(t), None) => t.clone(),
+                _ => "working".into(),
+            },
+            _ => "thinking".into(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -164,7 +224,8 @@ pub struct App {
     pub status: LiveStatus,
     pub context_pct: Option<u8>,
     pub cost_usd: f64,
-    pub subagents: BTreeSet<String>,
+    /// Running subagents by child session id (the "● N agents" rows).
+    pub subagents: BTreeMap<String, SubagentRow>,
     pub input: String,
     pub cursor: usize,
     pub history: Vec<String>,
@@ -202,7 +263,7 @@ impl App {
             status: LiveStatus::Idle,
             context_pct: None,
             cost_usd: 0.0,
-            subagents: BTreeSet::new(),
+            subagents: BTreeMap::new(),
             input: String::new(),
             cursor: 0,
             history: vec![],
@@ -223,6 +284,38 @@ impl App {
             scrollback: vec![],
             exit: false,
         }
+    }
+
+    /// Running subagents from a `session.get` snapshot (resuming a session mid-run).
+    pub fn seed_subagents(&mut self, list: Vec<SubagentSummary>) {
+        for s in list.into_iter().filter(|s| s.status.is_none()) {
+            let mut row = SubagentRow::new(&s.agent, &s.description, s.background, s.call_id);
+            if let Some(p) = &s.progress {
+                row.apply(p);
+            }
+            self.subagents.insert(s.child_session_id, row);
+        }
+    }
+
+    fn background_subagents(&mut self) -> Vec<Effect> {
+        let Some(sid) = self.session_id.clone() else {
+            return vec![];
+        };
+        let fx: Vec<Effect> = self
+            .subagents
+            .values()
+            .filter(|r| !r.background)
+            .filter_map(|r| r.call_id.clone())
+            .map(|call_id| Effect::Call {
+                label: "background".into(),
+                method: "session.background_tool",
+                params: json!({ "session_id": sid, "call_id": call_id }),
+            })
+            .collect();
+        if !fx.is_empty() {
+            self.notice = Some("Moved to the background; reports arrive as new turns".into());
+        }
+        fx
     }
 
     pub fn running(&self) -> bool {
@@ -430,6 +523,9 @@ impl App {
                 self.insert("\n");
                 vec![]
             }
+            // Move every foreground subagent to the background: the waiting `task` calls
+            // return now and each report starts a later turn (Claude Code's Ctrl+B).
+            KeyCode::Char('b') if ctrl => self.background_subagents(),
             KeyCode::Char('a') if ctrl => {
                 self.cursor = self.input[..self.cursor].rfind('\n').map_or(0, |i| i + 1);
                 vec![]
@@ -935,6 +1031,7 @@ impl App {
                 self.say(Role::Text, text);
             }
             "compact" => self.say(Role::Muted, "Compaction requested"),
+            "background" => {}
             _ => {
                 let pretty = serde_json::to_string_pretty(&v).unwrap_or_default();
                 self.say(Role::Muted, format!("/{label}:\n{pretty}"));
@@ -1299,11 +1396,19 @@ impl App {
             ),
             SessionEvent::MemoryChanged(_) => self.say(Role::Muted, "◆ Memory updated"),
             SessionEvent::SubagentStarted(s) => {
-                self.subagents.insert(s.child_session_id.clone());
+                self.subagents.insert(
+                    s.child_session_id.clone(),
+                    SubagentRow::new(&s.agent, &s.description, s.background, s.call_id.clone()),
+                );
                 self.say(
                     Role::Accent,
                     format!("⏺ {}: {}", s.agent, render::truncate(&s.description, 80)),
                 );
+            }
+            SessionEvent::SubagentProgress(p) => {
+                if let Some(row) = self.subagents.get_mut(&p.child_session_id) {
+                    row.apply(p);
+                }
             }
             SessionEvent::SubagentEnded(s) => {
                 self.subagents.remove(&s.child_session_id);
@@ -1491,6 +1596,59 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn subagent_rows_follow_progress_and_ctrl_b_backgrounds_foreground_ones() {
+        use genie_protocol::common::Cost;
+        use genie_protocol::event::{SubagentEnded, SubagentStarted};
+        let mut a = app();
+        running(&mut a);
+        for (id, bg) in [("c1", true), ("c2", false)] {
+            a.update(env(SessionEvent::SubagentStarted(SubagentStarted {
+                child_session_id: id.into(),
+                agent: "explore".into(),
+                description: format!("job {id}"),
+                background: bg,
+                call_id: Some(format!("call_{id}")),
+            })));
+        }
+        assert_eq!(
+            a.subagents["c1"].call_id, None,
+            "background rows keep no call"
+        );
+        a.update(env(SessionEvent::SubagentProgress(SubagentProgress {
+            child_session_id: "c2".into(),
+            phase: SubagentPhase::Tool,
+            tool: Some("read".into()),
+            label: Some("src/lib.rs".into()),
+            tool_uses: 2,
+            tokens: 10,
+            cost: Cost::default(),
+            elapsed_ms: 42_000,
+            background: false,
+        })));
+        assert_eq!(a.subagents["c2"].doing(), "read · src/lib.rs");
+        assert_eq!(a.subagents["c2"].tool_uses, 2);
+
+        let fx = a.update(mkey(KeyCode::Char('b'), KeyModifiers::CONTROL));
+        assert_eq!(
+            fx,
+            [Effect::Call {
+                label: "background".into(),
+                method: "session.background_tool",
+                params: json!({ "session_id": "ses_1", "call_id": "call_c2" }),
+            }]
+        );
+        a.update(env(SessionEvent::SubagentEnded(SubagentEnded {
+            child_session_id: "c1".into(),
+            status: TurnStatus::Completed,
+            summary: None,
+            cost: Cost::default(),
+            tool_uses: Some(1),
+            duration_ms: Some(10),
+        })));
+        assert_eq!(a.subagents.keys().collect::<Vec<_>>(), ["c2"]);
     }
 
     #[test]

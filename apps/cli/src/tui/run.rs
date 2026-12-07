@@ -87,6 +87,8 @@ pub async fn run(opts: Options) -> Result<u8> {
 
     // History: print the active branch path when the store provides it; otherwise
     // replay the event log from the start.
+    // Subagents still running in a resumed session (the footer's agent rows).
+    let mut running_agents = vec![];
     let after = if opened.created {
         None
     } else {
@@ -97,6 +99,9 @@ pub async fn run(opts: Options) -> Result<u8> {
                 leaf_id: None,
             })
             .await;
+        if let Ok(g) = &got {
+            running_agents.clone_from(&g.subagents);
+        }
         match got {
             Ok(g) if !g.path.is_empty() => {
                 for l in render::transcript(&sid, &g.path) {
@@ -125,6 +130,7 @@ pub async fn run(opts: Options) -> Result<u8> {
         id: sid.clone(),
         kind: opened.info.summary.kind,
     });
+    app.seed_subagents(running_agents);
     app.update(Msg::Files(list_files(&opts.cwd)));
     refresh_commands(&link.conn, &mut app, &sid).await;
 

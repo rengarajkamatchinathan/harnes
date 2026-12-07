@@ -74,6 +74,32 @@ pub struct GetResult {
     pub path: Vec<Message>,
     /// For each message on the path with siblings: the sibling ids, in order.
     pub siblings: BTreeMap<String, Vec<String>>,
+    /// Subagents of this session still running or queued (the live agent panel after a
+    /// reload; `subagent.progress` updates them).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subagents: Vec<SubagentSummary>,
+}
+
+/// One subagent in a `session.get` snapshot: every agent the session started this
+/// daemon run (nested ones too), running or ended, oldest first (the agent map).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SubagentSummary {
+    pub child_session_id: String,
+    /// The session that started it: the snapshot's session, or another agent (nested).
+    #[serde(default)]
+    pub parent_session_id: String,
+    /// How its last run ended; absent while it runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<crate::event::TurnStatus>,
+    pub agent: String,
+    pub description: String,
+    pub background: bool,
+    /// Foreground only: the parent's waiting `task` call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call_id: Option<String>,
+    /// Its last progress (the final numbers once it ended), if any arrived.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<crate::event::SubagentProgress>,
 }
 
 // ---------------------------------------------------------------- create / update

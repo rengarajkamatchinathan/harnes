@@ -16,7 +16,7 @@ use genie_core::runtime::{DefaultAuthorizer, MemoryConversation, RuntimeBuilder,
 use genie_core::{Engine, EngineBuilder, SessionHandle, TaskScope};
 use genie_protocol::ask::{AskAnswer, Decision};
 use genie_protocol::common::SessionKind;
-use genie_protocol::event::{Activity, MessageSource, SessionEvent, TurnStatus};
+use genie_protocol::event::{Activity, MessageSource, SessionEvent, SubagentPhase, TurnStatus};
 use genie_protocol::message::InputPart;
 use serde_json::json;
 use support::*;
@@ -118,12 +118,53 @@ fn body_text(v: &serde_json::Value) -> String {
     v.to_string()
 }
 
+fn task_call_fg() -> genie_providers::cassette::RecordedResponse {
+    tool_call(
+        "toolu_task",
+        "task",
+        json!({"agent": "worker", "description": "Do the work", "prompt": "Please do the work.", "background": false}),
+    )
+}
+
+/// Events until the `n`th `turn.settled` (counting from the subscription's position).
+async fn until_settled_n(sub: &mut Subscription, n: usize) -> Vec<SessionEvent> {
+    let mut all = Vec::new();
+    for _ in 0..n {
+        all.extend(until(sub, settled).await);
+    }
+    all
+}
+
+/// Wait until the child made `n` model calls (it reached its blocking tool).
+async fn child_calls(h: &H, n: usize) {
+    for _ in 0..300 {
+        if h.models.bodies(CHILD).len() >= n {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the child never made {n} model call(s)");
+}
+
+fn synthetic_reports(ev: &[SessionEvent]) -> Vec<String> {
+    ev.iter()
+        .filter_map(|e| match e {
+            SessionEvent::MessageAdmitted(m) if m.source == MessageSource::Synthetic => {
+                Some(genie_core::session::parts_text(&m.parts))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Background (default): the parent's turn ends right after spawning; the report wakes
+/// the idle parent as a second turn (Claude Code's "spawn, stop, wake").
 #[tokio::test]
-async fn subagent_runs_end_to_end_and_its_ask_surfaces_in_the_parent() {
+async fn background_subagent_releases_the_turn_and_its_report_wakes_the_parent() {
     let mut h = harness(
         vec![
             task_call(),
-            text("Waiting for the worker."),
+            text("Started the worker."),
             text("All done: the worker finished."),
         ],
         vec![
@@ -144,6 +185,14 @@ async fn subagent_runs_end_to_end_and_its_ask_surfaces_in_the_parent() {
     })
     .await;
     let child = child_of(&ev);
+    let started = ev
+        .iter()
+        .find_map(|e| match e {
+            SessionEvent::SubagentStarted(s) => Some(s.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert!(started.background, "background is the default");
     let ask = match ev.last().unwrap() {
         SessionEvent::PermissionAsked(a) => a.ask.clone(),
         _ => unreachable!(),
@@ -156,17 +205,42 @@ async fn subagent_runs_end_to_end_and_its_ask_surfaces_in_the_parent() {
     assert_eq!(label.agent, "worker");
     assert_eq!(ask.session_id, h.s.id());
     assert_eq!(ask.tool.as_deref(), Some("echo"));
-    // Listed by the parent and answered there.
     assert_eq!(h.s.pending_ask_list().len(), 1);
+    // While it runs, `session.get` lists it.
+    let snap = h.hub.snapshot(h.s.id());
+    assert_eq!(snap.len(), 1);
+    assert_eq!(snap[0].agent, "worker");
+    assert_eq!(snap[0].description, "Do the work");
+    assert_eq!(snap[0].status, None, "running");
     h.s.answer_ask(
         &ask.id,
         serde_json::to_value(AskAnswer::decision(Decision::Once)).unwrap(),
     )
     .unwrap();
 
-    let ev2 = until(&mut h.sub, settled).await;
-    let all: Vec<SessionEvent> = ev.into_iter().chain(ev2).collect();
-    assert!(all.iter().any(waiting), "parent waited for its child");
+    // Two turns: the spawning turn (released, possibly already settled before the child
+    // asked) and the wake-up turn.
+    let seen = ev.iter().filter(|e| settled(e)).count();
+    let rest = until_settled_n(&mut h.sub, 2 - seen).await;
+    let all: Vec<SessionEvent> = ev.into_iter().chain(rest).collect();
+    assert!(
+        !all.iter().any(waiting),
+        "a main session doesn't wait for its children"
+    );
+    assert_eq!(
+        all.iter()
+            .filter(|e| matches!(e, SessionEvent::TurnStarted(_)))
+            .count(),
+        2
+    );
+    let reports = synthetic_reports(&all);
+    assert_eq!(reports.len(), 1, "{reports:?}");
+    assert!(
+        reports[0].contains("<subagent name=\"worker\" description=\"Do the work\""),
+        "{}",
+        reports[0]
+    );
+    assert!(reports[0].contains("not a new message from the user"));
     let ended = all
         .iter()
         .find_map(|e| match e {
@@ -178,17 +252,18 @@ async fn subagent_runs_end_to_end_and_its_ask_surfaces_in_the_parent() {
     assert_eq!(ended.status, TurnStatus::Completed);
     assert_eq!(ended.summary.as_deref(), Some("child done"));
     assert!(ended.cost.usd > 0.0, "child cost reported");
+    assert_eq!(ended.tool_uses, Some(1));
+    assert!(ended.duration_ms.is_some());
+    // Live progress reached the parent: the child's echo call.
+    assert!(all.iter().any(|e| matches!(e,
+        SessionEvent::SubagentProgress(p) if p.child_session_id == child
+            && p.phase == SubagentPhase::Tool
+            && p.tool.as_deref() == Some("echo")
+            && p.tool_uses == 1)));
     match all.last().unwrap() {
         SessionEvent::TurnSettled(s) => assert_eq!(s.status, TurnStatus::Completed),
         other => panic!("{other:?}"),
     }
-    // The report was steered into the same parent turn.
-    assert_eq!(
-        all.iter()
-            .filter(|e| matches!(e, SessionEvent::TurnStarted(_)))
-            .count(),
-        1
-    );
 
     let parent = h.models.bodies(PARENT);
     assert_eq!(parent.len(), 3);
@@ -199,6 +274,7 @@ async fn subagent_runs_end_to_end_and_its_ask_surfaces_in_the_parent() {
         .map(|t| t["name"].as_str().unwrap().to_string())
         .collect();
     assert!(tools.contains(&"task".to_string()) && tools.contains(&"task_wait".to_string()));
+    assert!(body_text(&parent[1]).contains("running"));
     let last = body_text(&parent[2]);
     assert!(last.contains("<subagent name=\\\"worker\\\""), "{last}");
     assert!(last.contains("child done"));
@@ -222,6 +298,14 @@ async fn subagent_runs_end_to_end_and_its_ask_surfaces_in_the_parent() {
     );
     assert!(body_text(&child_bodies[0]["messages"]).contains("Please do the work."));
     assert!(!h.hub.has_running(h.s.id()));
+    // Ended agents stay in the snapshot (the agent map), with how they ended and their numbers.
+    let snap = h.hub.snapshot(h.s.id());
+    assert_eq!(snap.len(), 1);
+    assert_eq!(snap[0].child_session_id, child);
+    assert_eq!(snap[0].parent_session_id, h.s.id());
+    assert_eq!(snap[0].status, Some(TurnStatus::Completed));
+    let p = snap[0].progress.as_ref().expect("final progress kept");
+    assert_eq!(p.tool_uses, 1);
     assert_eq!(h.hub.parent_of(&child).as_deref(), Some(h.s.id()));
     assert_eq!(h.hub.parent_of(h.s.id()), None);
     // The report went through the durable outbox and was marked delivered.
@@ -253,10 +337,137 @@ async fn subagent_runs_end_to_end_and_its_ask_surfaces_in_the_parent() {
     }
 }
 
+/// Foreground (`background: false`): the call waits, the report is the tool result and
+/// the same turn continues. No synthetic message, no second turn.
 #[tokio::test]
-async fn interrupt_with_stop_subagents_stops_the_children_and_drops_their_reports() {
+async fn foreground_subagent_returns_its_report_as_the_tool_result() {
     let mut h = harness(
-        vec![task_call(), text("Waiting.")],
+        vec![task_call_fg(), text("Used the report.")],
+        vec![text("foreground result")],
+    );
+    h.s.prompt_parts(
+        vec![InputPart::text("Find it, then continue.")],
+        genie_protocol::session::Delivery::Queue,
+    )
+    .unwrap();
+    let ev = until(&mut h.sub, settled).await;
+    let started = ev
+        .iter()
+        .find_map(|e| match e {
+            SessionEvent::SubagentStarted(s) => Some(s.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert!(!started.background);
+    match ev.last().unwrap() {
+        SessionEvent::TurnSettled(s) => assert_eq!(s.status, TurnStatus::Completed),
+        _ => unreachable!(),
+    }
+    assert!(synthetic_reports(&ev).is_empty(), "no inbox report");
+    let parent = h.models.bodies(PARENT);
+    assert_eq!(parent.len(), 2);
+    let second = body_text(&parent[1]);
+    assert!(second.contains("foreground result"), "{second}");
+    assert!(second.contains("<subagent name=\\\"worker\\\""), "{second}");
+    // Nothing else arrives: the parent stays idle.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(h.s.pending_inbox().is_empty());
+    assert_eq!(h.models.bodies(PARENT).len(), 2);
+}
+
+/// Ctrl+B on a waiting foreground call: it returns "backgrounded", the turn goes on and
+/// ends, and the report wakes the parent later.
+#[tokio::test]
+async fn backgrounding_a_foreground_subagent_releases_the_call() {
+    let mut h = harness(
+        vec![
+            task_call_fg(),
+            text("Moved on."),
+            text("Got the late result."),
+        ],
+        vec![
+            tool_call("toolu_gate", "gate", json!({})),
+            text("late result"),
+        ],
+    );
+    h.s.prompt_parts(
+        vec![InputPart::text("Delegate.")],
+        genie_protocol::session::Delivery::Queue,
+    )
+    .unwrap();
+    child_calls(&h, 1).await;
+    assert!(
+        h.s.background_tool("toolu_task"),
+        "the task call is running"
+    );
+    let ev = until(&mut h.sub, settled).await;
+    match ev.last().unwrap() {
+        SessionEvent::TurnSettled(s) => assert_eq!(s.status, TurnStatus::Completed),
+        _ => unreachable!(),
+    }
+    assert!(body_text(&h.models.bodies(PARENT)[1]).contains("backgrounded"));
+    assert!(h.hub.has_running(h.s.id()));
+    assert!(h.hub.snapshot(h.s.id())[0].background);
+
+    h.gate.open.notify_one();
+    let ev = until(&mut h.sub, settled).await;
+    let reports = synthetic_reports(&ev);
+    assert_eq!(reports.len(), 1);
+    assert!(reports[0].contains("late result"));
+    assert_eq!(h.models.bodies(PARENT).len(), 3);
+}
+
+/// `task` with the session_id of an agent that's still running (Claude Code's
+/// `SendMessage`): the follow-up goes into its current run instead of failing, and its one
+/// report covers it.
+#[tokio::test]
+async fn a_follow_up_to_a_running_subagent_is_steered_into_its_run() {
+    use genie_core::runtime::subagents::Steered;
+    let mut h = harness(
+        vec![task_call(), text("Started."), text("Got the report.")],
+        vec![
+            tool_call("toolu_gate", "gate", json!({})),
+            text("done, follow-up covered"),
+        ],
+    );
+    h.s.prompt_parts(
+        vec![InputPart::text("Delegate.")],
+        genie_protocol::session::Delivery::Queue,
+    )
+    .unwrap();
+    let ev = until(&mut h.sub, settled).await;
+    let child = child_of(&ev);
+    child_calls(&h, 1).await;
+
+    assert_eq!(
+        h.hub
+            .steer(h.s.id(), &child, "Also check the env loader.")
+            .unwrap(),
+        Some(Steered::Sent)
+    );
+    // Not a running agent of this session: the caller falls back to resuming it.
+    assert_eq!(h.hub.steer("ses_other", &child, "x").unwrap(), None);
+
+    h.gate.open.notify_one();
+    let ev = until(&mut h.sub, settled).await;
+    let reports = synthetic_reports(&ev);
+    assert_eq!(reports.len(), 1, "one report for the run and its follow-up");
+    assert!(reports[0].contains("done, follow-up covered"));
+    let bodies = h.models.bodies(CHILD);
+    assert_eq!(bodies.len(), 2);
+    assert!(
+        body_text(&bodies[1]["messages"]).contains("Also check the env loader."),
+        "the child read the follow-up at its next step"
+    );
+    assert!(!h.hub.has_running(h.s.id()));
+}
+
+/// `session.interrupt {stop_subagents}` after the turn was released: the child stops and
+/// no report arrives.
+#[tokio::test]
+async fn stop_children_stops_released_children_and_drops_their_reports() {
+    let mut h = harness(
+        vec![task_call(), text("Started.")],
         vec![tool_call("toolu_gate", "gate", json!({}))],
     );
     h.s.prompt_parts(
@@ -264,37 +475,44 @@ async fn interrupt_with_stop_subagents_stops_the_children_and_drops_their_report
         genie_protocol::session::Delivery::Queue,
     )
     .unwrap();
-    until(&mut h.sub, waiting).await;
-    // Let the child reach its blocking tool call.
-    for _ in 0..200 {
-        if h.models.bodies(CHILD).len() == 1 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    until(&mut h.sub, settled).await;
+    child_calls(&h, 1).await;
     assert_eq!(h.hub.stop_children(h.s.id()), 1);
-    assert!(h.s.interrupt());
-
-    let mut got_settled = None;
-    let mut got_ended = None;
-    while got_settled.is_none() || got_ended.is_none() {
-        let ev = until(&mut h.sub, |e| {
-            matches!(
-                e,
-                SessionEvent::TurnSettled(_) | SessionEvent::SubagentEnded(_)
-            )
-        })
-        .await;
-        match ev.last().unwrap() {
-            SessionEvent::TurnSettled(s) => got_settled = Some(s.status),
-            SessionEvent::SubagentEnded(s) => got_ended = Some(s.status),
-            _ => {}
-        }
+    let ev = until(&mut h.sub, |e| matches!(e, SessionEvent::SubagentEnded(_))).await;
+    match ev.last().unwrap() {
+        SessionEvent::SubagentEnded(s) => assert_eq!(s.status, TurnStatus::Cancelled),
+        _ => unreachable!(),
     }
-    assert_eq!(got_settled, Some(TurnStatus::Cancelled));
-    assert_eq!(got_ended, Some(TurnStatus::Cancelled));
     assert!(!h.hub.has_running(h.s.id()));
     // No report: the parent stays idle.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(h.s.pending_inbox().is_empty());
+    assert_eq!(h.models.bodies(PARENT).len(), 2);
+}
+
+/// The agent panel's ■ stops one child (by its session id); nothing is reported.
+#[tokio::test]
+async fn stop_child_stops_one_subagent_without_a_report() {
+    let mut h = harness(
+        vec![task_call(), text("Started.")],
+        vec![tool_call("toolu_gate", "gate", json!({}))],
+    );
+    h.s.prompt_parts(
+        vec![InputPart::text("Delegate.")],
+        genie_protocol::session::Delivery::Queue,
+    )
+    .unwrap();
+    let ev = until(&mut h.sub, settled).await;
+    let child = child_of(&ev);
+    child_calls(&h, 1).await;
+    assert_eq!(h.hub.stop_child("ses_nobody"), None);
+    assert_eq!(h.hub.stop_child(&child), Some(true));
+    let ev = until(&mut h.sub, |e| matches!(e, SessionEvent::SubagentEnded(_))).await;
+    match ev.last().unwrap() {
+        SessionEvent::SubagentEnded(s) => assert_eq!(s.status, TurnStatus::Cancelled),
+        _ => unreachable!(),
+    }
+    assert_eq!(h.hub.stop_child(&child), Some(false), "no longer running");
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(h.s.pending_inbox().is_empty());
     assert_eq!(h.models.bodies(PARENT).len(), 2);
@@ -338,67 +556,6 @@ async fn persisted_reports_are_delivered_after_a_restart() {
     assert!(body_text(&h.models.bodies(PARENT)[0]).contains("RECOVERED"));
     // Delivered once only.
     assert_eq!(h.hub.recover_reports(), 0);
-}
-
-#[tokio::test]
-async fn background_subagent_report_arrives_as_a_new_turn() {
-    let mut h = harness(
-        vec![task_call(), text("Waiting."), text("Got the late result.")],
-        vec![
-            tool_call("toolu_gate", "gate", json!({})),
-            text("late result"),
-        ],
-    );
-    h.s.prompt_parts(
-        vec![InputPart::text("Delegate.")],
-        genie_protocol::session::Delivery::Queue,
-    )
-    .unwrap();
-    until(&mut h.sub, waiting).await;
-    // Interrupt without stop_subagents: the child keeps running in the background.
-    assert!(h.s.interrupt());
-    let ev = until(&mut h.sub, settled).await;
-    match ev.last().unwrap() {
-        SessionEvent::TurnSettled(s) => assert_eq!(s.status, TurnStatus::Cancelled),
-        _ => unreachable!(),
-    }
-    assert!(h.hub.has_running(h.s.id()));
-    for _ in 0..200 {
-        if h.models.bodies(CHILD).len() == 1 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    h.gate.open.notify_one();
-
-    // The report wakes the idle parent as a synthetic message and a new turn.
-    let ev = until(&mut h.sub, settled).await;
-    let admitted = ev
-        .iter()
-        .find_map(|e| match e {
-            SessionEvent::MessageAdmitted(m) if m.source == MessageSource::Synthetic => {
-                Some(m.clone())
-            }
-            _ => None,
-        })
-        .expect("synthetic report admitted");
-    let text_of = genie_core::session::parts_text(&admitted.parts);
-    assert!(text_of.contains("<subagent name=\"worker\""), "{text_of}");
-    assert!(text_of.contains("status=\"done\""));
-    assert!(text_of.contains("late result"));
-    assert!(ev.iter().any(|e| matches!(e, SessionEvent::TurnStarted(_))));
-    assert!(
-        ev.iter().any(
-            |e| matches!(e, SessionEvent::SubagentEnded(x) if x.status == TurnStatus::Completed)
-        )
-    );
-    match ev.last().unwrap() {
-        SessionEvent::TurnSettled(s) => assert_eq!(s.status, TurnStatus::Completed),
-        _ => unreachable!(),
-    }
-    let parent = h.models.bodies(PARENT);
-    assert_eq!(parent.len(), 3);
-    assert!(body_text(&parent[2]).contains("late result"));
 }
 
 #[tokio::test]

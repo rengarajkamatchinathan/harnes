@@ -66,6 +66,23 @@ pub fn stop_subagents(rt: Option<&Arc<AgentRuntime>>, session_id: &str) -> usize
         .map_or(0, |h| h.stop_children(session_id))
 }
 
+/// `session.interrupt` on a subagent session: stop that child for good (the agent panel's
+/// ■; no report reaches the parent). `None` when the session isn't a subagent.
+pub fn stop_subagent(rt: Option<&Arc<AgentRuntime>>, child_id: &str) -> Option<bool> {
+    rt.and_then(|r| r.subagents.as_ref())
+        .and_then(|h| h.stop_child(child_id))
+}
+
+/// Running subagents of `session_id` for `session.get`.
+pub fn subagents_of(
+    rt: Option<&Arc<AgentRuntime>>,
+    session_id: &str,
+) -> Vec<genie_protocol::api::session::SubagentSummary> {
+    rt.and_then(|r| r.subagents.as_ref())
+        .map(|h| h.snapshot(session_id))
+        .unwrap_or_default()
+}
+
 /// `session.delete`: run `session.end` hooks (read-only; recorded in the audit log) with
 /// the settings captured before the session was removed.
 pub fn session_end(

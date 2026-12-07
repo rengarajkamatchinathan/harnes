@@ -859,6 +859,11 @@ export interface GetResult {
   session: SessionInfo;
   /** For each message on the path with siblings: the sibling ids, in order. */
   siblings: Record<string, string[]>;
+  /**
+   * Subagents of this session still running or queued (the live agent panel after a
+   * reload; `subagent.progress` updates them).
+   */
+  subagents?: SubagentSummary[];
 }
 
 export interface GitCommitParams {
@@ -1838,7 +1843,7 @@ export interface SessionError {
 }
 
 /** 02 §4. Discriminated by `type`. */
-export type SessionEvent = ({ type: "session.created" } & SessionCreated) | ({ type: "session.updated" } & SessionUpdated) | ({ type: "message.admitted" } & MessageAdmitted) | ({ type: "inbox.changed" } & InboxChanged) | ({ type: "turn.started" } & TurnStarted) | ({ type: "step.started" } & StepStarted) | ({ type: "part.started" } & PartStarted) | ({ type: "part.ended" } & PartEnded) | ({ type: "tool.started" } & ToolStarted) | ({ type: "tool.ended" } & ToolEnded) | ({ type: "permission.asked" } & PermissionAsked) | ({ type: "permission.resolved" } & PermissionResolved) | ({ type: "step.ended" } & StepEnded) | ({ type: "retry.scheduled" } & RetryScheduled) | ({ type: "turn.settled" } & TurnSettled) | ({ type: "turn.interrupted" } & TurnInterrupted) | ({ type: "session.compacted" } & SessionCompacted) | ({ type: "artifact.versioned" } & ArtifactVersioned) | ({ type: "memory.changed" } & MemoryChanged) | ({ type: "subagent.started" } & SubagentStarted) | ({ type: "subagent.ended" } & SubagentEnded) | ({ type: "checkpoint.created" } & CheckpointCreated) | ({ type: "branch.switched" } & BranchSwitched) | ({ type: "lease.changed" } & LeaseChanged) | ({ type: "browser.action" } & BrowserAction) | ({ type: "hook.ran" } & HookRan) | ({ type: "session.error" } & SessionError) | ({ type: "part.delta" } & PartDelta) | ({ type: "tool.progress" } & ToolProgress) | ({ type: "usage.updated" } & UsageUpdated) | ({ type: "status" } & StatusEvent) | ({ type: "browser.frame" } & BrowserFrame) | ({ type: "browser.control" } & BrowserControl) | ({ type: "browser.file_chooser" } & BrowserFileChooser) | ({ type: "terminal.output" } & TerminalOutput) | { type: "Unknown" };
+export type SessionEvent = ({ type: "session.created" } & SessionCreated) | ({ type: "session.updated" } & SessionUpdated) | ({ type: "message.admitted" } & MessageAdmitted) | ({ type: "inbox.changed" } & InboxChanged) | ({ type: "turn.started" } & TurnStarted) | ({ type: "step.started" } & StepStarted) | ({ type: "part.started" } & PartStarted) | ({ type: "part.ended" } & PartEnded) | ({ type: "tool.started" } & ToolStarted) | ({ type: "tool.ended" } & ToolEnded) | ({ type: "permission.asked" } & PermissionAsked) | ({ type: "permission.resolved" } & PermissionResolved) | ({ type: "step.ended" } & StepEnded) | ({ type: "retry.scheduled" } & RetryScheduled) | ({ type: "turn.settled" } & TurnSettled) | ({ type: "turn.interrupted" } & TurnInterrupted) | ({ type: "session.compacted" } & SessionCompacted) | ({ type: "artifact.versioned" } & ArtifactVersioned) | ({ type: "memory.changed" } & MemoryChanged) | ({ type: "subagent.started" } & SubagentStarted) | ({ type: "subagent.ended" } & SubagentEnded) | ({ type: "checkpoint.created" } & CheckpointCreated) | ({ type: "branch.switched" } & BranchSwitched) | ({ type: "lease.changed" } & LeaseChanged) | ({ type: "browser.action" } & BrowserAction) | ({ type: "hook.ran" } & HookRan) | ({ type: "session.error" } & SessionError) | ({ type: "part.delta" } & PartDelta) | ({ type: "tool.progress" } & ToolProgress) | ({ type: "usage.updated" } & UsageUpdated) | ({ type: "status" } & StatusEvent) | ({ type: "browser.frame" } & BrowserFrame) | ({ type: "browser.control" } & BrowserControl) | ({ type: "browser.file_chooser" } & BrowserFileChooser) | ({ type: "terminal.output" } & TerminalOutput) | ({ type: "subagent.progress" } & SubagentProgress) | { type: "Unknown" };
 
 /** 02 §3.3. */
 export interface SessionEventEnvelope {
@@ -2054,8 +2059,31 @@ export interface StreamIdResult {
 export interface SubagentEnded {
   child_session_id: string;
   cost: Cost;
+  /** Wall time of this run, queueing excluded. */
+  duration_ms?: number | null;
   status: TurnStatus;
   summary?: string | null;
+  /** Tool calls the child made in this run. */
+  tool_uses?: number | null;
+}
+
+/** What a running subagent is doing (ephemeral `subagent.progress`). */
+export type SubagentPhase = ("thinking" | "unknown") | "queued" | "tool" | "waiting";
+
+/** Live progress of one child, published on the parent (ephemeral, throttled). */
+export interface SubagentProgress {
+  background?: boolean;
+  child_session_id: string;
+  cost: Cost;
+  /** Since this run started (0 while queued). */
+  elapsed_ms: number;
+  /** The tool's resource or progress message, e.g. a path. */
+  label?: string | null;
+  phase: SubagentPhase;
+  tokens: number;
+  /** The running tool (phase `tool`). */
+  tool?: string | null;
+  tool_uses: number;
 }
 
 export interface SubagentRef {
@@ -2065,8 +2093,37 @@ export interface SubagentRef {
 
 export interface SubagentStarted {
   agent: string;
+  /**
+   * `false`: the parent's `task` call waits for the report (foreground). Older
+   * daemons only ran background children.
+   */
+  background?: boolean;
+  /**
+   * Foreground only: the parent's waiting `task` call (`session.background_tool` with it
+   * moves the child to the background).
+   */
+  call_id?: string | null;
   child_session_id: string;
   description: string;
+}
+
+/**
+ * One subagent in a `session.get` snapshot: every agent the session started this
+ * daemon run (nested ones too), running or ended, oldest first (the agent map).
+ */
+export interface SubagentSummary {
+  agent: string;
+  background: boolean;
+  /** Foreground only: the parent's waiting `task` call. */
+  call_id?: string | null;
+  child_session_id: string;
+  description: string;
+  /** The session that started it: the snapshot's session, or another agent (nested). */
+  parent_session_id?: string;
+  /** Its last progress (the final numbers once it ended), if any arrived. */
+  progress?: SubagentProgress | null;
+  /** How its last run ended; absent while it runs. */
+  status?: TurnStatus | null;
 }
 
 export interface SubscribeParams {

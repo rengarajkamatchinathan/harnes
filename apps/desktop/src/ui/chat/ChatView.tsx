@@ -8,6 +8,7 @@ import type { ArtifactKind } from "../../state/app";
 import { drivenElsewhere } from "../../state/sessionModel";
 import type { MessageView } from "../../state/sessionModel";
 import { useApp, useSession } from "../context";
+import { AgentsChip } from "./AgentsChip";
 import { AskCard } from "./AskCard";
 import { BrowserMiniSlot } from "../panel/BrowserMini";
 import { Composer, ModelPicker } from "./Composer";
@@ -510,17 +511,6 @@ function SessionView({ id }: { id: string }) {
       <div className="chat__bottom">
         <BrowserMiniSlot sessionId={id} />
         {code && app.ui.codeMascot !== NO_MASCOT && !elsewhere && <ComposerMascot key={store.id} store={store} />}
-        {m.subagents.size > 0 && (
-          <div className="subagents">
-            {[...m.subagents.values()].map((s) => (
-              <div key={s.childSessionId} className="subagent">
-                <Icon name="sparkle" /> <strong>{s.agent}</strong> <span className="muted">{s.description}</span>
-                <span className="grow" />
-                <span className="muted">{s.status === "running" ? <span className="g-spinner" /> : s.status}</span>
-              </div>
-            ))}
-          </div>
-        )}
         {asks.map((a, i) => (
           <AskCard
             key={a.id}
@@ -538,6 +528,7 @@ function SessionView({ id }: { id: string }) {
         <ContextBanner store={store} readOnly={!!elsewhere || m.leaseLost} />
         <Composer store={store} seed={seed} readOnly={!!elsewhere || m.leaseLost} placeholder={code ? t("code.placeholder") : t("composer.placeholderReply")} />
         <div className="composer-foot">
+          <AgentsChip store={store} />
           {!code && <span className="composer-foot__item composer-foot__note">{t("chat.disclaimer")}</span>}
           <span className="grow" />
           <ModelPicker store={store} />

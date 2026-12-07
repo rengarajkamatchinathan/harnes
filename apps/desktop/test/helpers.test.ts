@@ -192,7 +192,7 @@ describe("panels", () => {
       ["b", "c"],
     ]);
     expect(panelTabs("chat")).toEqual(["artifact", "browser"]);
-    expect(panelTabs("code")).toEqual(["changes", "browser", "files", "terminal", "sidechat", "tasks"]);
+    expect(panelTabs("code")).toEqual(["changes", "browser", "files", "terminal", "sidechat", "tasks", "agent"]);
   });
 
   it("shows the saved tab when open, else the last open one, else the launcher", () => {

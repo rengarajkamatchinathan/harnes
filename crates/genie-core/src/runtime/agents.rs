@@ -83,6 +83,9 @@ pub struct AgentDef {
     pub read_only_shell: bool,
     /// Internal agents (`title`, `compaction`): never selectable or listed.
     pub hidden: bool,
+    /// `background: true`: `task` always runs this agent in the background, even when
+    /// the caller asks to wait (Claude Code's frontmatter field).
+    pub background: bool,
     pub source: AgentSource,
     pub path: Option<PathBuf>,
 }
@@ -105,6 +108,7 @@ impl AgentDef {
             body: None,
             read_only_shell: false,
             hidden: false,
+            background: false,
             source: AgentSource::Builtin,
             path: None,
         }
@@ -290,6 +294,11 @@ pub fn parse_agent(
     } else {
         None
     };
+    let background = match fm.get("background") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(v) => return Err(format!("`background` must be true or false, found `{v}`")),
+    };
     let body = body.trim();
     Ok(AgentDef {
         name,
@@ -307,6 +316,7 @@ pub fn parse_agent(
         body: (!body.is_empty()).then(|| body.to_string()),
         read_only_shell: false,
         hidden: false,
+        background,
         source,
         path,
     })
@@ -604,6 +614,18 @@ mod tests {
         assert!(!d.allows_tool("web_fetch"));
         assert!(d.allows_tool("mcp__github__issues"));
         assert!(!d.allows_tool("mcp__slack__post"));
+    }
+
+    #[test]
+    fn background_frontmatter_forces_the_background_flow() {
+        let bg = |fm: &str| {
+            parse_agent(&format!("---\n{fm}---\n"), "x", AgentSource::User, None)
+                .map(|d| d.background)
+        };
+        assert_eq!(bg(""), Ok(false));
+        assert_eq!(bg("background: true\n"), Ok(true));
+        assert_eq!(bg("background: false\n"), Ok(false));
+        assert!(bg("background: sometimes\n").is_err());
     }
 
     #[test]

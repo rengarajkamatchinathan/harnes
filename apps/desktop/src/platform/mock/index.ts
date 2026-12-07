@@ -12,6 +12,8 @@ import type {
   SessionEventEnvelope,
   SessionInfo,
   SessionSummary,
+  SubagentProgress,
+  SubagentSummary,
 } from "@genie/protocol";
 import type { HostInfo, HostMessage, Platform, WireError } from "../types";
 import { azureConfig, azureModelId, azureStream, type AzureConfig, type ChatMessage } from "./azure";
@@ -119,6 +121,21 @@ function mockContextTokens(s: MockSession): number {
   return 2500 + Math.ceil(chars / 4);
 }
 
+interface MockAgent {
+  id: string;
+  parent: MockSession;
+  agent: string;
+  description: string;
+  background: boolean;
+  callId: string | null;
+  stopped: boolean;
+  /** How it ended; null while it runs. Ended agents stay listed (the agent map). */
+  ended: "completed" | "cancelled" | null;
+  progress: SubagentProgress | null;
+  /** The `<subagent>` envelope, or null when stopped. */
+  report: Promise<string | null>;
+}
+
 interface MockSession {
   info: SessionInfo;
   events: SessionEventEnvelope[];
@@ -191,6 +208,10 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
   );
   const tick = opts.tickMs ?? 18;
   const sessions = new Map<string, MockSession>();
+  /** Running mock subagents by child session id (the "● N agents" scenario). */
+  const mockAgents = new Map<string, MockAgent>();
+  /** Foreground `task` calls waiting for their agent: call id → move it to the background. */
+  const mockDetach = new Map<string, () => void>();
   let listener: ((m: HostMessage) => void) | null = null;
   let workspaceOn = false;
   let nextReq = 1;
@@ -433,6 +454,84 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
     })();
   }
 
+  /**
+   * A mock subagent: its own session whose transcript fills in live, `subagent.progress` on
+   * the parent while it works, then `subagent.ended`. A foreground agent's report goes back
+   * to the waiting call (`report`); a background one's is steered into the parent as a
+   * synthetic message that wakes it, like the daemon.
+   */
+  function spawnMockAgent(parent: MockSession, agent: string, description: string, steps: [tool: string, label: string][], background: boolean, callId: string | null): MockAgent {
+    const id = uid("ses");
+    const child: MockSession = { info: { ...parent.info, session_id: id, head_seq: 0, status: "running", created_at: now(), updated_at: now(), title: `${agent}: ${description}` }, events: [], messages: [], subscribed: false };
+    sessions.set(id, child);
+    const started = Date.now();
+    const a: MockAgent = { id, parent, agent, description, background, callId, stopped: false, ended: null, progress: null, report: null as unknown as Promise<string | null> };
+    mockAgents.set(id, a);
+    publish(parent, { type: "subagent.started", child_session_id: id, agent, description, background, ...(callId && !background ? { call_id: callId } : {}) });
+    const turn_id = uid("trn");
+    const userId = uid("msg");
+    child.messages.push({ id: userId, role: "user", parts: [{ type: "text", id: uid("prt"), text: description }], created_at: now(), parent_id: null });
+    publish(child, { type: "message.admitted", message_id: userId, delivery: "steer", parts: [{ type: "text", text: description }], role: "user", source: "user", parent_id: null });
+    publish(child, { type: "turn.started", turn_id, message_id: userId }, true, turn_id);
+    const msgId = uid("msg");
+    const assistant: Message = { id: msgId, role: "assistant", parts: [], created_at: now(), parent_id: userId, turn_id, model: child.info.model };
+    child.messages.push(assistant);
+    const progress = (p: Omit<SubagentProgress, "child_session_id" | "elapsed_ms" | "background" | "cost" | "tokens">) => {
+      const n = p.tool_uses;
+      a.progress = { child_session_id: id, elapsed_ms: Date.now() - started, background: a.background, cost: { usd: 0.012 * n }, tokens: 1800 * (n + 1), ...p };
+      publish(parent, { type: "subagent.progress", ...a.progress }, false);
+    };
+    const wait = (n: number) => new Promise((r) => setTimeout(r, tick * n));
+    a.report = (async () => {
+      progress({ phase: "thinking", tool_uses: 0 });
+      let uses = 0;
+      for (const [tool, label] of steps) {
+        await wait(40);
+        if (a.stopped) break;
+        const call_id = uid("call");
+        const callPart: Part = { type: "tool_call", id: uid("prt"), call_id, name: tool, input: { path: label } };
+        assistant.parts.push(callPart);
+        publish(child, { type: "part.started", kind: "tool_call", message_id: msgId, part_id: callPart.id }, true, turn_id);
+        publish(child, { type: "part.ended", part_id: callPart.id, part: callPart }, true, turn_id);
+        publish(child, { type: "tool.started", call_id, name: tool, resource: label }, true, turn_id);
+        uses++;
+        progress({ phase: "tool", tool, label, tool_uses: uses });
+        await wait(40);
+        const result: Part = { type: "tool_result", id: uid("prt"), call_id, content: `(${tool} ${label})`, is_error: false };
+        assistant.parts.push(result);
+        publish(child, { type: "tool.ended", call_id, outcome: "ok", result_part_id: result.id }, true, turn_id);
+        publish(child, { type: "part.ended", part_id: result.id, part: result }, true, turn_id);
+        progress({ phase: "thinking", tool_uses: uses });
+      }
+      const report = a.stopped ? "" : `Looked at ${steps.map(([, l]) => `\`${l}\``).join(", ")}.\n\n- ${description}: nothing blocking found.\n- One follow-up worth doing: add a test around the edge case in \`${steps[0]?.[1] ?? "src"}\`.`;
+      if (report) {
+        const text: Part = { type: "text", id: uid("prt"), text: report };
+        assistant.parts.push(text);
+        publish(child, { type: "part.started", kind: "text", message_id: msgId, part_id: text.id }, true, turn_id);
+        publish(child, { type: "part.ended", part_id: text.id, part: text }, true, turn_id);
+      }
+      const status = a.stopped ? "cancelled" : "completed";
+      publish(child, { type: "turn.settled", turn_id, status }, true, turn_id);
+      setStatus(child, "idle");
+      a.ended = status;
+      publish(parent, { type: "subagent.ended", child_session_id: id, status, cost: { usd: 0.012 * uses }, tool_uses: uses, duration_ms: Date.now() - started, ...(report ? { summary: report.split("\n")[0] } : {}) });
+      if (a.stopped) return null;
+      const envelope = `<subagent name="${agent}" description="${description}" session="${id}" status="done">${report}</subagent>\nSent automatically because the subagent finished; it is not a new message from the user.`;
+      if (a.background) steerMock(parent, envelope);
+      return envelope;
+    })();
+    return a;
+  }
+
+  /** A synthetic message into `s` (a subagent's report): starts a turn when it is idle. */
+  function steerMock(s: MockSession, text: string) {
+    const id = uid("msg");
+    s.messages.push({ id, role: "user", parts: [{ type: "text", id: uid("prt"), text }], created_at: now(), parent_id: s.leaf ?? null, source: "synthetic" } as Message);
+    s.leaf = id;
+    publish(s, { type: "message.admitted", message_id: id, delivery: "steer", parts: [{ type: "text", text }], role: "user", source: "synthetic", parent_id: null });
+    if (!s.running) runTurn(s, "", id);
+  }
+
   function runTurn(s: MockSession, prompt: string, userMsgId: string) {
     if (!opts.reply && azureConfig && s.info.model === azureModelId(azureConfig)) return runAzureTurn(s, azureConfig, userMsgId);
     const turn_id = uid("trn");
@@ -482,6 +581,46 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
       publish(s, { type: "tool.ended", call_id, outcome: ok ? "ok" : "error", result_part_id: resPart }, true, turn_id);
       publish(s, { type: "part.ended", part_id: resPart, part: result }, true, turn_id);
     };
+    // "… agents …" / "in parallel": two background agents (the turn ends, their reports wake
+    // the chat); "… foreground agent …": one the turn waits for (Ctrl+B releases it).
+    const agentFlow = /\bagents?\b|in parallel/i.test(prompt);
+    const runAgentFlow = async () => {
+      const fg = /foreground|wait for/i.test(prompt);
+      const specs: [string, string, [string, string][]][] = fg
+        ? [["explore", "Map the auth flow", [["read", "src/auth/session.ts"], ["grep", "refreshToken"], ["read", "src/auth/oauth.ts"], ["read", "src/api/client.ts"]]]]
+        : [
+            ["explore", "Audit auth", [["read", "src/auth/session.ts"], ["grep", "refreshToken"], ["read", "src/auth/oauth.ts"]]],
+            ["explore", "Audit billing", [["glob", "src/billing/**/*.ts"], ["read", "src/billing/invoice.ts"], ["read", "src/billing/stripe.ts"], ["grep", "currency"]]],
+          ];
+      for (const [agent, description, steps] of specs) {
+        const callPart = uid("prt");
+        const call_id = uid("call");
+        const input = { agent, description, prompt: description, ...(fg ? { background: false } : {}) };
+        const part: Part = { type: "tool_call", id: callPart, call_id, name: "task", input };
+        publish(s, { type: "part.started", kind: "tool_call", message_id: msgId, part_id: callPart }, true, turn_id);
+        assistant.parts.push(part);
+        publish(s, { type: "part.ended", part_id: callPart, part }, true, turn_id);
+        publish(s, { type: "tool.started", call_id, name: "task", resource: `${agent}: ${description}` }, true, turn_id);
+        const a = spawnMockAgent(s, agent, description, steps, !fg, call_id);
+        let content = JSON.stringify({ status: "running", background: true, session_id: a.id, agent, queued: false, note: "Its report will arrive as a <subagent> message in a later turn." });
+        if (fg) {
+          const detached = new Promise<null>((r) =>
+            mockDetach.set(call_id, () => {
+              a.background = true;
+              r(null);
+            }),
+          );
+          const report = await Promise.race([a.report, detached]);
+          mockDetach.delete(call_id);
+          content = report ?? JSON.stringify({ status: "backgrounded", background: true, session_id: a.id, agent, note: "Its report will arrive as a <subagent> message in a later turn." });
+        }
+        const resPart = uid("prt");
+        const result: Part = { type: "tool_result", id: resPart, call_id, content, is_error: false };
+        assistant.parts.push(result);
+        publish(s, { type: "tool.ended", call_id, outcome: "ok", result_part_id: resPart }, true, turn_id);
+        publish(s, { type: "part.ended", part_id: resPart, part: result }, true, turn_id);
+      }
+    };
     const runEditFlow = async () => {
       const files = dirtyOf(s.info.session_id);
       const n = files.size;
@@ -508,7 +647,8 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
     };
     const stream = async () => {
       if (scripted?.log) await toolCall("shell", { command: scripted.log.command }, scripted.log.output);
-      if (editFlow) await runEditFlow();
+      if (agentFlow) await runAgentFlow();
+      else if (editFlow) await runEditFlow();
       else if (/dev server|preview/i.test(prompt) && s.info.kind === "code") {
         const callPart = uid("prt");
         const call_id = uid("call");
@@ -675,7 +815,10 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
     "session.get": (p) => {
       const s = session(p.session_id);
       const path = pathOf(s, p.leaf_id ?? s.leaf);
-      return { session: { ...s.info, active_leaf_id: s.leaf ?? null }, path, siblings: siblingsOf(s, path) };
+      const subagents: SubagentSummary[] = [...mockAgents.values()]
+        .filter((a) => a.parent === s)
+        .map((a) => ({ child_session_id: a.id, parent_session_id: s.info.session_id, ...(a.ended ? { status: a.ended } : {}), agent: a.agent, description: a.description, background: a.background, ...(a.background || a.ended ? {} : { call_id: a.callId }), ...(a.progress ? { progress: { ...a.progress, background: a.background } } : {}) }));
+      return { session: { ...s.info, active_leaf_id: s.leaf ?? null }, path, siblings: siblingsOf(s, path), subagents };
     },
     "session.subscribe": (p) => {
       const s = session(p.session_id);
@@ -708,12 +851,23 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
       return { message_id: id, inbox_id: uid("inb") };
     },
     "session.interrupt": (p) => {
+      // A subagent's id stops just that agent (no report).
+      const agent = mockAgents.get(p.session_id as string);
+      if (agent && !agent.ended) {
+        agent.stopped = true;
+        return { interrupted: true };
+      }
       const s = session(p.session_id);
+      if (p.stop_subagents) for (const a of mockAgents.values()) if (a.parent === s && !a.ended) a.stopped = true;
       const was = !!s.running;
       s.running?.cancel();
       return { interrupted: was };
     },
-    "session.background_tool": () => ({ backgrounded: false }),
+    "session.background_tool": (p) => {
+      const detach = mockDetach.get(p.call_id as string);
+      detach?.();
+      return { backgrounded: !!detach };
+    },
     "session.update": (p) => {
       const s = session(p.session_id);
       const { session_id: _ignored, ...changes } = p;

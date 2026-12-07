@@ -21,6 +21,8 @@ import { AttachmentCard, sentAttachment } from "./AttachmentPreview";
 import { turnStats } from "./usageStats";
 import { registerTranscriptScroll } from "./scrollBus";
 import { splitSkillBlocks } from "./slash";
+import { agentMeta, parseSubagentReport, type SubagentReport } from "./agents";
+import { openAgentPane } from "../panel/RightPanel";
 
 export { UsageChip };
 import { type GeneratedImage, headTail, resultText, summarizeTool, toolActivity, toolGroupSummary } from "./toolInfo";
@@ -219,7 +221,10 @@ const MessageRow = memo(
     const isUser = msg.role === "user";
     const streaming = msg.parts.some((p) => p.streaming);
 
-    if (isUser && msg.synthetic) return <Notice text={text} />;
+    if (isUser && msg.synthetic) {
+      const report = parseSubagentReport(text);
+      return report ? <SubagentReportCard report={report} model={model} onView={() => openAgentPane(app, report.sessionId)} /> : <Notice text={text} />;
+    }
 
     if (isUser && editing)
       return (
@@ -410,6 +415,44 @@ function Notice({ text }: { text: string }) {
   );
 }
 
+/** A finished subagent's report, steered into the parent (Claude Code: "✦ agent finished"). */
+function SubagentReportCard({ report, model, onView }: { report: SubagentReport; model: SessionModel; onView: () => void }) {
+  const [open, setOpen] = useState(false);
+  const s = model.subagents.get(report.sessionId);
+  const meta = s && s.status !== "running" ? agentMeta(s) : "";
+  const head = report.status === "done" ? t("agents.finished", { agent: report.agent }) : report.status === "cancelled" ? t("agents.stopped", { agent: report.agent }) : t("agents.failed", { agent: report.agent });
+  const part: PartView = { id: `report-${report.sessionId}`, kind: "text", text: report.text, json: "", final: null, streaming: false };
+  return (
+    <div className={`msg msg--tools subagent-report is-${report.status} ${open ? "is-open" : ""}`} role="note">
+      <div className="subagent-report__row">
+        <button className="tool__head subagent-report__head" aria-expanded={open} disabled={!report.text} onClick={() => setOpen((o) => !o)}>
+          <span className="subagent-report__dot" aria-hidden />
+          <span className="subagent-report__title">
+            <span className="subagent-report__name">{head}</span>
+            {report.description && <span> · {report.description}</span>}
+            {meta && <span className="subagent-report__meta"> · {meta}</span>}
+          </span>
+          {report.text && (
+            <span className="tool__chev" aria-hidden>
+              <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
+            </span>
+          )}
+        </button>
+        {report.sessionId && (
+          <button className="subagent-report__view" onClick={onView}>
+            {t("agents.viewTranscript")}
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className="subagent-report__body">
+          <TextPart part={part} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Compaction({ summary, native }: { summary: string | null; native: boolean }) {
   const [open, setOpen] = useState(false);
   return (
@@ -591,13 +634,13 @@ function ToolRow({ part, model, busy, compact, nested }: { part: PartView; model
           <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
         </span>
       </button>
-      {running && name === "shell" && call && (
+      {running && (name === "shell" || name === "task") && call && (
         // A server or watcher never exits: let the user hand it to a background job so the
         // turn continues (ticket 43). The daemon also does this when it sees a listening port.
         <button
           className="linklike tool__bg"
           disabled={moving}
-          title={t("tool.moveToBackgroundHint")}
+          title={name === "task" ? t("agents.backgroundHint") : t("tool.moveToBackgroundHint")}
           onClick={() => {
             setMoving(true);
             app.client.session

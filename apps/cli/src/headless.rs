@@ -846,6 +846,8 @@ mod tests {
                 child_session_id: "c".into(),
                 agent: "a".into(),
                 description: "d".into(),
+                background: true,
+                call_id: None,
             }),
         ));
         r.apply(&env(
@@ -864,6 +866,8 @@ mod tests {
                 status: TurnStatus::Completed,
                 summary: None,
                 cost: Cost { usd: 0.0 },
+                tool_uses: None,
+                duration_ms: None,
             }),
         ));
         assert!(r.finished());

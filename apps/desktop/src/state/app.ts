@@ -40,7 +40,7 @@ export const ARTIFACT_KINDS: ArtifactKind[] = ["document", "slides", "sheet"];
 export const isArtifactKind = (k: unknown): k is ArtifactKind => typeof k === "string" && (ARTIFACT_KINDS as string[]).includes(k);
 
 export type View = "main" | "settings" | "project" | "folder" | "handoff" | "artifacts" | "connectors";
-export type PanelTab = "artifact" | "browser" | "changes" | "files" | "terminal" | "sidechat" | "tasks";
+export type PanelTab = "artifact" | "browser" | "changes" | "files" | "terminal" | "sidechat" | "tasks" | "agent";
 
 export interface UiState {
   mode: SessionKind;
@@ -61,6 +61,8 @@ export interface UiState {
   detailsOpen: boolean;
   /** Side chat per Code session (panel tab): main session id → its side chat's session id. */
   sideChats: Record<string, string>;
+  /** The subagent session the Agent pane shows (its live transcript), or null. */
+  panelAgent: string | null;
   panelWidth: number;
   sidebarWidth: number;
   incognito: boolean;
@@ -174,6 +176,7 @@ const DEFAULT_UI: UiState = {
   panelMaxed: null,
   detailsOpen: false,
   sideChats: {},
+  panelAgent: null,
   panelWidth: 600,
   sidebarWidth: 288,
   incognito: false,

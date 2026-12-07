@@ -119,6 +119,9 @@ pub enum SessionEvent {
     BrowserFileChooser(BrowserFileChooser),
     #[serde(rename = "terminal.output")]
     TerminalOutput(TerminalOutput),
+    /// A running subagent's live state, on the parent session.
+    #[serde(rename = "subagent.progress")]
+    SubagentProgress(SubagentProgress),
 
     /// An event type from a newer daemon. Skip it.
     #[serde(other)]
@@ -138,6 +141,7 @@ impl SessionEvent {
                 | SessionEvent::BrowserControl(_)
                 | SessionEvent::BrowserFileChooser(_)
                 | SessionEvent::TerminalOutput(_)
+                | SessionEvent::SubagentProgress(_)
                 | SessionEvent::Unknown
         )
     }
@@ -180,6 +184,7 @@ impl SessionEvent {
             SessionEvent::BrowserControl(_) => "browser.control",
             SessionEvent::BrowserFileChooser(_) => "browser.file_chooser",
             SessionEvent::TerminalOutput(_) => "terminal.output",
+            SessionEvent::SubagentProgress(_) => "subagent.progress",
             SessionEvent::Unknown => "unknown",
         }
     }
@@ -442,11 +447,23 @@ pub struct MemoryChanged {
     pub scope: String,
 }
 
+fn yes() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SubagentStarted {
     pub child_session_id: String,
     pub agent: String,
     pub description: String,
+    /// `false`: the parent's `task` call waits for the report (foreground). Older
+    /// daemons only ran background children.
+    #[serde(default = "yes")]
+    pub background: bool,
+    /// Foreground only: the parent's waiting `task` call (`session.background_tool` with it
+    /// moves the child to the background).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -456,6 +473,47 @@ pub struct SubagentEnded {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
     pub cost: Cost,
+    /// Tool calls the child made in this run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_uses: Option<u32>,
+    /// Wall time of this run, queueing excluded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+}
+
+/// What a running subagent is doing (ephemeral `subagent.progress`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SubagentPhase {
+    /// Waiting for a free slot (the per-parent limit).
+    Queued,
+    Thinking,
+    /// Running `tool`.
+    Tool,
+    /// Waiting for its own subagents.
+    Waiting,
+    #[serde(other)]
+    Unknown,
+}
+
+/// Live progress of one child, published on the parent (ephemeral, throttled).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SubagentProgress {
+    pub child_session_id: String,
+    pub phase: SubagentPhase,
+    /// The running tool (phase `tool`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    /// The tool's resource or progress message, e.g. a path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    pub tool_uses: u32,
+    pub tokens: u64,
+    pub cost: Cost,
+    /// Since this run started (0 while queued).
+    pub elapsed_ms: u64,
+    #[serde(default = "yes")]
+    pub background: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
