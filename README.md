@@ -1178,7 +1178,11 @@ then remaps ids, blobs, sanitized input, `session.list`, `import.scan/preview/ap
 
 ### Code mode (06 §4.2, D49, D50) gaps and deviations
 
-- **Not implemented:** `ask_user` (needs a `question` ask port for tools); `task` / `task_wait`
+- **`ask_user`** (Chat + Code, `runtime/ask_user.rs`): raises a `question` ask on the running
+  turn and returns the answers as the tool result, so the same turn goes on (the desktop shows
+  the step-by-step form above the composer). It fails with "ask in plain text" when a client
+  watches the session but none can show `question` asks (CLI/TUI today).
+- **Not implemented:** `task` / `task_wait`
   (subagents workstream); the opt-in formatter after edits; images/PDFs in `read` (`ToolOutput`
   has no image part); `prefers_patch` gating (`patch` is offered to every model in Code); the
   worktree setup command (trust + hash approval); `worktrees.dir` / `branchPrefix` from settings

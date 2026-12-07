@@ -782,6 +782,12 @@ pub async fn run(cfg: DaemonConfig) -> Result<ShutdownReason, DaemonError> {
             weak.upgrade().is_some_and(|st| st.can_render(sid, kind))
         }));
     }
+    if let Some(ask) = services.runtime.as_ref().and_then(|r| r.ask_user.clone()) {
+        let weak = Arc::downgrade(&state);
+        ask.set_can_answer(Arc::new(move |sid, kind| {
+            weak.upgrade().is_none_or(|st| st.can_answer_later(sid, kind))
+        }));
+    }
     let listener = listener::bind(&ep.address)?;
     tracing::info!(
         address = %ep.address, version = %cfg.engine_version, channel = %ep.channel,

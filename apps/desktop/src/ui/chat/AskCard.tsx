@@ -7,6 +7,8 @@ import { formatCost, t } from "../../i18n";
 import { readBlob } from "../../state/attachments";
 import { useAppStatic } from "../context";
 import { highlight } from "../../markdown/markdown";
+import { QuestionSteps } from "./QuestionStepper";
+import { questionsFromForm } from "./questions";
 
 export interface FormField {
   name: string;
@@ -50,6 +52,29 @@ export function AskCard({ ask, onAnswer, onBrowserTakeOver, permission = {} }: {
       setBusy(false);
     }
   };
+  // `ask_user`: the step-by-step form; the answers go back into the running turn.
+  const questions = ask.kind === "question" ? questionsFromForm(ask.form) : [];
+  if (questions.length) {
+    const submit = (answers: string[][]) => {
+      const data: Record<string, string | string[]> = {};
+      questions.forEach((q, i) => {
+        const a = answers[i] ?? [];
+        if (a.length) data[q.key] = q.multi ? a : a.join(" — ");
+      });
+      return answer({ decision: "submit", data });
+    };
+    return (
+      <div className="ask--question" role="alertdialog" aria-live="assertive" aria-label={ask.kind}>
+        {ask.subagent && (
+          <Badge tone="info">
+            <Icon name="sparkle" /> {t("ask.fromSubagent", { agent: ask.subagent.agent })}
+          </Badge>
+        )}
+        <QuestionSteps questions={questions} busy={busy} onSubmit={submit} onDismiss={() => void answer({ decision: "cancel" })} dismissLabel={t("qstep.skipAll")} />
+        {error && <div className="error-text">{error}</div>}
+      </div>
+    );
+  }
   return (
     <section className={`ask${ask.kind === "permission" ? " ask--permission" : ""}`} role="alertdialog" aria-live="assertive" aria-label={ask.kind}>
       {ask.subagent && (

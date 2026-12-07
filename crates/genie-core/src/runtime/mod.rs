@@ -25,6 +25,7 @@ pub mod active;
 pub mod agents;
 pub mod artifact_formats;
 pub mod artifacts;
+pub mod ask_user;
 pub mod attachments;
 pub mod bridge;
 pub mod browser;
@@ -160,6 +161,8 @@ pub struct AgentRuntime {
     /// Settings + policy: the global capability toggles (`webSearch.enabled`,
     /// `codeExecution.enabled`, Settings → Capabilities).
     pub config: Option<Arc<crate::config::ConfigHub>>,
+    /// `ask_user` (Chat + Code): questions answered inside the turn. Set at build.
+    pub ask_user: Option<Arc<ask_user::AskUserTool>>,
 }
 
 impl AgentRuntime {
@@ -391,6 +394,7 @@ impl RuntimeBuilder {
                 hooks: None,
                 tool_search: tool_search::ToolSearch::new(tool_search::DEFAULT_FRACTION),
                 config: None,
+                ask_user: None,
             },
             subagents: None,
             config_hub: None,
@@ -650,6 +654,11 @@ impl RuntimeBuilder {
                 self.rt.code_tools.register(t);
             }
         }
+        // After `.turns(…)`: the tool reaches the running turn through the shared map.
+        let ask = Arc::new(ask_user::AskUserTool::new(self.rt.turns.clone()));
+        self.rt.chat_tools.register(ask.clone());
+        self.rt.code_tools.register(ask.clone());
+        self.rt.ask_user = Some(ask);
         self.wire_agents();
         AgentRunner(Arc::new(self.rt))
     }

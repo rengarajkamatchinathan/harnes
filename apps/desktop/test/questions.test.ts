@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boldChoices, formatAnswers, parseQuestions } from "../src/ui/chat/questions";
+import { boldChoices, formatAnswers, parseQuestions, questionsFromForm } from "../src/ui/chat/questions";
 
 const WEEK = `To plan your week well, I need just a little structure from you.
 
@@ -35,6 +35,35 @@ describe("question stepper parsing", () => {
   it("ignores plain lists and single questions", () => {
     expect(parseQuestions("1. Install it\n2. Run it")).toBeNull();
     expect(parseQuestions("1. Is it on?\n2. Run it")).toBeNull();
+  });
+
+  it("ignores a list of links whose URLs contain '?'", () => {
+    const md = [
+      "Here are your pages:",
+      "",
+      "1. 📝 **Notes** — `https://app.notion.com/p/3d09df12e0674221940f93707de5ae10?pvs=204`",
+      "2. **Vocab** — https://app.notion.com/p/2e0f8af4cdef80218c53fc3dfc5356a5?pvs=204",
+      "3. **Lifestyle** — https://app.notion.com/p/3cdf8af4cdef80f3b8b0e03c355d2e9b?pvs=204",
+      "",
+      "Do you want **all of them**, or just the **top 10/20**?",
+    ].join("\n");
+    expect(parseQuestions(md)).toBeNull();
+  });
+
+  it("reads ask_user forms in order", () => {
+    const form = {
+      type: "object",
+      properties: {
+        q2: { type: "string", title: "Anything else?" },
+        q1: { type: "string", title: "Which pages?", enum: ["All", "Top 10"], "x-multi": true },
+      },
+      "x-order": ["q1", "q2"],
+    };
+    expect(questionsFromForm(form)).toEqual([
+      { key: "q1", text: "Which pages?", options: ["All", "Top 10"], multi: true },
+      { key: "q2", text: "Anything else?", options: [], multi: false },
+    ]);
+    expect(questionsFromForm(undefined)).toEqual([]);
   });
 
   it("only treats joined bold runs as choices", () => {

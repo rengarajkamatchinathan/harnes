@@ -9,6 +9,8 @@ import { dockState } from "../src/ui/panel/RightPanel";
 import { CATALOG } from "../src/ui/connectors/catalog";
 import { ConnectorsPage } from "../src/ui/connectors/ConnectorsPage";
 import { ConnectorDetail } from "../src/ui/connectors/ConnectorDetail";
+import { ConnectorIcon } from "../src/ui/connectors/ConnectorIcon";
+import { BRAND_ICONS } from "../src/ui/connectors/brandIcons";
 import { buildConfig, catalogMatch, emptyForm, entryConfig, missingInputs, nameError, splitArgs, uniqueName, validateForm } from "../src/ui/connectors/connectorConfig";
 
 const entry = (id: string) => {
@@ -19,7 +21,17 @@ const entry = (id: string) => {
 
 describe("custom connector config", () => {
   it("builds a remote entry with headers and a pre-registered OAuth client", () => {
-    const f = { ...emptyForm(), name: "acme", url: " https://acme.test/mcp ", headers: [{ key: "X-Team", value: "core" }, { key: " ", value: "dropped" }], clientId: "cid", clientSecret: "sec" };
+    const f = {
+      ...emptyForm(),
+      name: "acme",
+      url: " https://acme.test/mcp ",
+      headers: [
+        { key: "X-Team", value: "core" },
+        { key: " ", value: "dropped" },
+      ],
+      clientId: "cid",
+      clientSecret: "sec",
+    };
     expect(buildConfig(f)).toEqual({ type: "http", url: "https://acme.test/mcp", headers: { "X-Team": "core" }, oauth: { clientId: "cid", clientSecret: "sec" } });
     expect(buildConfig({ ...f, headers: [], clientId: "" })).toEqual({ type: "http", url: "https://acme.test/mcp" });
   });
@@ -52,6 +64,14 @@ describe("connector directory", () => {
         expect(e.url).not.toMatch(/\/sse\/?$/);
       } else expect(e.command).toBeTruthy();
     }
+  });
+
+  it("gives every entry an icon: a brand mark or a glyph", () => {
+    for (const e of CATALOG) expect(!!BRAND_ICONS[e.id] || !!e.glyph, e.id).toBe(true);
+    for (const [id, icon] of Object.entries(BRAND_ICONS)) expect(icon.path, id).toMatch(/^[Mm][\d.\s-]/);
+    expect(renderToStaticMarkup(<ConnectorIcon entry={entry("linear")} />)).toContain("<path d=\"M");
+    expect(renderToStaticMarkup(<ConnectorIcon entry={entry("memory")} />)).toContain("<svg");
+    expect(renderToStaticMarkup(<ConnectorIcon />)).toContain("connector-tile--plain");
   });
 
   it("maps inputs onto headers, args and the OAuth client", () => {
@@ -123,7 +143,18 @@ describe("connectors page", () => {
         </AppContext.Provider>,
       );
     const fresh = render();
-    for (const text of ["By Linear", "Connector URL", "https://mcp.linear.app/mcp", "Not added", "Can send data to mcp.linear.app", "Sign-in required", "Project management", "Developer website", ">Add<"]) expect(fresh).toContain(text);
+    for (const text of [
+      "By Linear",
+      "Connector URL",
+      "https://mcp.linear.app/mcp",
+      "Not added",
+      "Can send data to mcp.linear.app",
+      "Sign-in required",
+      "Project management",
+      "Developer website",
+      ">Add<",
+    ])
+      expect(fresh).toContain(text);
     const installed = render({ name: "linear", scope: "user", status: "needs_auth", tools: 0, transport: "http", target: "https://mcp.linear.app/mcp", authed: false });
     expect(installed).toContain("Not connected");
     expect(installed).toContain(">Connect<");

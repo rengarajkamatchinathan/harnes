@@ -22,7 +22,18 @@ export interface ConnectorForm {
   cwd: string;
 }
 
-export const emptyForm = (): ConnectorForm => ({ name: "", kind: "http", url: "", headers: [], clientId: "", clientSecret: "", command: "", args: "", env: [], cwd: "" });
+export const emptyForm = (): ConnectorForm => ({
+  name: "",
+  kind: "http",
+  url: "",
+  headers: [],
+  clientId: "",
+  clientSecret: "",
+  command: "",
+  args: "",
+  env: [],
+  cwd: "",
+});
 
 /** Split a command line into words, honouring '…' and "…" quotes. */
 export function splitArgs(s: string): string[] {
@@ -61,10 +72,17 @@ export function buildConfig(f: ConnectorForm): Record<string, unknown> {
     const c: Record<string, unknown> = { type: "http", url: f.url.trim() };
     const headers = toObject(f.headers);
     if (Object.keys(headers).length) c.headers = headers;
-    if (f.clientId.trim()) c.oauth = { clientId: f.clientId.trim(), ...(f.clientSecret ? { clientSecret: f.clientSecret } : {}) };
+    if (f.clientId.trim())
+      c.oauth = {
+        clientId: f.clientId.trim(),
+        ...(f.clientSecret ? { clientSecret: f.clientSecret } : {}),
+      };
     return c;
   }
-  const c: Record<string, unknown> = { command: f.command.trim(), args: splitArgs(f.args) };
+  const c: Record<string, unknown> = {
+    command: f.command.trim(),
+    args: splitArgs(f.args),
+  };
   const env = toObject(f.env);
   if (Object.keys(env).length) c.env = env;
   if (f.cwd.trim()) c.cwd = f.cwd.trim();
@@ -124,7 +142,10 @@ export function entryConfig(entry: CatalogEntry, values: Record<string, string>)
     if (clientId) c.oauth = { clientId, ...(clientSecret ? { clientSecret } : {}) };
     return c;
   }
-  const c: Record<string, unknown> = { command: entry.command, args: [...(entry.args ?? []), ...extra] };
+  const c: Record<string, unknown> = {
+    command: entry.command,
+    args: [...(entry.args ?? []), ...extra],
+  };
   if (Object.keys(env).length) c.env = env;
   return c;
 }

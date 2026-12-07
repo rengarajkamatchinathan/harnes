@@ -59,7 +59,8 @@ function fromList(md: string): Question[] | null {
     }
   }
   for (const items of lists) {
-    const qs = items.filter((x) => x.includes("?"));
+    // A "?" inside a link or code (`…/page?pvs=204`) does not make an item a question.
+    const qs = items.filter((x) => x.replace(/https?:\/\/\S+/g, "").replace(/`[^`]*`/g, "").includes("?"));
     if (qs.length >= 2) return qs.map((x) => ({ text: plain(x), options: boldChoices(x) }));
   }
   return null;
@@ -94,6 +95,35 @@ export function plain(s: string): string {
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** A question with the form key its answer goes under (`ask_user` asks). */
+export interface FormQuestion extends Question {
+  key: string;
+}
+
+/**
+ * The questions of an `ask_user` ask: its form is a flat JSON Schema with one string property
+ * per question (`title` = the question, `enum` = choices, `x-multi`), ordered by `x-order`.
+ */
+export function questionsFromForm(form: unknown): FormQuestion[] {
+  const f = (form ?? {}) as { properties?: Record<string, Record<string, unknown>>; "x-order"?: unknown };
+  const props = f.properties ?? {};
+  const order = Array.isArray(f["x-order"]) ? (f["x-order"] as unknown[]).map(String).filter((k) => k in props) : Object.keys(props);
+  return order.map((key) => {
+    const p = props[key];
+    return {
+      key,
+      text: String(p.title ?? key),
+      options: Array.isArray(p.enum) ? (p.enum as unknown[]).map(String) : [],
+      multi: p["x-multi"] === true,
+    };
+  });
+}
+
+/** The answer of one question: the picked choices, then anything typed. */
+export function answerParts(picked: string[], typed: string): string[] {
+  return [...picked, typed.trim()].filter(Boolean);
 }
 
 /** The reply sent back: one numbered line per answered question. */

@@ -4,6 +4,7 @@
 //
 // Adding an entry: check the endpoint is Streamable HTTP and whether it supports dynamic client
 // registration (if not, ask for `oauthClientId` / `oauthClientSecret` inputs, like Asana).
+import type { IconName } from "@genie/ui";
 
 export type CatalogInputTarget =
   /** An environment variable of a local server. */
@@ -28,8 +29,10 @@ export interface CatalogEntry {
   id: string;
   name: string;
   description: string;
-  /** Tile colour behind the monogram. */
+  /** Tile colour behind `glyph` (entries with a brand mark in brandIcons.ts use its colours). */
   color: string;
+  /** For entries without a brand mark: an app icon to show. */
+  glyph?: IconName;
   kind: "http" | "stdio";
   url?: string;
   command?: string;
@@ -98,14 +101,25 @@ export const CATALOG: CatalogEntry[] = [
     url: "https://mcp.asana.com/v2/mcp",
     auth: "oauth",
     inputs: [
-      { key: "clientId", label: "OAuth client ID", target: { kind: "oauthClientId" } },
-      { key: "clientSecret", label: "OAuth client secret", secret: true, optional: true, target: { kind: "oauthClientSecret" } },
+      {
+        key: "clientId",
+        label: "OAuth client ID",
+        target: { kind: "oauthClientId" },
+      },
+      {
+        key: "clientSecret",
+        label: "OAuth client secret",
+        secret: true,
+        optional: true,
+        target: { kind: "oauthClientSecret" },
+      },
     ],
     docs: "https://developers.asana.com/docs/using-asanas-mcp-server",
     developer: "Asana",
     homepage: "https://asana.com",
     category: "Project management",
-    about: "Connect Asana so Claude can find tasks and projects, report on goals and progress, and create or update tasks. Asana's server needs an MCP app registered in your Asana developer console: enter its client ID when you add it.",
+    about:
+      "Connect Asana so Claude can find tasks and projects, report on goals and progress, and create or update tasks. Asana's server needs an MCP app registered in your Asana developer console: enter its client ID when you add it.",
   },
   {
     id: "sentry",
@@ -185,7 +199,19 @@ export const CATALOG: CatalogEntry[] = [
     kind: "http",
     url: "https://api.githubcopilot.com/mcp/",
     auth: "token",
-    inputs: [{ key: "token", label: "Personal access token", placeholder: "github_pat_…", secret: true, target: { kind: "header", name: "Authorization", format: "Bearer {value}" } }],
+    inputs: [
+      {
+        key: "token",
+        label: "Personal access token",
+        placeholder: "github_pat_…",
+        secret: true,
+        target: {
+          kind: "header",
+          name: "Authorization",
+          format: "Bearer {value}",
+        },
+      },
+    ],
     docs: "https://github.com/github/github-mcp-server",
     developer: "GitHub",
     homepage: "https://github.com",
@@ -194,6 +220,7 @@ export const CATALOG: CatalogEntry[] = [
   },
   {
     id: "filesystem",
+    glyph: "folder",
     name: "Filesystem",
     description: "Read and write files in the folders you allow.",
     color: "#4B5563",
@@ -201,7 +228,14 @@ export const CATALOG: CatalogEntry[] = [
     command: "npx",
     args: ["-y", "@modelcontextprotocol/server-filesystem"],
     auth: "none",
-    inputs: [{ key: "paths", label: "Allowed folders", placeholder: "C:\\Users\\me\\Documents", target: { kind: "args" } }],
+    inputs: [
+      {
+        key: "paths",
+        label: "Allowed folders",
+        placeholder: "C:\\Users\\me\\Documents",
+        target: { kind: "args" },
+      },
+    ],
     docs: "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
     developer: "Model Context Protocol",
     homepage: "https://modelcontextprotocol.io",
@@ -210,6 +244,7 @@ export const CATALOG: CatalogEntry[] = [
   },
   {
     id: "playwright",
+    glyph: "pointer",
     name: "Playwright",
     description: "Drive a real browser: navigate, click, fill forms, take snapshots.",
     color: "#2EAD33",
@@ -225,6 +260,7 @@ export const CATALOG: CatalogEntry[] = [
   },
   {
     id: "fetch",
+    glyph: "globe",
     name: "Fetch",
     description: "Fetch web pages and convert them to Markdown. Needs uv.",
     color: "#0EA5E9",
@@ -240,6 +276,7 @@ export const CATALOG: CatalogEntry[] = [
   },
   {
     id: "memory",
+    glyph: "memory",
     name: "Memory",
     description: "A local knowledge graph the model can read and extend.",
     color: "#A855F7",

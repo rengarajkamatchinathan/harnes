@@ -2476,3 +2476,114 @@ async fn chat_toggles_decide_the_provider_server_tools() {
     assert!(server_tool_names(true, false).await.is_empty());
     assert_eq!(server_tool_names(true, true).await, ["code_execution"]);
 }
+
+/// `ask_user`: the turn waits on a `question` ask and the answers come back as the
+/// tool's result in the same turn; no user message is added.
+#[tokio::test]
+async fn ask_user_answers_continue_the_same_turn() {
+    let mut h = harness(
+        vec![
+            reply(
+                &[tool_block(
+                    0,
+                    "toolu_q",
+                    "ask_user",
+                    json!({"questions": [
+                        {"question": "Start the week on?", "options": ["Monday", "Sunday"]},
+                        {"question": "Anything else?"}
+                    ]}),
+                )],
+                "tool_use",
+            ),
+            text(&["Monday it is."]),
+        ],
+        |_| {},
+        vec![],
+        None,
+    );
+    let _attached = h.s.attach();
+    h.s.prompt("plan my week", Delivery::Steer).unwrap();
+    let ev = h
+        .until(|e| matches!(e, SessionEvent::PermissionAsked(_)))
+        .await;
+    let SessionEvent::PermissionAsked(a) = ev.last().unwrap() else {
+        unreachable!()
+    };
+    assert_eq!(a.ask.kind, genie_protocol::ask::AskKind::Question);
+    let form = a.ask.form.as_ref().unwrap();
+    assert_eq!(form["properties"]["q1"]["title"], "Start the week on?");
+    assert_eq!(form["properties"]["q1"]["enum"], json!(["Monday", "Sunday"]));
+    let mut ans = AskAnswer::decision(Decision::Submit);
+    ans.data = Some(json!({"q1": "Monday"}));
+    h.s.answer_ask(&a.ask.id, serde_json::to_value(ans).unwrap())
+        .unwrap();
+    let ev = h.settle().await;
+    assert_eq!(settled(&ev).status, TurnStatus::Completed);
+    let bodies = h.bodies();
+    let result = &bodies[1]["messages"].as_array().unwrap()[2]["content"][0];
+    assert_eq!(result["type"], "tool_result");
+    assert_eq!(
+        result["content"],
+        "The user answered:\n\n1. Start the week on?\n   → Monday\n2. Anything else?\n   → (skipped)\n\nContinue with these answers in mind."
+    );
+    assert_eq!(
+        h.path(),
+        [
+            (Role::User, MsgKind::Normal),
+            (Role::Assistant, MsgKind::Normal),
+            (Role::Tool, MsgKind::Normal),
+            (Role::Assistant, MsgKind::Normal)
+        ]
+    );
+}
+
+/// Closing the questions does not stop the turn: the model is told they were skipped and
+/// carries on in the same turn.
+#[tokio::test]
+async fn ask_user_skipped_continues_the_turn() {
+    let mut h = harness(
+        vec![
+            reply(
+                &[tool_block(
+                    0,
+                    "toolu_q",
+                    "ask_user",
+                    json!({"questions": [{"question": "Which one?", "options": ["a", "b"]}]}),
+                )],
+                "tool_use",
+            ),
+            text(&["ok"]),
+        ],
+        |_| {},
+        vec![],
+        None,
+    );
+    let _attached = h.s.attach();
+    h.s.prompt("pick", Delivery::Steer).unwrap();
+    let ev = h
+        .until(|e| matches!(e, SessionEvent::PermissionAsked(_)))
+        .await;
+    let SessionEvent::PermissionAsked(a) = ev.last().unwrap() else {
+        unreachable!()
+    };
+    h.s.answer_ask(
+        &a.ask.id,
+        serde_json::to_value(AskAnswer::decision(Decision::Cancel)).unwrap(),
+    )
+    .unwrap();
+    let ev = h.settle().await;
+    let outcomes: Vec<ToolOutcome> = ev
+        .iter()
+        .filter_map(|e| match e {
+            SessionEvent::ToolEnded(t) => Some(t.outcome),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(outcomes, [ToolOutcome::Ok]);
+    assert_eq!(settled(&ev).status, TurnStatus::Completed);
+    let bodies = h.bodies();
+    assert_eq!(bodies.len(), 2, "the same turn made a second model call");
+    let result = &bodies[1]["messages"].as_array().unwrap()[2]["content"][0];
+    assert_eq!(result["content"], genie_core::runtime::ask_user::SKIPPED);
+    assert_eq!(h.path().len(), 4, "no user message was added");
+}

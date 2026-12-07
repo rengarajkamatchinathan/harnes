@@ -488,6 +488,39 @@ function PlanCard({ input }: { input: unknown }) {
   );
 }
 
+/**
+ * An `ask_user` call in the stream: the questions, then each answer once the user replied
+ * (parsed from the tool result, see `answeredQuestions`). The form itself is the ask card.
+ */
+function QuestionsCard({ input, content, outcome, running }: { input: unknown; content: unknown; outcome: string | null | undefined; running: boolean }) {
+  const asked = ((input as { questions?: { question?: unknown }[] } | undefined)?.questions ?? []).map((q) => String(q?.question ?? ""));
+  const answers = outcome === "ok" ? answeredQuestions(resultText(content)) : [];
+  const rows = answers.length ? answers : asked.map((q) => ({ question: q, answer: null as string | null }));
+  if (!rows.length) return null;
+  // A skipped form also ends `ok` (the turn goes on); it just has no answers.
+  const state = running ? t("questions.waiting") : answers.some((a) => a.answer) ? t("questions.answered") : t("questions.skipped");
+  return (
+    <div className="questions-card">
+      <div className="questions-card__head">
+        <Icon name="info" size={14} /> {state}
+      </div>
+      <ol className="questions-card__list">
+        {rows.map((r, i) => (
+          <li key={i}>
+            <span className="questions-card__q">{r.question}</span>
+            {r.answer && <span className="questions-card__a">→ {r.answer}</span>}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** "1. Question\n   → Answer" lines of an `ask_user` result. */
+export function answeredQuestions(text: string): { question: string; answer: string | null }[] {
+  return [...text.matchAll(/^\s*\d+\.\s+(.*)\n\s*→\s*(.*)$/gm)].map((m) => ({ question: m[1].trim(), answer: m[2].trim() === "(skipped)" ? null : m[2].trim() }));
+}
+
 function findResult(model: SessionModel, tool: ToolView | undefined): Part | null {
   if (!tool?.resultPartId) return null;
   for (let i = model.messages.length - 1; i >= 0; i--) for (const p of model.messages[i].parts) if (p.id === tool.resultPartId) return p.final;
@@ -517,6 +550,7 @@ function ToolRow({ part, model, busy, compact, nested }: { part: PartView; model
   // Running only while the turn is live: a call whose result was compacted away or whose
   // turn was interrupted has no outcome but is not running.
   const running = busy && !tool?.outcome && (part.streaming || !!tool);
+  if (name === "ask_user") return <QuestionsCard input={input} content={content} outcome={tool?.outcome} running={running} />;
   const status = tool?.outcome === "blocked" ? t("tool.blocked") : tool?.outcome === "declined" ? t("tool.declined") : tool?.outcome === "error" ? t("tool.failed") : null;
   const out = headTail(resultText(content));
 
@@ -908,7 +942,7 @@ function visiblePart(p: PartView): boolean {
 function groupable(p: PartView): boolean {
   if (p.kind !== "tool_call") return false;
   const name = p.final?.type === "tool_call" ? p.final.name : "";
-  return !name.startsWith("memory_") && !name.startsWith("artifact_") && name !== "todo_write";
+  return !name.startsWith("memory_") && !name.startsWith("artifact_") && name !== "todo_write" && name !== "ask_user";
 }
 
 /**

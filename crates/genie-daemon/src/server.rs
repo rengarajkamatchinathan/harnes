@@ -293,6 +293,27 @@ impl DaemonState {
             })
     }
 
+    /// Whether an ask of `kind` can be answered later: no client watches `session` (the ask
+    /// waits durably and raises a notification; a subagent's ask is relayed to its parent),
+    /// or one that watches it can show the ask.
+    pub fn can_answer_later(&self, session: &str, kind: genie_protocol::ask::AskKind) -> bool {
+        let conns = self.conns.lock().unwrap_or_else(|e| e.into_inner());
+        let mut watched = false;
+        for c in conns.values() {
+            if c.subs
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .contains_key(session)
+            {
+                if c.caps.asks.contains(&kind) {
+                    return true;
+                }
+                watched = true;
+            }
+        }
+        !watched
+    }
+
     fn conn(&self, id: u64) -> Option<Arc<Conn>> {
         self.conns
             .lock()
