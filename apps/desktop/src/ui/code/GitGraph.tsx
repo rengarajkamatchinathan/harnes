@@ -1,7 +1,7 @@
 // The project's git history as a graph, like VS Code's Git Graph: coloured lanes, branch/tag
 // badges, "Uncommitted changes" on top; click a commit for its details.
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { Icon, IconButton } from "@genie/ui";
+import { Icon, IconButton, Menu } from "@genie/ui";
 import { t } from "../../i18n";
 import { useApp } from "../context";
 import { GenieMark } from "../GenieMark";
@@ -56,7 +56,9 @@ function GraphCell({ row, w, head, linkTop }: { row: Row; w: number; head: boole
 
 export function GitGraph({ path: folder, onCommits, linked }: { path: string; onCommits?: (commits: Commit[]) => void; linked?: GitGraphLinks }) {
   const app = useApp();
-  const [data, setData] = useState<{ log: string; status: string; branch: string } | null>(null);
+  const [data, setData] = useState<{ log: string; status: string; branch: string; branches: string[]; remotes: string[] } | null>(null);
+  /** The branch whose history is drawn; "" = every branch. */
+  const [only, setOnly] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [shown, setShown] = useState(60);
@@ -64,7 +66,7 @@ export function GitGraph({ path: folder, onCommits, linked }: { path: string; on
 
   const load = () => {
     setLoading(true);
-    app.platform.gitGraph(folder, 400).then(
+    app.platform.gitGraph(folder, 400, only || undefined).then(
       (d) => {
         setData(d);
         setError(null);
@@ -77,7 +79,7 @@ export function GitGraph({ path: folder, onCommits, linked }: { path: string; on
     );
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(load, [folder]);
+  useEffect(load, [folder, only]);
 
   const commits = useMemo(() => (data ? parseLog(data.log) : []), [data]);
   const rows = useMemo(() => layout(commits), [commits]);
@@ -94,10 +96,30 @@ export function GitGraph({ path: folder, onCommits, linked }: { path: string; on
     <section className="gitgraph">
       <div className="gitgraph__head">
         <h3 className="section-title">{t("git.graph")}</h3>
-        {data?.branch && (
-          <span className="gitgraph__branch">
-            <Icon name="branch" size={12} /> {data.branch}
-          </span>
+        {data && (
+          <Menu
+            label={t("git.branches")}
+            className="gitgraph__branches"
+            items={[
+              { id: "all", label: t("git.allBranches"), icon: "layers" as const, checked: !only, onSelect: () => setOnly("") },
+              ...[...data.branches.map((b) => [b, t("git.local")] as const), ...data.remotes.map((b) => [b, t("git.remote")] as const)].map(([b, group]) => ({
+                id: `b:${b}`,
+                label: b,
+                icon: "branch" as const,
+                hint: b === data.branch ? t("git.current") : undefined,
+                group,
+                checked: only === b,
+                onSelect: () => setOnly(b),
+              })),
+            ]}
+            trigger={(p) => (
+              <button className="gitgraph__branch gitgraph__branch--pick" title={t("git.pickBranch")} {...p}>
+                <Icon name="branch" size={12} />
+                <span>{only || t("git.allBranches")}</span>
+                <Icon name="chevronDown" size={12} />
+              </button>
+            )}
+          />
         )}
         <span className="grow" />
         <IconButton icon="refresh" size="sm" label={t("git.refresh")} onClick={load} disabled={loading} />

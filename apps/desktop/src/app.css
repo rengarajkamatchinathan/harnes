@@ -2740,3 +2740,52 @@ button.turn-changes__file:hover > svg { opacity: 1; }
 .file-diff summary .g-icon-btn, .file-diff summary button { margin-left: auto; }
 .file-diff pre.code.diff, .file-diff .split-diff { max-height: 280px; overflow: auto; transition: max-height var(--dur-slow) var(--ease-out); }
 .file-diff.is-tall pre.code.diff, .file-diff.is-tall .split-diff { max-height: none; }
+
+/* Code sidebar: project folder rows (open the project page) */
+.sidebar__projicon { flex: none; display: inline-grid; place-items: center; width: 18px; color: var(--text-muted); }
+.sidebar__row--project.is-active .sidebar__projicon { color: var(--accent); }
+.sidebar__count { flex: none; margin-left: auto; padding-left: 8px; font-size: 12px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.sidebar__row--project:hover .sidebar__count, .sidebar__row--project:focus-within .sidebar__count, .sidebar__row--project:has(.sidebar__more[aria-expanded="true"]) .sidebar__count { visibility: hidden; }
+
+/* Git graph: branch picker (All branches / one branch) */
+.gitgraph__branch--pick { height: 26px; padding: 0 10px; background: var(--surface); cursor: pointer; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.gitgraph__branch--pick:hover, .gitgraph__branch--pick[aria-expanded="true"] { background: var(--surface-hover); color: var(--text); }
+.gitgraph__branch--pick > span { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gitgraph__branches { max-height: 360px; overflow-y: auto; }
+
+/* ---------- Composer footer: each control is its own pill ----------
+   Environment, project folder, worktree, model and permission mode used to read as one line
+   of text. Each now has an outline, its own icon (coloured by kind) and a chevron when it
+   opens a menu, with a gap between the "where" group (left) and the "how" group (right). */
+.composer-foot { gap: 6px; }
+.composer-foot .textbtn, .composer-foot .codeproj--inline, .composer-foot .modelbtn, .composer-foot__check {
+  height: 28px; padding: 0 10px; gap: 6px; border: 1px solid var(--border-subtle); border-radius: 999px;
+  background: color-mix(in oklch, var(--surface) 70%, transparent); color: var(--text); font-size: var(--text-xs);
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.composer-foot .textbtn:hover, .composer-foot .codeproj--inline:hover, .composer-foot .modelbtn:hover, .composer-foot__check:hover,
+.composer-foot .textbtn[aria-expanded="true"], .composer-foot .codeproj--inline[aria-expanded="true"], .composer-foot .modelbtn[aria-expanded="true"] {
+  background: var(--surface-hover); border-color: var(--border);
+}
+.composer-foot .modelbtn > .g-icon { display: inline-block; }
+.composer-foot .textbtn > .g-icon:last-child:not(:first-child), .composer-foot .codeproj .g-icon:last-child, .composer-foot .modelbtn > .g-icon:last-child { color: var(--text-faint); opacity: 1; }
+/* Icon colour per kind: where it runs, which folder, worktree, model, permissions. */
+.composer-foot > .textbtn:first-child > .g-icon:first-child { color: oklch(0.70 0.11 240); }
+.composer-foot .codeproj--inline > .g-icon:first-child { color: oklch(0.75 0.12 75); }
+.composer-foot__check > .g-icon { color: oklch(0.70 0.13 150); }
+.composer-foot .modelbtn > .g-icon:first-child { color: var(--accent); }
+.composer-foot .modelbtn__effort { padding: 1px 6px; border-radius: 999px; background: color-mix(in oklch, var(--accent) 16%, transparent); color: var(--accent); font-size: 11px; }
+.composer-chip--mode > .g-icon:first-child { color: oklch(0.70 0.11 240); }
+.composer-chip--mode.is-accept_edits > .g-icon:first-child { color: oklch(0.70 0.13 150); }
+.composer-chip--mode.is-plan > .g-icon:first-child { color: oklch(0.70 0.13 300); }
+.composer-chip--mode.is-bypass { border-color: color-mix(in oklch, var(--danger) 45%, transparent); }
+.composer-chip--mode.is-bypass > .g-icon:first-child { color: var(--danger); }
+/* Worktree: a toggle pill; on = tinted. */
+.composer-foot__check { color: var(--text-muted); }
+.composer-foot__check.is-on { color: var(--text); border-color: color-mix(in oklch, oklch(0.70 0.13 150) 50%, transparent); background: color-mix(in oklch, oklch(0.70 0.13 150) 12%, transparent); }
+/* A thin divider between the left (where) and right (how) groups. */
+.composer-foot > .grow { min-width: 12px; }
+/* The model pill's wrapper clipped its rounded right edge; the button clips its own text. */
+.composer-foot .modelpick { overflow: visible; flex-shrink: 0; }
+.composer-foot .modelbtn { max-width: 260px; }
+.composer-foot .modelbtn__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

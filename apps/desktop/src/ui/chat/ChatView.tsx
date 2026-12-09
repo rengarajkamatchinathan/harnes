@@ -28,6 +28,19 @@ import { TrustFlow, trustStep, workspaceMissing, type TrustStep } from "../code/
 import { EnvironmentMenu, EnvironmentStatus } from "../code/Environments";
 
 const MODES: Mode[] = ["default", "accept_edits", "plan", "bypass"];
+/** Permission modes: an icon and a one-line description each, in both mode menus. */
+const MODE_ICON: Record<Mode, IconName> = { default: "shield", accept_edits: "edit", plan: "list", bypass: "warning", unknown: "shield" };
+const modeItems = (current: Mode, pick: (m: Mode) => void): MenuItem[] =>
+  MODES.map((md) => ({ id: md, label: t(`code.mode.${md}` as Parameters<typeof t>[0]), icon: MODE_ICON[md], hint: t(`code.modeHint.${md}` as Parameters<typeof t>[0]), checked: current === md, danger: md === "bypass", onSelect: () => pick(md) }));
+function ModeButton({ mode, ...p }: { mode: Mode } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button className={`textbtn composer-chip composer-chip--mode is-${mode}`} aria-label={t("code.mode")} {...p}>
+      <Icon name={MODE_ICON[mode]} size={14} />
+      <span className="composer-foot__label">{t(`code.mode.${mode}` as Parameters<typeof t>[0])}</span>
+      <Icon name="chevronDown" size={12} />
+    </button>
+  );
+}
 
 export function ChatView({ id }: { id: string | null }) {
   if (!id) return <EmptyChat />;
@@ -323,7 +336,8 @@ function EmptyCode({ noProvider }: { noProvider: boolean }) {
         <div className="composer-foot">
           <EnvironmentMenu app={app} />
           <CodeProjectPicker app={app} variant="inline" />
-          <label className="composer-foot__item composer-foot__check" title={t("code.worktree")}>
+          <label className={`composer-foot__item composer-foot__check composer-chip${worktree ? " is-on" : ""}`} title={t("code.worktree")}>
+            <Icon name="branch" size={14} />
             <input type="checkbox" checked={worktree} disabled={!path} onChange={(e) => setWorktree(e.target.checked)} />
             <span className="composer-foot__label">{t("code.worktreeShort")}</span>
           </label>
@@ -333,12 +347,8 @@ function EmptyCode({ noProvider }: { noProvider: boolean }) {
             label={t("code.mode")}
             placement="up"
             align="right"
-            items={MODES.map((md) => ({ id: md, label: t(`code.mode.${md}` as Parameters<typeof t>[0]), checked: app.ui.codeMode === md, onSelect: () => app.setUi({ codeMode: md }) }))}
-            trigger={(p) => (
-              <button className="textbtn" aria-label={t("code.mode")} {...p}>
-                {t(`code.mode.${app.ui.codeMode}` as Parameters<typeof t>[0])}
-              </button>
-            )}
+            items={modeItems(app.ui.codeMode, (md) => app.setUi({ codeMode: md }))}
+            trigger={(p) => <ModeButton mode={app.ui.codeMode} {...p} />}
           />
         </div>
       </div>
@@ -537,12 +547,8 @@ function SessionView({ id }: { id: string }) {
               label={t("code.mode")}
               placement="up"
               align="right"
-              items={MODES.map((md) => ({ id: md, label: t(`code.mode.${md}` as Parameters<typeof t>[0]), checked: (info?.mode ?? "default") === md, onSelect: () => void app.client.session.update({ session_id: id, mode: md }).catch(fail) }))}
-              trigger={(p) => (
-                <button className="textbtn" aria-label={t("code.mode")} {...p}>
-                  {t(`code.mode.${info?.mode ?? "default"}` as Parameters<typeof t>[0])}
-                </button>
-              )}
+              items={modeItems(info?.mode ?? "default", (md) => void app.client.session.update({ session_id: id, mode: md }).catch(fail))}
+              trigger={(p) => <ModeButton mode={info?.mode ?? "default"} {...p} />}
             />
           )}
           <SessionUsage store={store} code={code} />

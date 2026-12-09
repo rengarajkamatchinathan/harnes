@@ -41,14 +41,17 @@ export function groupByDate(items: SessionSummary[], now: Date = new Date()): [D
 export function shortAgo(iso: string, now: number = Date.now()): string {
   const ts = Date.parse(iso);
   if (Number.isNaN(ts)) return "";
-  const mins = Math.floor((now - ts) / 60_000);
-  if (mins < 1) return t("sidebar.justNow");
-  if (mins < 60) return `${mins}m`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d`;
-  return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  if (now - ts < 60_000) return t("sidebar.justNow");
+  // Today: the time ("5:34 pm"); yesterday: "Yesterday"; otherwise the date ("28 Nov", with
+  // the year when it isn't this year). Local time, compared by calendar day.
+  const d = new Date(ts);
+  const today = new Date(now);
+  const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const dayDiff = Math.round((startOf(today) - startOf(d)) / 86_400_000);
+  if (dayDiff <= 0) return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  if (dayDiff === 1) return t("sidebar.yesterday");
+  const month = d.toLocaleString("en", { month: "short" });
+  return d.getFullYear() === today.getFullYear() ? `${d.getDate()} ${month}` : `${d.getDate()} ${month} ${d.getFullYear()}`;
 }
 
 // One shared minute tick so every row's relative time stays current without a timer per row.
@@ -434,13 +437,21 @@ function useMissingFolders(app: App, paths: string[]): (w: string) => boolean {
 }
 
 function CodeList({ items, app }: { items: SessionSummary[]; app: App }) {
-  // As in Claude Desktop's Code sidebar: one foldable section per project folder (name, "+"),
-  // its sessions as plain rows underneath. Sessions without a folder come last.
+  // Projects: one row per project folder, opening its page (its sessions + git graph).
+  // Sessions: every session, newest first, whatever project it is in.
   const sorted = [...items].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   const projects = app.codeWorkspaces;
   const fresh = useFreshIds(sorted.map((s) => s.session_id));
   const missing = useMissingFolders(app, projects);
-  const loose = sorted.filter((s) => !s.workspace_id || !projects.some((w) => sameWorkspace(s.workspace_id, w)));
+  const addFolder = () =>
+    void app.pickFolderIn(app.ui.codeEnvironment, t("code.folder")).then(
+      (p) => {
+        if (!p) return;
+        app.addRecentWorkspace(p);
+        app.setUi({ view: "folder", codeWorkspace: p, activeSession: null, activeProject: null });
+      },
+      () => {},
+    );
   if (!projects.length && !sorted.length)
     return (
       <div className="sidebar__blank">
@@ -450,62 +461,57 @@ function CodeList({ items, app }: { items: SessionSummary[]; app: App }) {
     );
   return (
     <>
-      {projects.map((w) => (
-        <ProjectSection key={w} w={w} app={app} missing={missing(w)} fresh={fresh} sessions={sorted.filter((s) => sameWorkspace(s.workspace_id, w))} />
-      ))}
-      {loose.length > 0 && (
-        <Section id="code:no-project" title={t("code.noProject")} className="sidebar__section--project">
-          {loose.map((s) => <SessionRow key={s.session_id} s={s} app={app} code fresh={fresh(s.session_id)} />)}
-        </Section>
-      )}
+      <Section id="code:projects" title={t("sidebar.projects")} persistentAction action={<IconButton icon="plus" size="sm" label={t("picker.addFolder")} onClick={addFolder} />}>
+        {projects.length ? (
+          projects.map((w) => <ProjectRow key={w} w={w} app={app} missing={missing(w)} count={sorted.filter((s) => sameWorkspace(s.workspace_id, w)).length} />)
+        ) : (
+          <div className="sidebar__empty">{t("code.noProjectsYet")}</div>
+        )}
+      </Section>
+      <Section id="code:sessions" title={t("code.sessions")}>
+        {sorted.map((s) => {
+          const w = s.workspace_id && projects.find((p) => sameWorkspace(s.workspace_id, p));
+          return <SessionRow key={s.session_id} s={s} app={app} code fresh={fresh(s.session_id)} tip={w ? folderName(w) : t("code.noProject")} />;
+        })}
+        {!sorted.length && <div className="sidebar__empty">{t("code.sessionsEmpty")}</div>}
+      </Section>
     </>
   );
 }
 
-function ProjectSection({ w, app, sessions, missing, fresh }: { w: string; app: App; sessions: SessionSummary[]; missing: boolean; fresh: (id: string) => boolean }) {
+/** A project folder in the sidebar: opens its page; ⋯ shows it in Explorer or removes it. */
+function ProjectRow({ w, app, missing, count }: { w: string; app: App; missing: boolean; count: number }) {
   const name = folderName(w);
-  const newIn = () => app.setUi({ codeWorkspace: w, activeSession: null, view: "main", activeProject: null });
+  const active = app.ui.view === "folder" && sameWorkspace(app.ui.codeWorkspace, w);
   const fail = (e: unknown) => app.toast({ title: app.describeError(e), tone: "danger" });
+  const local = app.connectionId(app.ui.codeEnvironment) === LOCAL_ENV;
   return (
-    <Section
-      id={`code:project:${w}`}
-      title={name}
-      className="sidebar__section--project"
-      persistentAction
-      titleAddon={
-        missing ? (
+    <div className={`sidebar__row sidebar__row--project ${active ? "is-active" : ""}`}>
+      <button className="sidebar__link" title={w} aria-current={active ? "page" : undefined} onClick={() => app.setUi({ view: "folder", codeWorkspace: w, activeSession: null, activeProject: null })}>
+        <span className="sidebar__projicon" aria-hidden>
+          <Icon name="repo" size={15} />
+        </span>
+        <span className="sidebar__title">{name}</span>
+        {missing ? (
           <span className="sidebar__heading-warn" title={t("code.folderMissingTip", { path: w })} aria-label={t("code.folderMissingShort")}>
             <Icon name="warning" size={12} />
           </span>
-        ) : undefined
-      }
-      action={
-        <>
-          <Menu
-            label={t("row.actions")}
-            align="right"
-            className="row-menu"
-            items={[
-              ...(app.connectionId(app.ui.codeEnvironment) === LOCAL_ENV ? [{ id: "reveal", label: t("code.showInFolder"), icon: "folder" as const, disabled: missing, onSelect: () => void app.platform.openPath(w).catch(fail) }] : []),
-              { id: "remove", label: t("code.removeNamed", { name }), icon: "x", separatorBefore: app.connectionId(app.ui.codeEnvironment) === LOCAL_ENV, onSelect: () => app.removeWorkspace(w) },
-            ]}
-            trigger={(p) => <IconButton icon="more" size="sm" label={t("row.actions")} className="sidebar__heading-more" {...p} />}
-          />
-          {!missing && <IconButton icon="plus" size="sm" label={t("sidebar.newInFolder", { folder: name })} onClick={newIn} />}
-        </>
-      }
-    >
-      {missing ? (
-        <div className="sidebar__empty sidebar__missing">
-          <span>{t("code.folderMissingShort")}</span>
-          <Button size="sm" variant="ghost" onClick={() => app.removeWorkspace(w)}>
-            {t("code.removeProject")}
-          </Button>
-        </div>
-      ) : (
-        sessions.map((s) => <SessionRow key={s.session_id} s={s} app={app} code fresh={fresh(s.session_id)} />)
-      )}
-    </Section>
+        ) : (
+          count > 0 && <span className="sidebar__count">{count}</span>
+        )}
+      </button>
+      <Menu
+        label={t("row.actions")}
+        align="right"
+        className="row-menu"
+        items={[
+          ...(!missing ? [{ id: "new", label: t("sidebar.newInFolder", { folder: name }), icon: "plus" as const, onSelect: () => app.setUi({ codeWorkspace: w, activeSession: null, view: "main", activeProject: null }) }] : []),
+          ...(local ? [{ id: "reveal", label: t("code.showInFolder"), icon: "folder" as const, disabled: missing, onSelect: () => void app.platform.openPath(w).catch(fail) }] : []),
+          { id: "remove", label: t("code.removeNamed", { name }), icon: "x" as const, separatorBefore: true, onSelect: () => app.removeWorkspace(w) },
+        ]}
+        trigger={(p) => <IconButton icon="more" size="sm" label={t("row.actions")} className="sidebar__more" {...p} />}
+      />
+    </div>
   );
 }
 

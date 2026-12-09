@@ -1442,7 +1442,7 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
     async saveFile(name) {
       return `~/Downloads/${name}`;
     },
-    async gitGraph() {
+    async gitGraph(_path, _limit, branch) {
       // A small history with a feature branch merged back, for the browser preview.
       const h = (n: number) => n.toString(16).padStart(40, "a");
       const at = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString();
@@ -1460,9 +1460,14 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
           c(3, [2], "Sam Rivera", 6, "tag: v1.0", "First release"),
           c(2, [1], "Alex Kim", 9, "", "Add README"),
           c(1, [], "Sam Rivera", 12, "", "Initial commit"),
-        ].join(""),
+        ]
+          // One branch: only commits reachable from its tip (feature/login stops before main's).
+          .filter((_, i, all) => branch !== "feature/login" || !all[i].includes("Merge branch") && !all[i].includes("Fix header") && !all[i].includes("Release 1.1"))
+          .join(""),
         status: " M src/App.tsx\n?? src/new.ts\n",
         branch: "main",
+        branches: ["main", "feature/login"],
+        remotes: ["origin/main"],
       };
     },
     async pickFolder() {

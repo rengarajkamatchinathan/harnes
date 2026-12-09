@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chatModels, isChatModel } from "../src/state/modelFilter";
+import { modelIcon } from "../src/ui/chat/Composer";
 
 describe("chat model filter", () => {
   it("hides special-purpose models that aren't chat models", () => {
@@ -17,5 +18,18 @@ describe("chat model filter", () => {
       { id: "o/c", name: "GPT", provider: "openai" },
     ];
     expect(chatModels(ms, new Set(["google"])).map((m) => m.id)).toEqual(["g/a"]);
+  });
+});
+
+describe("model icons", () => {
+  it("shows the provider's mark, or Genie's own for anything else", () => {
+    expect(modelIcon({ id: "azure-foundry/gpt-5.2-atg", provider: "azure-foundry" })).toBe("modelAzure");
+    expect(modelIcon({ id: "google/gemini-2.5-pro", provider: "google" })).toBe("modelGemini");
+    expect(modelIcon({ id: "google/x", name: "Nano Banana Pro" })).toBe("modelGemini");
+    expect(modelIcon({ id: "anthropic/claude-sonnet", provider: "anthropic" })).toBe("modelClaude");
+    expect(modelIcon({ id: "openai/gpt-4o", provider: "openai" })).toBe("modelDefault");
+    expect(modelIcon({ id: "ollama/llama3.2", provider: "ollama" })).toBe("modelDefault");
+    expect(modelIcon({ id: "mock/genie-test", name: "Genie Test", provider: "mock" })).toBe("modelDefault");
+    expect(modelIcon(undefined)).toBe("modelDefault");
   });
 });

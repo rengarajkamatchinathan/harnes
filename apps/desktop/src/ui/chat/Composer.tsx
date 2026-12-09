@@ -3,7 +3,7 @@
 // context meter ring (D32); queued items as chips; the `/` menu (D58).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { CommandInfo, Delivery, InputPart, McpServerInfo, ModelInfo } from "@genie/protocol";
-import { Button, Chip, Dialog, Icon, IconButton, Menu, Ring, Switch, type MenuItem } from "@genie/ui";
+import { Button, Chip, Dialog, Icon, IconButton, Menu, Ring, Switch, type IconName, type MenuItem } from "@genie/ui";
 import { formatCost, formatTokens, t } from "../../i18n";
 import { guessMime, rejectReason, uploadBlob, type Attachment } from "../../state/attachments";
 import type { SessionStore } from "../../state/session";
@@ -117,6 +117,7 @@ export function ModelPicker({ store, placement = "up" }: { store: SessionStore |
   const modelItem = (m: ModelInfo, i?: number, group?: string): MenuItem => ({
     id: m.id,
     label: shortModelName(m.name || m.id),
+    icon: modelIcon(m),
     title: [m.name || m.id, m.context_window ? t("composer.modelContext", { n: formatTokens(m.context_window) }) : ""].filter(Boolean).join(" · "),
     shortcut: i != null ? String(i + 1) : undefined,
     group,
@@ -149,7 +150,7 @@ export function ModelPicker({ store, placement = "up" }: { store: SessionStore |
         items={items}
         trigger={(p) => (
           <button className="modelbtn" aria-label={t("composer.modelChoose", { name: modelInfo?.name || currentModel || "—" })} {...p}>
-            <Icon key={`spark-${currentModel}`} name="sparkle" size={14} />
+            <Icon key={`spark-${currentModel}`} name={modelIcon(modelInfo)} size={14} />
             {/* Keyed on the model so a new choice re-runs the settle-in animation. */}
             <span key={currentModel} className="modelbtn__name" title={modelInfo?.name || currentModel}>
               {shortModelName(modelInfo?.name || currentModel || "—")}
@@ -165,6 +166,16 @@ export function ModelPicker({ store, placement = "up" }: { store: SessionStore |
       />
     </span>
   );
+}
+
+/** A provider mark per model, so models are told apart at a glance in the picker. Azure-hosted models show Azure. */
+export function modelIcon(m: { id: string; name?: string; provider?: string } | undefined): IconName {
+  if (!m) return "modelDefault";
+  const s = `${m.provider ?? ""} ${m.id} ${m.name ?? ""}`.toLowerCase();
+  if (/azure|foundry/.test(s)) return "modelAzure";
+  if (/claude|anthropic/.test(s)) return "modelClaude";
+  if (/gemini|google|gemma|nano banana/.test(s)) return "modelGemini";
+  return "modelDefault";
 }
 
 /**
