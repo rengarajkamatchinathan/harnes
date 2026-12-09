@@ -1215,6 +1215,64 @@ async fn regenerate_branches_from_the_user_message() {
 }
 
 #[tokio::test]
+async fn editing_the_first_message_branches_from_the_root() {
+    use genie_core::session::BranchFrom;
+    use genie_protocol::message::InputPart;
+    let mut h = harness(
+        vec![text(&["hello"]), text(&["doing well"])],
+        |_| {},
+        vec![],
+        None,
+    );
+    h.s.prompt("hi", Delivery::Steer).unwrap();
+    h.settle().await;
+    let first = h.conv.path(h.s.id()).unwrap()[0].id().to_string();
+    h.s.prompt_edit(
+        vec![InputPart::text("hi how are you")],
+        BranchFrom::SiblingOf(first.clone()),
+    )
+    .unwrap();
+    let ev = h.settle().await;
+    assert_eq!(settled(&ev).status, TurnStatus::Completed);
+    let path = h.conv.path(h.s.id()).unwrap();
+    assert_eq!(path.len(), 2, "the edit replaces the first exchange, not appends");
+    assert_ne!(path[0].id(), first, "a sibling of the edited message");
+    assert_eq!(path[0].parent_id, None);
+    assert_eq!(path[1].parent_id.as_deref(), Some(path[0].id()));
+    let msgs = h.bodies()[1]["messages"].as_array().unwrap().clone();
+    assert_eq!(msgs.len(), 1, "the old exchange is not sent");
+    assert_eq!(h.conv.all(h.s.id()).len(), 4, "the old branch is kept");
+}
+
+#[tokio::test]
+async fn editing_a_later_message_keeps_the_earlier_exchange() {
+    use genie_core::session::BranchFrom;
+    use genie_protocol::message::InputPart;
+    let mut h = harness(
+        vec![text(&["one"]), text(&["two"]), text(&["two again"])],
+        |_| {},
+        vec![],
+        None,
+    );
+    h.s.prompt("a", Delivery::Steer).unwrap();
+    h.settle().await;
+    h.s.prompt("b", Delivery::Steer).unwrap();
+    h.settle().await;
+    let path = h.conv.path(h.s.id()).unwrap();
+    let (keep, edited) = (path[1].id().to_string(), path[2].id().to_string());
+    h.s.prompt_edit(vec![InputPart::text("b2")], BranchFrom::SiblingOf(edited.clone()))
+        .unwrap();
+    h.settle().await;
+    let path = h.conv.path(h.s.id()).unwrap();
+    assert_eq!(path.len(), 4);
+    assert_eq!(path[1].id(), keep);
+    assert_ne!(path[2].id(), edited);
+    assert_eq!(path[2].parent_id.as_deref(), Some(keep.as_str()));
+    let msgs = h.bodies()[2]["messages"].as_array().unwrap().clone();
+    assert_eq!(msgs.len(), 3, "a, one, b2");
+}
+
+#[tokio::test]
 async fn title_after_the_first_reply() {
     let mut h = harness(
         vec![text(&["Paris."]), text(&["\"Capital of France.\"\n"])],

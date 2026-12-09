@@ -4,6 +4,7 @@ import {
   createContext,
   Fragment,
   useContext,
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -344,6 +345,7 @@ export interface TabItem {
 
 /** Tab strip with roving focus (arrow keys, Home/End). */
 export function Tabs({ tabs, value, onChange, label }: { tabs: TabItem[]; value: string; onChange: (id: string) => void; label: string }) {
+  const sliderRef = useSlider<HTMLDivElement>();
   const onKey = (e: ReactKeyboardEvent, i: number) => {
     const enabled = tabs.filter((t) => !t.disabled);
     const pos = enabled.findIndex((t) => t.id === tabs[i].id);
@@ -359,7 +361,7 @@ export function Tabs({ tabs, value, onChange, label }: { tabs: TabItem[]; value:
     }
   };
   return (
-    <div className="g-tabs" role="tablist" aria-label={label}>
+    <div ref={sliderRef} className="g-tabs g-slider" role="tablist" aria-label={label}>
       {tabs.map((t, i) => (
         <button
           key={t.id}
@@ -380,9 +382,43 @@ export function Tabs({ tabs, value, onChange, label }: { tabs: TabItem[]; value:
   );
 }
 
+/**
+ * Slides an indicator to the selected child of a tab row. Writes `--slide-x` / `--slide-w` on the
+ * container (CSS draws the indicator with them, see `.g-slider` in ui.css) and re-measures when
+ * the selection or the row's size changes. `data-slide` turns the indicator on only after the
+ * first measure, so it doesn't fly in from the left edge on mount.
+ */
+export function useSlider<E extends HTMLElement>(selected: string = '[aria-pressed="true"],[aria-selected="true"]') {
+  // A callback ref (React 19 cleanup form), so rows that mount later or remount still get it.
+  return useCallback(
+    (row: E | null) => {
+      if (!row) return;
+      const place = () => {
+        const on =row.querySelector<HTMLElement>(selected);
+        if (!on) return row.removeAttribute("data-slide");
+        row.style.setProperty("--slide-x", `${on.offsetLeft}px`);
+        row.style.setProperty("--slide-w", `${on.offsetWidth}px`);
+        if (!row.hasAttribute("data-slide")) requestAnimationFrame(() => row.setAttribute("data-slide", ""));
+      };
+      place();
+      if (typeof ResizeObserver === "undefined") return;
+      const ro = new ResizeObserver(place);
+      ro.observe(row);
+      const mo = new MutationObserver(place);
+      mo.observe(row, { subtree: true, childList: true, attributeFilter: ["aria-pressed", "aria-selected"] });
+      return () => {
+        ro.disconnect();
+        mo.disconnect();
+      };
+    },
+    [selected],
+  );
+}
+
 export function Segmented<T extends string>({ options, value, onChange, label }: { options: { value: T; label: ReactNode }[]; value: T; onChange: (v: T) => void; label: string }) {
+  const ref = useSlider<HTMLDivElement>();
   return (
-    <div className="g-segmented" role="group" aria-label={label}>
+    <div ref={ref} className="g-segmented g-slider" role="group" aria-label={label}>
       {options.map((o) => (
         <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
           {o.label}

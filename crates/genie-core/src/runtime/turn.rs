@@ -48,7 +48,7 @@ use crate::runtime::models::{cost, parse_effort};
 use crate::runtime::ports::{ResolveError, ResolvedModel, SessionSettings};
 use crate::runtime::prompts::{self, BasePromptInput, PromptFeatures, fragments};
 use crate::runtime::wire::{self, part_id};
-use crate::session::{InboxKind, TurnCtx};
+use crate::session::{BranchFrom, InboxKind, TurnCtx};
 
 fn resolve_err(e: ResolveError) -> TurnError {
     tracing::warn!(class = e.class, message = %e.message, "model not resolved");
@@ -309,6 +309,9 @@ impl Run {
             }
             InboxKind::User | InboxKind::Synthetic { .. } => {
                 let first = self.leaf.is_none();
+                if let Some(from) = self.turn.input.branch_from.clone() {
+                    self.branch_for_edit(from)?;
+                }
                 self.baseline_delta()?;
                 // `prompt.submit` / `session.start` hooks (06 §12).
                 let extra = match self.prompt_hooks(first).await {
@@ -408,6 +411,24 @@ impl Run {
                 }
             }
         }
+        Ok(())
+    }
+
+    /// Edit (D24): move the active leaf so the edited prompt is appended as a sibling of the
+    /// message it replaces, not after the current leaf.
+    fn branch_for_edit(&mut self, from: BranchFrom) -> Result<(), TurnError> {
+        let parent = match from {
+            BranchFrom::Parent(p) => p,
+            BranchFrom::SiblingOf(id) => {
+                let edited = self.rt.conversation.get(&self.sid, &id)?.ok_or_else(|| {
+                    TurnError::Internal(Defect::new(format!("edit: no message {id}")))
+                })?;
+                edited.parent_id
+            }
+        };
+        self.rt.conversation.set_leaf(&self.sid, parent.as_deref())?;
+        self.leaf = parent;
+        self.meta.measured = None;
         Ok(())
     }
 

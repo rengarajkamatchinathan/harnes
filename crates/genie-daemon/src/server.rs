@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use genie_client::framing::{self, BoxStream, FrameError};
 use genie_core::bus::SubItem;
-use genie_core::session::AttachGuard;
+use genie_core::session::{AttachGuard, BranchFrom};
 use genie_core::{Engine, SessionHandle, TaskScope};
 use genie_protocol::api::session::{self as sp, PromptResult};
 use genie_protocol::ask::{Ask, AskAnswer, ResolvedBy};
@@ -1587,13 +1587,17 @@ fn session_prompt(
         return to_result(prev);
     }
     let h = leased_handle(state, conn, &p.session_id)?;
-    // `parent_id` (edit → sibling branch, D24) needs the store's message tree.
-    if p.parent_id.is_some() {
-        return Err(not_implemented("session.prompt with parent_id"));
+    // Edit (D24): `edit_of` / `parent_id` start a sibling branch instead of appending.
+    let branch = match (p.edit_of, p.parent_id) {
+        (Some(id), _) => Some(BranchFrom::SiblingOf(id)),
+        (None, Some(parent)) => Some(BranchFrom::Parent(Some(parent))),
+        (None, None) => None,
+    };
+    let (inbox_id, message_id) = match branch {
+        Some(from) => h.prompt_edit(p.parts, from),
+        None => h.prompt_parts(p.parts, p.delivery),
     }
-    let (inbox_id, message_id) = h
-        .prompt_parts(p.parts, p.delivery)
-        .map_err(|e| e.to_rpc())?;
+    .map_err(|e| e.to_rpc())?;
     let res = PromptResult {
         message_id,
         inbox_id,

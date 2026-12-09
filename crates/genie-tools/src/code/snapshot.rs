@@ -110,8 +110,8 @@ impl ShadowRepo {
     /// git with `GIT_DIR` / `GIT_WORK_TREE` set.
     pub fn git(&self) -> Git {
         Git::new(&self.work_tree)
-            .with_env("GIT_DIR", self.git_dir.display().to_string())
-            .with_env("GIT_WORK_TREE", self.work_tree.display().to_string())
+            .with_env("GIT_DIR", git_path(&self.git_dir))
+            .with_env("GIT_WORK_TREE", git_path(&self.work_tree))
     }
 
     fn sync_excludes(&self) {
@@ -318,5 +318,31 @@ impl ShadowRepo {
                 .sum()
         }
         walk(&self.git_dir)
+    }
+}
+
+/// A path as git accepts it. Windows verbatim paths (`\\?\C:\…`, from `canonicalize`) make
+/// git fail with "not a git repository", so they lose the prefix (`\\?\UNC\h\s` → `\\h\s`).
+fn git_path(p: &Path) -> String {
+    let s = p.display().to_string();
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = s.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        s
+    }
+}
+
+#[cfg(test)]
+mod git_path_tests {
+    use super::git_path;
+    use std::path::Path;
+
+    #[test]
+    fn verbatim_prefixes_are_dropped() {
+        assert_eq!(git_path(Path::new(r"\\?\C:\a\b")), r"C:\a\b");
+        assert_eq!(git_path(Path::new(r"\\?\UNC\host\share\x")), r"\\host\share\x");
+        assert_eq!(git_path(Path::new("/tmp/x")), "/tmp/x");
     }
 }

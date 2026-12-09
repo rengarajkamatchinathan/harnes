@@ -2,7 +2,7 @@
 // list. Clicking one opens its chat with that artifact in the Artifact panel.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ArtifactCard } from "@genie/protocol";
-import { Icon, IconButton } from "@genie/ui";
+import { Icon, IconButton, useSlider } from "@genie/ui";
 import { t, type MsgKey } from "../i18n";
 import type { App } from "../state/app";
 import { useApp } from "./context";
@@ -34,6 +34,7 @@ export function ArtifactsPage() {
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<Tab>("all");
+  const tabsRef = useSlider<HTMLDivElement>();
   const [cards, setCards] = useState<ArtifactCard[] | null>(null);
   const [more, setMore] = useState(false);
   const loading = useRef(false);
@@ -91,7 +92,7 @@ export function ArtifactsPage() {
           <MakeNew app={app} />
 
           <div className="artifacts__bar">
-            <div className="artifacts__tabs" role="tablist" aria-label={t("artifacts.tabs")}>
+            <div ref={tabsRef} className="artifacts__tabs g-slider" role="tablist" aria-label={t("artifacts.tabs")}>
               {TABS.map((k) => (
                 <button key={k} role="tab" aria-selected={tab === k} className="artifacts__tab" onClick={() => setTab(k)}>
                   {t(`artifacts.tab.${k}`)}

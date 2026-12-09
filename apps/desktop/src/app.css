@@ -47,6 +47,10 @@ code { font-size: 0.92em; }
 .table th { font-weight: 500; color: var(--text-muted); text-align: left; font-size: var(--text-xs); }
 .table td:first-child, .table th:first-child { padding-left: 0; }
 .table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.table--usage td, .table--usage th { padding: 12px var(--space-3); }
+.table--usage td:first-child, .table--usage th:first-child { padding-left: var(--space-4); }
+.table--usage td:last-child, .table--usage th:last-child { padding-right: var(--space-4); }
+.table--usage tbody tr:last-child td { border-bottom: none; }
 .bar { height: 8px; border-radius: 4px; background: var(--accent); min-width: 2px; }
 
 /* ---------- shell ---------- */
@@ -995,7 +999,8 @@ button.agent-card { width: 100%; padding: 9px 12px; gap: 10px; color: inherit; f
 .m-view--fade { animation: m-fade 220ms var(--ease-out) both; }
 .m-view--in { animation: m-in 280ms var(--ease-out) both; }
 .m-view--back { animation: m-back 280ms var(--ease-out) both; }
-.m-tabview { animation: m-fade 200ms var(--ease-out) both; }
+@keyframes m-tab { from { opacity: 0; transform: translateY(4px); } }
+.m-tabview { animation: m-tab 240ms var(--ease-out) both; }
 .m-rise { animation: m-rise 320ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 35ms + var(--m-delay, 0ms)); }
 .m-skeleton { cursor: default; background: linear-gradient(100deg, transparent 30%, var(--surface-hover) 50%, transparent 70%) 0 0 / 300% 100%; animation: m-shimmer 1.4s linear infinite; animation-delay: calc(var(--i, 0) * 60ms); }
 /* Cards lift slightly on hover; their icon grows a touch. */
@@ -1330,6 +1335,9 @@ button.agent-card { width: 100%; padding: 9px 12px; gap: 10px; color: inherit; f
 .artifacts__tab::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px; background: var(--text); transform: scaleX(0); transition: transform var(--dur-base) var(--ease-out); }
 .artifacts__tab[aria-selected="true"] { color: var(--text); }
 .artifacts__tab[aria-selected="true"]::after { transform: scaleX(1); }
+/* With useSlider: one underline glides between tabs instead of each tab drawing its own. */
+.artifacts__tabs.g-slider[data-slide]::before { bottom: 0; height: 2px; border-radius: 2px; background: var(--text); }
+.artifacts__tabs.g-slider[data-slide] .artifacts__tab::after { display: none; }
 .artifacts__search { display: flex; align-items: center; gap: var(--space-2); width: 240px; height: 34px; padding: 0 4px 0 var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text-muted); transition: border-color var(--dur-fast) var(--ease), width var(--dur-base) var(--ease-out); }
 .artifacts__search:focus-within { border-color: var(--gray-8); width: 300px; }
 .artifacts__search input { flex: 1; min-width: 0; border: none; outline: none; background: none; color: var(--text); font: inherit; font-size: var(--text-sm); }
@@ -2699,3 +2707,36 @@ a.preview-path { color: var(--accent-text); }
 @media (prefers-reduced-motion: reduce) {
   .connectors *, .connectors *::before, .connector-tools li, .connector-kv__row { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Files changed by a reply (TurnChanges) ---------- */
+.msg--changes { padding-block: 0 var(--space-2); }
+.turn-changes { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; font-size: var(--text-sm); animation: m-tab 240ms var(--ease-out) both; }
+.turn-changes__head { display: flex; align-items: center; gap: var(--space-2); padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--border-subtle); color: var(--text-muted); }
+.turn-changes__title { color: var(--text); font-weight: 500; }
+.turn-changes__note { font-size: var(--text-xs); color: var(--text-muted); }
+.turn-changes__head .g-btn { height: 28px; font-size: var(--text-xs); }
+.turn-changes__files { list-style: none; margin: 0; padding: 4px; max-height: 240px; overflow-y: auto; }
+.turn-changes__files--plain { margin: var(--space-2) 0; padding: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.turn-changes__file { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: 6px 10px; border: none; border-radius: var(--radius-md); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--dur-fast) var(--ease); }
+.turn-changes__files--plain .turn-changes__file { cursor: default; }
+button.turn-changes__file:hover { background: var(--surface-hover); }
+.turn-changes__file > svg { color: var(--text-muted); opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+button.turn-changes__file:hover > svg { opacity: 1; }
+.turn-changes__path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); background: none; padding: 0; }
+.turn-changes__mark { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+.turn-changes__mark.is-added { color: var(--success); background: color-mix(in oklch, var(--success) 16%, transparent); }
+.turn-changes__mark.is-modified { color: var(--warning, oklch(0.75 0.14 75)); background: color-mix(in oklch, var(--warning, oklch(0.75 0.14 75)) 16%, transparent); }
+.turn-changes__mark.is-deleted { color: var(--danger); background: color-mix(in oklch, var(--danger) 16%, transparent); }
+.turn-changes__stat { display: inline-flex; gap: 6px; font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.turn-changes__stat .is-add { color: var(--success); }
+.turn-changes__stat .is-del { color: var(--danger); }
+.turn-changes.is-restored .turn-changes__files { opacity: 0.55; }
+.turn-changes.is-restored .turn-changes__path { text-decoration: line-through; }
+
+/* Changes panel: rows keep their natural height (the panel scrolls) instead of being squeezed
+   to fit; each diff scrolls inside a short box until expanded. */
+.changes-panel { grid-auto-rows: max-content; align-content: start; }
+.pane__body > .changes-panel { flex: none; min-height: auto; }
+.file-diff summary .g-icon-btn, .file-diff summary button { margin-left: auto; }
+.file-diff pre.code.diff, .file-diff .split-diff { max-height: 280px; overflow: auto; transition: max-height var(--dur-slow) var(--ease-out); }
+.file-diff.is-tall pre.code.diff, .file-diff.is-tall .split-diff { max-height: none; }

@@ -3,6 +3,7 @@
 
 import {
   ArrowLeft,
+  Undo2,
   ArrowRight,
   MousePointer2,
   Minimize2,
@@ -122,6 +123,7 @@ const ICONS = {
   trash: Trash2,
   edit: Pencil,
   refresh: RefreshCw,
+  undo: Undo2,
   lock: Lock,
   globe: Globe,
   pointer: MousePointer2,

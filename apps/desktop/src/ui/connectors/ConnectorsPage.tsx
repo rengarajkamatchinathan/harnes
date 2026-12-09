@@ -2,7 +2,7 @@
 // "Add custom connector". Status follows `mcp.status` live (App.mcpVersion).
 import { useState } from "react";
 import type { McpServerInfo } from "@genie/protocol";
-import { Button, Dialog, Icon, IconButton, Menu, Switch } from "@genie/ui";
+import { Button, Dialog, Icon, IconButton, Menu, Switch, useSlider } from "@genie/ui";
 import { t, type MsgKey } from "../../i18n";
 import { useApp, useAsync } from "../context";
 import { TitlebarControls } from "../Sidebar";
@@ -26,6 +26,7 @@ export function ConnectorsPage() {
   const servers = list.data?.servers ?? [];
   const names = servers.map((s) => s.name);
   const [tab, setTab] = useState<Tab>("all");
+  const tabsRef = useSlider<HTMLDivElement>();
   const [q, setQ] = useState("");
   const [dialog, setDialog] = useState<{ entry: CatalogEntry | null } | null>(null);
   /** The connector page open: an installed server (by name) or a directory entry (by id). */
@@ -141,7 +142,7 @@ export function ConnectorsPage() {
               <p className="muted connectors__lede">{t("connectors.lede")}</p>
 
               <div className="artifacts__bar">
-                <div className="artifacts__tabs" role="tablist" aria-label={t("connectors.tabs")}>
+                <div ref={tabsRef} className="artifacts__tabs g-slider" role="tablist" aria-label={t("connectors.tabs")}>
                   {TABS.map((k) => (
                     <button key={k} role="tab" aria-selected={tab === k} className="artifacts__tab" onClick={() => setTab(k)}>
                       {t(`connectors.tab.${k}` as MsgKey)}

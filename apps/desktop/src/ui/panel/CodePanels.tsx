@@ -56,6 +56,14 @@ export function ChangesPanel({ sessionId }: { sessionId: string }) {
   const [mode, setMode] = useState<"unified" | "split">("unified");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  /** Files whose diff shows at full height (the others scroll inside a short box). */
+  const [tall, setTall] = useState<Set<string>>(() => new Set());
+  const toggleTall = (path: string) =>
+    setTall((s) => {
+      const next = new Set(s);
+      if (!next.delete(path)) next.add(path);
+      return next;
+    });
   const files = useMemo(() => splitDiff(diff.data?.text ?? ""), [diff.data]);
   const focus = useDiffFocus(); // a file picked in the "Ready to commit" checklist
 
@@ -78,7 +86,7 @@ export function ChangesPanel({ sessionId }: { sessionId: string }) {
   if (status.error) return <EmptyState icon="branch" title={t("changes.unavailable")} hint={app.describeError(status.error)} />;
   const changed: FileChange[] = status.data?.files ?? [];
   return (
-    <div className="stack panel-pad">
+    <div className="stack panel-pad changes-panel">
       <div className="row">
         <Icon name="branch" /> <strong>{status.data?.branch ?? "—"}</strong>
         <span className="grow" />
@@ -107,12 +115,25 @@ export function ChangesPanel({ sessionId }: { sessionId: string }) {
         return (
           <details
             key={focus?.path === f.path ? `${f.path}:${focus.n}` : f.path}
-            className="file-diff"
+            className={`file-diff${tall.has(f.path) ? " is-tall" : ""}`}
             open={focus?.path === f.path ? true : undefined}
             ref={focus?.path === f.path ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
           >
             <summary>
-              <Badge tone={f.change === "added" ? "success" : f.change === "deleted" ? "danger" : "warning"}>{MARK[f.change] ?? "?"}</Badge> <code>{f.path}</code>
+              <Badge tone={f.change === "added" ? "success" : f.change === "deleted" ? "danger" : "warning"}>{MARK[f.change] ?? "?"}</Badge> <code className="grow">{f.path}</code>
+              {d && (
+                <IconButton
+                  icon={tall.has(f.path) ? "minimize" : "expand"}
+                  size="sm"
+                  label={tall.has(f.path) ? t("changes.collapse") : t("changes.expand")}
+                  onClick={(e) => {
+                    e.preventDefault(); // a click in the summary would also toggle the details
+                    const el = e.currentTarget.closest("details");
+                    if (el && !el.open) el.open = true;
+                    toggleTall(f.path);
+                  }}
+                />
+              )}
             </summary>
             {d &&
               (mode === "unified" ? (

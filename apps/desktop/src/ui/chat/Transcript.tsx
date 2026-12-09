@@ -23,6 +23,8 @@ import { registerTranscriptScroll } from "./scrollBus";
 import { splitSkillBlocks } from "./slash";
 import { agentMeta, parseSubagentReport, type SubagentReport } from "./agents";
 import { openAgentPane } from "../panel/RightPanel";
+import { TurnChanges } from "../code/TurnChanges";
+import { editsByTurn, type TurnEdits } from "../code/turnEdits";
 
 export { UsageChip };
 import { type GeneratedImage, headTail, resultText, summarizeTool, toolActivity, toolGroupSummary } from "./toolInfo";
@@ -53,6 +55,8 @@ export function Transcript({ store, compact, onRewind, lead }: { store: SessionS
   const jumping = useRef(false);
   const busy = store.busy;
   const items = useMemo(() => buildRows(model.messages), [model.messages, model.rev]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Code replies that edited files get a "files changed · Restore" card (by last assistant message).
+  const turnEdits = useMemo(() => (compact ? editsByTurn(model) : new Map<string, TurnEdits>()), [compact, model.messages, model.rev, model.tools]); // eslint-disable-line react-hooks/exhaustive-deps
   const virt = useVirtualizer({
     count: items.length,
     getScrollElement: () => parentRef.current,
@@ -180,6 +184,7 @@ export function Transcript({ store, compact, onRewind, lead }: { store: SessionS
               {row.kind === "msg" ? (
                 <>
                   <MessageRow msg={row.msg} rev={row.msg.rev} store={store} model={model} tools={model.tools} busy={busy} compact={!!compact} onRewind={onRewind} turnUsage={row.msg.turnId ? model.turnUsage.get(row.msg.turnId) : undefined} />
+                  {turnEdits.has(row.msg.id) && !(busy && vi.index === items.length - 1) && <TurnChanges store={store} edits={turnEdits.get(row.msg.id)!} busy={busy} />}
                   {vi.index === lastAssistant && vi.index === items.length - 1 && !busy && <LastReplyQuestions msg={row.msg} store={store} />}
                 </>
               ) : (

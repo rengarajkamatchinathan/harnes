@@ -408,7 +408,7 @@ export function UsageSection() {
       <SettingsGroup title={t("usage.last30")} action={<Segmented label={t("usage.groupBy")} value={group} onChange={setGroup} options={(["day", "provider", "model", "project"] as const).map((g) => ({ value: g, label: t(`usage.by.${g}`) }))} />}>
         <LoadState loading={!rows.data} error={rows.error} empty={!rows.data?.rows.length} emptyText={t("usage.none")} />
         {!!rows.data?.rows.length && (
-          <table className="table table--usage">
+          <table key={group} className="table table--usage m-tabview">
             <thead>
               <tr>
                 <th>{t(`usage.by.${group}`)}</th>

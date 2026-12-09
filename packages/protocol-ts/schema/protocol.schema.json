@@ -6073,6 +6073,13 @@
         "delivery": {
           "$ref": "#/$defs/Delivery"
         },
+        "edit_of": {
+          "description": "Edit: the id of the user message being replaced. The engine branches from that\nmessage's parent (none for the first message), so the new prompt and its reply become a\nsibling branch instead of being appended. Takes precedence over `parent_id`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "parent_id": {
           "description": "Edit = prompt with `parent_id` set to the edited message's parent (D24).",
           "type": [
