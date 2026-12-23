@@ -4,7 +4,7 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type React from "react";
 import type { SessionSummary } from "@genie/protocol";
-import { Badge, Button, Dialog, Icon, IconButton, Input, Menu, SearchMenu, Switch, Textarea, Tooltip, type MenuItem } from "@genie/ui";
+import { Badge, Button, Dialog, Field, Icon, IconButton, Input, Menu, SearchMenu, Switch, Textarea, Tooltip, type MenuItem } from "@genie/ui";
 import { t } from "../i18n";
 import { sameWorkspace, type App } from "../state/app";
 import { useApp } from "./context";
@@ -160,13 +160,13 @@ function useFreshIds(ids: string[]): (id: string) => boolean {
  * Who you are (opens Account & licence) and a gear that opens Settings. The app sidebar and
  * the Settings page both draw this one footer, so it doesn't move when Settings opens.
  */
-export function ProfileFooter({ onAccount, onSettings }: { onAccount: () => void; onSettings: () => void }) {
+export function ProfileFooter({ onAccount, onSettings, accountOpen = false }: { onAccount: () => void; onSettings: () => void; accountOpen?: boolean }) {
   const app = useApp();
   const name = app.userName || t("sidebar.you");
   const account = app.info?.user_name?.trim();
   return (
     <div className="sidebar__footer">
-      <button type="button" className="profile" onClick={onAccount} title={account ? t("sidebar.signedIn", { name: account }) : t("sidebar.localProfile")}>
+      <button type="button" className={`profile${accountOpen ? " is-active" : ""}`} aria-current={accountOpen ? "page" : undefined} onClick={onAccount} title={account ? t("sidebar.signedIn", { name: account }) : t("sidebar.localProfile")}>
         <span className="avatar" aria-hidden>
           {initials(app.userName)}
         </span>
@@ -261,7 +261,7 @@ export function Sidebar({ hidden = false }: { hidden?: boolean }) {
           only the title-bar strip and the profile footer stay put. */}
       <div className="sidebar__scroll">
       <div className="sidebar__nav">
-        <NavRow icon="plus" label={t("sidebar.new")} onClick={startNew} active={isNew} />
+        <NavRow icon="plus" label={ui.mode === "code" ? t("sidebar.newSession") : t("sidebar.newChat")} onClick={startNew} active={isNew} />
         <NavRow icon="search" label={t("sidebar.search")} onClick={() => setSearch(true)} badge={<kbd className="nav-row__kbd">{modKey()}K</kbd>} />
         {ui.mode === "chat" && <NavRow icon="projects" label={t("sidebar.projects")} onClick={() => app.setUi({ view: "project", activeProject: null, activeSession: null })} active={ui.view === "project" && !ui.activeProject} />}
         <NavRow icon="artifacts" label={t("sidebar.artifacts")} onClick={() => app.setUi({ view: "artifacts", activeSession: null })} active={ui.view === "artifacts"} />
@@ -782,15 +782,19 @@ export function NewProject({ onClose, stay }: { onClose: () => void; stay?: bool
         <>
           <Button onClick={onClose}>{t("common.cancel")}</Button>
           <Button variant="primary" disabled={!name.trim()} onClick={() => void create()}>
-            {t("common.save")}
+            {t("project.create")}
           </Button>
         </>
       }
     >
       <div className="stack">
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" aria-label="Name" autoFocus />
-        <Textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="Instructions" aria-label="Instructions" />
-        <Switch checked={starred} onChange={setStarred} label="Starred" />
+        <Field label={t("project.name")} htmlFor="new-project-name">
+          <Input id="new-project-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+        </Field>
+        <Field label={t("project.instructions")} description={t("project.instructionsHint")} htmlFor="new-project-instructions">
+          <Textarea id="new-project-instructions" value={instructions} onChange={(e) => setInstructions(e.target.value)} />
+        </Field>
+        <Switch checked={starred} onChange={setStarred} label={t("project.starred")} />
       </div>
     </Dialog>
   );

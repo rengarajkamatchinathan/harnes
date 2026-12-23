@@ -444,7 +444,7 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
       publish(s, { type: "part.ended", part_id: partId, part }, true, turn_id);
       if (!s.info.title) {
         const first = history.find((m) => m.role === "user")?.content ?? "";
-        s.info.title = first.slice(0, 40) || "New chat";
+        s.info.title = mockTitle(first);
         publish(s, { type: "session.updated", title: s.info.title }, true);
       }
       s.running = undefined;
@@ -715,7 +715,7 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
       assistant.parts.push(part);
       publish(s, { type: "part.ended", part_id: partId, part }, true, turn_id);
       if (!s.info.title) {
-        s.info.title = prompt.slice(0, 40) || "New chat";
+        s.info.title = mockTitle(prompt);
         publish(s, { type: "session.updated", title: s.info.title }, true);
       }
       finish(cancelled ? "cancelled" : scripted?.error ? "failed" : "completed");
@@ -1520,3 +1520,10 @@ const MOCK_BUILTINS: { name: string; aliases?: string[]; description: string; ar
   { name: "agents", description: "Pick an agent", source: "builtin", route: "client", immediate: false, codeOnly: true },
   { name: "init", description: "Create GENIE.md for this project", source: "builtin", route: "prompt", immediate: false, codeOnly: true },
 ];
+
+/** Like the daemon's `title_from`: the prompt shortened to 60 characters, with an ellipsis when cut. */
+function mockTitle(text: string): string {
+  const line = text.trim();
+  if (!line) return "New chat";
+  return line.length > 60 ? `${line.slice(0, 60)}…` : line;
+}

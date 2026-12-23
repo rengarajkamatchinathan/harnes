@@ -71,7 +71,7 @@ function Header({ children, right, panels = true }: { children?: ReactNode; righ
       <span className="grow" data-tauri-drag-region />
       {right}
       {/* The top bar's toggles (details, panes): the strip spans the docked columns too. */}
-      {panels && <DockToggles />}
+      {panels && <DockToggles labels />}
     </header>
   );
 }
@@ -616,7 +616,7 @@ function SessionView({ id }: { id: string }) {
         ))}
         {!asks.length && !elsewhere && !m.leaseLost && <LastReplyQuestions store={store} />}
         <ContextBanner store={store} readOnly={!!elsewhere || m.leaseLost} />
-        <Composer store={store} seed={seed} readOnly={!!elsewhere || m.leaseLost} placeholder={code ? t("code.placeholder") : t("composer.placeholderReply")} />
+        <Composer store={store} seed={seed} readOnly={!!elsewhere || m.leaseLost} placeholder={t("composer.placeholderReply")} />
         <div className="composer-foot">
           <AgentsChip store={store} />
           {code && info?.workspace_id && <WorktreeFooter sessionId={id} />}

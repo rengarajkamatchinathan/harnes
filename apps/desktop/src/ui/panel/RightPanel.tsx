@@ -4,7 +4,7 @@
 import { isMac } from "../keys";
 import { Fragment, useRef } from "react";
 import type React from "react";
-import { EmptyState, Icon, IconButton, Menu, type IconName } from "@genie/ui";
+import { Button, EmptyState, Icon, IconButton, Menu, Tooltip, type IconName } from "@genie/ui";
 import { t } from "../../i18n";
 import type { App, PanelTab, UiState } from "../../state/app";
 import { useApp } from "../context";
@@ -73,8 +73,9 @@ export function paneShown(ui: Pick<UiState, "mode" | "panelOpen" | "panelMinimiz
  * The top bar's toggles (ticket 48, as in Claude Desktop): session details, then one button
  * per pane (pressed while it shows) and ⋯ for the others. They live in whichever column is
  * rightmost of the top bar: the main header, or the details column's head while it is open.
+ * With `labels`, each pane button also shows its name (hidden again when the header is narrow).
  */
-export function DockToggles({ details = true, panel = true }: { details?: boolean; panel?: boolean }) {
+export function DockToggles({ details = true, panel = true, labels = false }: { details?: boolean; panel?: boolean; labels?: boolean }) {
   const app = useApp();
   const { detailsShown } = dockState(app.ui);
   const { direct, more } = paneToggles(app.ui.mode);
@@ -84,7 +85,15 @@ export function DockToggles({ details = true, panel = true }: { details?: boolea
       {panel &&
         direct.map((x) => {
           const on = paneShown(app.ui, x);
-          return <IconButton key={x} icon={PANEL_ICON[x]} size="sm" className={on ? "is-on" : ""} aria-pressed={on} label={tabLabel(x)} shortcut={panelShortcut(x)} onClick={() => togglePanelTab(app, x)} />;
+          if (!labels) return <IconButton key={x} icon={PANEL_ICON[x]} size="sm" className={on ? "is-on" : ""} aria-pressed={on} label={tabLabel(x)} shortcut={panelShortcut(x)} onClick={() => togglePanelTab(app, x)} />;
+          return (
+            <Tooltip key={x} content={tabLabel(x)} shortcut={panelShortcut(x)}>
+              <Button variant="ghost" size="sm" className={`header-toggle${on ? " is-on" : ""}`} aria-pressed={on} aria-label={tabLabel(x)} onClick={() => togglePanelTab(app, x)}>
+                <Icon name={PANEL_ICON[x]} />
+                <span className="header-toggle__label">{tabLabel(x)}</span>
+              </Button>
+            </Tooltip>
+          );
         })}
       {panel && more.length > 0 && (
         <Menu

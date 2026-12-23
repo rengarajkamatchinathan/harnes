@@ -272,7 +272,7 @@ export function SettingsPage() {
           ))}
         </nav>
         {/* The app sidebar's own footer, so the avatar and gear stay exactly where they were. */}
-        <ProfileFooter onAccount={() => go("account")} onSettings={() => go("general")} />
+        <ProfileFooter accountOpen={!q && section === "account"} onAccount={() => go("account")} onSettings={() => go("general")} />
       </aside>
       <div className="settings__body">
         <div className="settings__drag settings__drag--body" data-tauri-drag-region />
