@@ -17,6 +17,7 @@
   --font-poppins: "Poppins", var(--font-ui);
   --font-display: "Space Grotesk Variable", "Space Grotesk", var(--font-ui);
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, "JetBrains Mono Variable", "JetBrains Mono", Consolas, monospace;
+  --text-2xs: 11px; /* counters, key caps, tiny badges */
   --text-xs: 12px;
   --text-sm: 13px;
   --text-base: 14px;
@@ -41,7 +42,10 @@
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
+  --radius-xl: 16px; /* composer, message bubbles, large cards */
+  --radius-full: 999px; /* pills */
   --control-h: 32px;
+  --control-h-sm: 28px; /* chips, compact and toolbar buttons */
   --row-h: 32px;
 
   /* Motion: short, ease-out for things entering, ease-in for things leaving. */
@@ -69,6 +73,7 @@
 
 [data-density="compact"] {
   --control-h: 28px;
+  --control-h-sm: 24px;
   --row-h: 26px;
   --space-3: 10px;
   --space-4: 12px;

@@ -20,8 +20,8 @@ export const COLOR_TOKENS = [
   "--code-bg",
 ] as const;
 
-export const TYPE_TOKENS = ["--font-ui", "--font-mono", "--text-xs", "--text-sm", "--text-base", "--text-md", "--text-lg", "--text-xl", "--text-2xl", "--chat-font-size"] as const;
-export const SHAPE_TOKENS = ["--radius-sm", "--radius-md", "--radius-lg"] as const;
+export const TYPE_TOKENS = ["--font-ui", "--font-display", "--font-mono", "--text-2xs", "--text-xs", "--text-sm", "--text-base", "--text-md", "--text-lg", "--text-xl", "--text-2xl", "--chat-font-size"] as const;
+export const SHAPE_TOKENS = ["--radius-sm", "--radius-md", "--radius-lg", "--radius-xl", "--radius-full"] as const;
 export const MOTION_TOKENS = ["--dur-fast", "--dur-base"] as const;
 
 export type Oklch = { l: number; c: number; h: number };
