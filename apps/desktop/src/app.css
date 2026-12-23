@@ -1907,8 +1907,7 @@ a.preview-path { color: var(--accent-text); }
 .composer-foot .modelpick { gap: 0; }
 
 /* Sidebar: nothing yet → a centred hint with faint pixel sparkles. */
-.sidebar__blank { display: grid; justify-items: center; gap: var(--space-4); padding: var(--space-6) var(--space-3); text-align: center; font-size: var(--text-sm); }
-.pixel-sparkles { color: var(--text-muted); }
+.sidebar__blank { display: grid; justify-items: center; gap: var(--space-3); padding: var(--space-6) var(--space-3); text-align: center; font-size: var(--text-sm); }
 .nav-row[aria-expanded="true"] { background: var(--surface-hover); }
 
 /* Profile footer: "● Name · Account            ⌄" */
@@ -2465,10 +2464,14 @@ a.preview-path { color: var(--accent-text); }
 .makenew__tile { position: relative; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--dur-fast) var(--ease), transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
 .makenew__tile:hover:not(:disabled) { border-color: var(--border); transform: translateY(-1px); box-shadow: var(--shadow-pop); }
 .makenew__tile:disabled { cursor: progress; opacity: 0.7; }
-.makenew__art { display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--radius-md); flex: none; color: #fff; }
-.makenew__tile--document .makenew__art { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
-.makenew__tile--slides .makenew__art { background: linear-gradient(135deg, #f59e0b, #ea580c); }
-.makenew__tile--sheet .makenew__art { background: linear-gradient(135deg, #22c55e, #15803d); }
+/* Each kind gets one hue from the brand range (violet, indigo, cyan): a tinted square with a
+ * hairline ring and the icon in the hue, like the kit's empty-state halo. */
+.makenew__art { --art: var(--brand-from); display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--radius-md); flex: none; color: var(--art); background: color-mix(in oklch, var(--art) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--art) 26%, transparent); }
+.makenew__tile--slides .makenew__art { --art: oklch(0.560 0.200 268); }
+.makenew__tile--sheet .makenew__art { --art: oklch(0.600 0.120 215); }
+.makenew__tile:hover:not(:disabled) .makenew__art { background: color-mix(in oklch, var(--art) 20%, transparent); }
+[data-theme="dark"] .makenew__tile--slides .makenew__art { --art: oklch(0.700 0.160 268); }
+[data-theme="dark"] .makenew__tile--sheet .makenew__art { --art: oklch(0.760 0.120 215); }
 .makenew__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--text-sm); }
 .makenew__text .muted { font-size: var(--text-xs); }
 .makenew__tile .g-spinner { position: absolute; right: var(--space-3); }

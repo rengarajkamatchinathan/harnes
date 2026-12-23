@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="32 32 56 56" width="120" height="120">
   <title>Genie</title>
+  <defs><linearGradient id="genie-stroke" gradientUnits="userSpaceOnUse" x1="32" y1="32" x2="88" y2="88"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#06b6d4"/></linearGradient></defs>
   <style>
     g { transform-box: view-box; transform-origin: 60px 60px; }
     g { animation: tick 1.6s steps(8, end) infinite; }
@@ -7,8 +8,8 @@
     @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
   </style>
   <g>
-    <path d="M56.4 39.6 L76.8 60 L56.4 80.4" transform="rotate(0 60 60)" fill="none" stroke="#d97757" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M56.4 39.6 L76.8 60 L56.4 80.4" transform="rotate(120 60 60)" fill="none" stroke="#d97757" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M56.4 39.6 L76.8 60 L56.4 80.4" transform="rotate(240 60 60)" fill="none" stroke="#d97757" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M56.4 39.6 L76.8 60 L56.4 80.4" transform="rotate(0 60 60)" fill="none" stroke="url(#genie-stroke)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M56.4 39.6 L76.8 60 L56.4 80.4" transform="rotate(120 60 60)" fill="none" stroke="url(#genie-stroke)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M56.4 39.6 L76.8 60 L56.4 80.4" transform="rotate(240 60 60)" fill="none" stroke="url(#genie-stroke)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
 </svg>

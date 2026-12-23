@@ -460,8 +460,14 @@ function CodeList({ items, app }: { items: SessionSummary[]; app: App }) {
   if (!projects.length && !sorted.length)
     return (
       <div className="sidebar__blank">
+        <span className="g-empty__icon" aria-hidden>
+          <Icon name="terminal" size={20} />
+        </span>
         <span className="muted">{t("code.sessionsEmpty")}</span>
-        <PixelSparkles />
+        <Button size="sm" onClick={addFolder}>
+          <Icon name="plus" size={14} />
+          {t("code.noProjectsYet")}
+        </Button>
       </div>
     );
   return (
@@ -520,24 +526,6 @@ function ProjectRow({ w, app, missing, count }: { w: string; app: App; missing: 
         trigger={(p) => <IconButton icon="more" size="sm" label={t("row.actions")} className="sidebar__more" {...p} />}
       />
     </div>
-  );
-}
-
-/** Faint pixel-art sparkles under the empty session list (decorative). */
-const SPARKLE_PIXELS: [number, number, number][] = [
-  // [x, y, shade 1–3] on a 10 × 10 grid: one large four-point star and two small ones.
-  [5, 0, 2], [4, 1, 1], [5, 1, 3], [6, 1, 1], [3, 2, 1], [4, 2, 2], [5, 2, 3], [6, 2, 2], [7, 2, 1], [4, 3, 1], [5, 3, 3], [6, 3, 1], [5, 4, 2],
-  [1, 4, 1], [0, 5, 1], [1, 5, 2], [2, 5, 1], [1, 6, 1],
-  [8, 5, 1], [7, 6, 1], [8, 6, 2], [9, 6, 1], [8, 7, 1], [8, 8, 1],
-  [2, 8, 1], [5, 7, 1], [5, 9, 1],
-];
-function PixelSparkles() {
-  return (
-    <svg className="pixel-sparkles" width={80} height={80} viewBox="0 0 10 10" aria-hidden shapeRendering="crispEdges">
-      {SPARKLE_PIXELS.map(([x, y, shade]) => (
-        <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill="currentColor" opacity={shade === 3 ? 0.5 : shade === 2 ? 0.32 : 0.16} />
-      ))}
-    </svg>
   );
 }
 
