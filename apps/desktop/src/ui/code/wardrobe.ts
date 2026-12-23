@@ -5,28 +5,33 @@ import type { MsgKey } from "../../i18n";
 export const HATS = ["none", "beanie", "cap", "party", "wizard", "crown", "santa"] as const;
 export const GLASSES = ["none", "nerd", "sunglasses", "pixel", "monocle"] as const;
 export const NECKS = ["none", "scarf", "bowtie", "hoodie"] as const;
-export const BOARDS = ["orange", "teal", "midnight", "holo"] as const;
+export const EARS = ["none", "headphones"] as const;
+export const BOARDS = ["none", "orange", "teal", "midnight", "holo"] as const;
 
 export type HatId = (typeof HATS)[number];
 export type GlassesId = (typeof GLASSES)[number];
 export type NeckId = (typeof NECKS)[number];
+export type EarsId = (typeof EARS)[number];
 export type BoardId = (typeof BOARDS)[number];
 
 export interface PetLook {
   hat: HatId;
   glasses: GlassesId;
   neck: NeckId;
+  ears: EarsId;
   board: BoardId;
 }
 export type Slot = keyof PetLook;
 
-export const DEFAULT_LOOK: PetLook = { hat: "none", glasses: "none", neck: "none", board: "orange" };
+/** A fresh pet wears nothing: headphones and the hoverboard are wardrobe items like the rest. */
+export const DEFAULT_LOOK: PetLook = { hat: "none", glasses: "none", neck: "none", ears: "none", board: "none" };
 
 /** The wardrobe tabs, in order, with their items. */
 export const WARDROBE: readonly { slot: Slot; label: MsgKey; items: readonly string[] }[] = [
   { slot: "hat", label: "code.pet.slot.hat", items: HATS },
   { slot: "glasses", label: "code.pet.slot.glasses", items: GLASSES },
   { slot: "neck", label: "code.pet.slot.neck", items: NECKS },
+  { slot: "ears", label: "code.pet.slot.ears", items: EARS },
   { slot: "board", label: "code.pet.slot.board", items: BOARDS },
 ];
 
@@ -42,6 +47,7 @@ export function normalizeLook(x: unknown): PetLook {
     hat: pick(HATS, o.hat, DEFAULT_LOOK.hat),
     glasses: pick(GLASSES, o.glasses, DEFAULT_LOOK.glasses),
     neck: pick(NECKS, o.neck, DEFAULT_LOOK.neck),
+    ears: pick(EARS, o.ears, DEFAULT_LOOK.ears),
     board: pick(BOARDS, o.board, DEFAULT_LOOK.board),
   };
 }
@@ -54,13 +60,13 @@ export function randomLook(current: PetLook = DEFAULT_LOOK, rand: () => number =
     return from[Math.floor(rand() * from.length) % from.length];
   };
   for (let i = 0; i < 8; i++) {
-    const look: PetLook = { hat: one(HATS, 0.15), glasses: one(GLASSES, 0.4), neck: one(NECKS, 0.4), board: one(BOARDS, 0) };
+    const look: PetLook = { hat: one(HATS, 0.15), glasses: one(GLASSES, 0.4), neck: one(NECKS, 0.4), ears: one(EARS, 0.5), board: one(BOARDS, 0.2) };
     if (!sameLook(look, current)) return look;
   }
   return { ...current, board: BOARDS[(BOARDS.indexOf(current.board) + 1) % BOARDS.length] };
 }
 
-export const sameLook = (a: PetLook, b: PetLook) => a.hat === b.hat && a.glasses === b.glasses && a.neck === b.neck && a.board === b.board;
+export const sameLook = (a: PetLook, b: PetLook) => a.hat === b.hat && a.glasses === b.glasses && a.neck === b.neck && a.ears === b.ears && a.board === b.board;
 
 /** The look saved for `pet` in the UI settings. */
 export const lookFor = (looks: Record<string, unknown> | undefined, pet: string) => normalizeLook(looks?.[pet]);

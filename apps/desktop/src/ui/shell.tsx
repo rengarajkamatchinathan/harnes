@@ -16,7 +16,6 @@ export const PANEL_MIN = 320;
 export const PANEL_DEFAULT = 600;
 
 export interface ShellState {
-  width: number;
   /** Sidebar is an overlay drawer (not part of the grid). */
   overlay: boolean;
   /** Right panel covers the main column. */
@@ -25,13 +24,18 @@ export interface ShellState {
   setDrawer: (open: boolean) => void;
   /** The sidebar is not visible (collapsed inline, or drawer closed). */
   sidebarHidden: boolean;
+  /** Page headers show their own sidebar toggle/back/forward: the sidebar is hidden, or is still
+   *  sliding in (so the button under the pointer never vanishes mid-animation). */
+  headerControls: boolean;
+  /** Collapse/expand the inline sidebar, or open/close the drawer in the overlay layout. */
+  toggleSidebar: () => void;
   /** The right panel's width as shown, and how wide each column may be dragged right now. */
   panelWidth: number;
   panelMax: number;
   sidebarMax: number;
 }
 
-export const ShellContext = createContext<ShellState>({ width: 1280, overlay: false, narrow: false, drawerOpen: false, setDrawer: () => {}, sidebarHidden: false, panelWidth: 600, panelMax: 600, sidebarMax: SIDEBAR_MAX });
+export const ShellContext = createContext<ShellState>({ overlay: false, narrow: false, drawerOpen: false, setDrawer: () => {}, sidebarHidden: false, headerControls: false, toggleSidebar: () => {}, panelWidth: 600, panelMax: 600, sidebarMax: SIDEBAR_MAX });
 export const useShell = () => useContext(ShellContext);
 
 const subscribe = (cb: () => void) => {
@@ -51,10 +55,16 @@ export function useWindowWidth(): number {
 /** Width of the session details column. */
 export const DETAILS_W = 300;
 
+/**
+ * `sidebarWidth` is the width the sidebar takes in the grid: pass 0 while it is collapsed, so a
+ * hidden sidebar never squeezes the panel or pushes the layout into the drawer.
+ */
 export function layoutFor(width: number, o: { sidebarWidth: number; panelOpen: boolean; panelWidth: number; detailsOpen?: boolean }) {
   const narrow = width < NARROW;
   const details = !narrow && o.detailsOpen ? DETAILS_W : 0;
-  const overlay = narrow || ((o.panelOpen || details > 0) && width - (o.panelOpen ? o.panelWidth : 0) - details - o.sidebarWidth < MIN_MAIN);
+  // The panel gives way first (down to PANEL_MIN); only when even that would squeeze the
+  // conversation does the sidebar turn into a drawer.
+  const overlay = narrow || ((o.panelOpen || details > 0) && width - (o.panelOpen ? PANEL_MIN : 0) - details - o.sidebarWidth < MIN_MAIN);
   // Keep the panel from eating the conversation: at most width − sidebar − details − MIN_MAIN (min 320).
   const room = width - (overlay ? 0 : o.sidebarWidth) - details - MIN_MAIN;
   const panelMax = Math.max(PANEL_MIN, room);

@@ -256,7 +256,8 @@ export function disposePiece(o: THREE.Object3D | null) {
 }
 
 /** Board paint: the shell, its underside, and the glow of the rim and thrusters. `holo` cycles hue. */
-export const BOARD_PAINT: Record<BoardId, { shell: string; under: string; glow: string; shellOpts: THREE.MeshPhysicalMaterialParameters }> = {
+/** Paint for each board (the bare option has no board to paint). */
+export const BOARD_PAINT: Record<Exclude<BoardId, "none">, { shell: string; under: string; glow: string; shellOpts: THREE.MeshPhysicalMaterialParameters }> = {
   orange: { shell: "#F2762E", under: "#7A300A", glow: "#FFC36B", shellOpts: { metalness: 0, roughness: 0.3, iridescence: 0 } },
   teal: { shell: "#1FA7A0", under: "#0C4A47", glow: "#7FF5E6", shellOpts: { metalness: 0, roughness: 0.3, iridescence: 0 } },
   midnight: { shell: "#22243A", under: "#0B0B12", glow: "#8FA8FF", shellOpts: { metalness: 0.35, roughness: 0.25, iridescence: 0 } },

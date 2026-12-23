@@ -8,6 +8,7 @@ import type { App } from "../../state/app";
 import type { SubagentView } from "../../state/sessionModel";
 import type { SessionStore } from "../../state/session";
 import { useApp } from "../context";
+import { isTypingTarget } from "../keys";
 import { activeAgents } from "./agents";
 import { AgentMap } from "./AgentMap";
 
@@ -38,6 +39,10 @@ export function AgentsChip({ store }: { store: SessionStore }) {
     if (!foreground.length) return;
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.key.toLowerCase() !== "b") return;
+      // Leave Ctrl+B to the terminal (tmux prefix), the browser pane and editors (bold); the
+      // chat composer is the one text field where it means "background the agents".
+      const el = e.target as HTMLElement | null;
+      if (e.defaultPrevented || (isTypingTarget(el) && !el?.closest?.(".composer"))) return;
       e.preventDefault();
       for (const s of foreground) void backgroundAgent(app, parentId, s);
     };

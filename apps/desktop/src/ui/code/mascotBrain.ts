@@ -93,8 +93,9 @@ export function idleStage(idleMs: number, shownMs: number): IdleStage {
   return idleMs >= RESTLESS_MS ? "restless" : "fidget";
 }
 
-/** Small things, each a couple of seconds, then back to resting. */
-export const FIDGETS = ["look", "glance", "headphones", "scratch", "peer", "polish", "vibe"] as const;
+/** Small things, each a couple of seconds, then back to resting. Preening, a feather shake and a
+ *  chin-up nod are what real penguins do between doing nothing. */
+export const FIDGETS = ["look", "glance", "headphones", "scratch", "peer", "polish", "vibe", "preen", "shake", "nod"] as const;
 /** Bigger things for a long idle spell (Lively has all of them, Calm none). */
 export const BIG_ACTIONS = ["yawn", "stretch", "loaf", "wander", "patrol", "hang"] as const;
 export type IdleAction = (typeof FIDGETS)[number] | (typeof BIG_ACTIONS)[number];
@@ -108,6 +109,9 @@ export const ACTION_MS: Record<IdleAction, number> = {
   peer: 2400,
   polish: 2600,
   vibe: 3000,
+  preen: 2600,
+  shake: 1600,
+  nod: 1600,
   yawn: 2200,
   stretch: 2000,
   loaf: 8000,
@@ -124,10 +128,18 @@ export function idleGap(rand: () => number = Math.random): number {
   return 20_000 + rand() * 25_000;
 }
 
-/** The next idle action, never the same as the last; null when it should just rest. */
-export function pickIdleAction(stage: IdleStage, level: "lively" | "calm" | "still", last: IdleAction | null, rand: () => number = Math.random): IdleAction | null {
+/** Fidgets that need something worn: fixing the headphones, peering over or polishing the board. */
+const NEEDS: Partial<Record<IdleAction, (look: { ears: string; board: string }) => boolean>> = {
+  headphones: (l) => l.ears !== "none",
+  peer: (l) => l.board !== "none",
+  polish: (l) => l.board !== "none",
+};
+
+/** The next idle action, never the same as the last; null when it should just rest. With `look`,
+ *  fidgets with a missing accessory (no headphones, no board) are left out. */
+export function pickIdleAction(stage: IdleStage, level: "lively" | "calm" | "still", last: IdleAction | null, rand: () => number = Math.random, look?: { ears: string; board: string }): IdleAction | null {
   if (level === "still" || stage === "rest" || stage === "doze") return null;
-  const pool: IdleAction[] = [...FIDGETS];
+  const pool: IdleAction[] = FIDGETS.filter((a) => !look || (NEEDS[a]?.(look) ?? true));
   if (stage === "restless" && level === "lively") pool.push(...BIG_ACTIONS);
   const options = pool.filter((a) => a !== last);
   const weights = options.map((a) => (RARE.has(a) ? 0.3 : 1));

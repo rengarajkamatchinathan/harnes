@@ -1,8 +1,9 @@
 // The Code-session mascot (the coder penguin): perched on the top edge of the stack above the
-// prompt input (Settings → Code). It flies in on its hoverboard (or hops, slides, poofs, drops
+// prompt input (Settings → Code). It flies in (on its hoverboard, if it wears one) (or hops, slides, poofs, drops
 // or walks down from the empty-page card) and then mostly just rests. The longer you leave it
 // alone the more it does: small fidgets after 30 s (look around, glance at you, fix its
-// headphones, scratch, peer over the board, polish it, a short vibe), bigger ones after 2 min
+// headphones, scratch, peer over the board, polish it, a short vibe; the headphone and board
+// ones only when it wears them), bigger ones after 2 min
 // (yawn, stretch, sit down, wander; Lively only), and after 4 min it lies down and dozes; when
 // you come back it startles awake and stretches. It reacts to the agent (ponders while
 // thinking, sniffs out reads and searches, types on a laptop while editing, raises a flipper
@@ -20,6 +21,7 @@ import { isBusy } from "../../state/sessionModel";
 import { useApp } from "../context";
 import { PenguinSprite, takeHandoff, usePetLook, type EyeState } from "./CodeMascot";
 import { MascotBalloon, type BalloonAction } from "./MascotBalloon";
+import { restPoseFor } from "./restPoses";
 import { ACTION_MS, agentMood, ambient, idleGap, idleStage, pickIdleAction, type IdleAction, type IdleStage } from "./mascotBrain";
 import { ANCHORS, MASCOT_KEY, NO_MASCOT, type PropId } from "./mascots";
 
@@ -110,6 +112,10 @@ function useReducedMotion(): boolean {
 export function ComposerMascot({ store }: { store: SessionStore }) {
   const app = useApp();
   const { pet, look } = usePetLook();
+  // Each conversation stands its own way (arms crossed, hands on hips, …), kept for the whole of it.
+  const rest = restPoseFor(store.id);
+  const lookRef = useRef(look);
+  lookRef.current = look;
   const m = store.model;
   const reduced = useReducedMotion();
   const level = reduced ? "still" : app.ui.codeMascotActivity;
@@ -300,6 +306,8 @@ export function ComposerMascot({ store }: { store: SessionStore }) {
       setLocal("sit");
       setPos({ x: null, ms: 0, gait: null });
     }
+    // Back after a couple of minutes away (not a doze): a chin-up nod, the cool "sup".
+    if (was === "restless" && stage === "rest" && mood.kind === "idle" && !still) react("nod", 1600);
     // Back from a doze: a start, a stretch, then rest.
     if (was === "doze" && stage !== "doze" && mood.kind === "idle" && !still)
       startAct(async (s) => {
@@ -369,7 +377,7 @@ export function ComposerMascot({ store }: { store: SessionStore }) {
     if (!canIdle) return;
     // The first one comes a little sooner, then every 20–45 s.
     let timer = window.setTimeout(function run() {
-      const a = pickIdleAction(stageRef.current, level, lastIdle.current);
+      const a = pickIdleAction(stageRef.current, level, lastIdle.current, Math.random, lookRef.current);
       if (a) {
         lastIdle.current = a;
         runIdle(a);
@@ -748,7 +756,7 @@ export function ComposerMascot({ store }: { store: SessionStore }) {
         <span className="cm__clip" aria-hidden>
           <span className="cm__flip">
             <span className="cm__body">
-              <PenguinSprite size={spriteW} asleep={asleep} eyes={eyes} eyeShift={shownEyeShift * facing} props={props} action={pose} still={still} pet={pet} look={look} />
+              <PenguinSprite size={spriteW} asleep={asleep} eyes={eyes} eyeShift={shownEyeShift * facing} props={props} action={pos.gait && pose === "sit" ? pos.gait : pose} still={still} pet={pet} look={look} rest={rest} />
             </span>
           </span>
         </span>

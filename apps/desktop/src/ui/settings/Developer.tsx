@@ -8,6 +8,7 @@ import { errorKind } from "../../platform";
 import { useApp, useAsync } from "../context";
 import { MemoryInspector } from "./MemoryInspector";
 import { CardDisclosure, CardNote } from "./parts";
+import { Loading } from "../Loading";
 
 function uptime(s: number): string {
   const m = Math.floor(s / 60);
@@ -57,7 +58,7 @@ export function DeveloperSection() {
         }
       >
         {status.error ? <CardNote>{describe(status.error)}</CardNote> : null}
-        {!s && !status.error && <CardNote>{t("common.loading")}</CardNote>}
+        {!s && !status.error && <CardNote><Loading /></CardNote>}
         {s && (
           <div className="usage-cards dev-tiles">
             <div className="usage-card">
@@ -112,7 +113,7 @@ export function DeveloperSection() {
 
       <SettingsGroup title={t("developer.problems")}>
         {problems.error ? <CardNote>{describe(problems.error)}</CardNote> : null}
-        {!problems.data && !problems.error && <CardNote>{t("common.loading")}</CardNote>}
+        {!problems.data && !problems.error && <CardNote><Loading /></CardNote>}
         {problems.data?.problems.length === 0 && <CardNote>{t("developer.noProblems")}</CardNote>}
         {problems.data?.problems.map((p, i) => (
           <SettingRow key={i} label={p.message} description={[p.key, p.source].filter(Boolean).join(" · ") || undefined}>

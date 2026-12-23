@@ -8,6 +8,7 @@ import { t } from "../../i18n";
 import { errorKind } from "../../platform";
 import { useApp, useAsync } from "../context";
 import { CardNote } from "./parts";
+import { Loading } from "../Loading";
 
 type Filter = "all" | "prompt" | "pinned" | "stale";
 
@@ -59,7 +60,7 @@ export function MemoryInspector() {
         {p && !p.allowed && <Banner tone="warning">{t("developer.memory.blocked")}</Banner>}
         {p && p.allowed && p.state === "paused" && <Banner tone="warning">{t("developer.memory.paused")}</Banner>}
         {preview.error ? <CardNote>{describe(preview.error)}</CardNote> : null}
-        {!p && !preview.error && <CardNote>{t("common.loading")}</CardNote>}
+        {!p && !preview.error && <CardNote><Loading /></CardNote>}
         {p?.scopes.flatMap((s) => [
           <SettingRow key={`${s.scope}-row`} label={scopeName(s.scope)} description={t("developer.memory.scopeStats", { included: s.included.length, total: s.total, stale: s.stale })}>
             <div className="dev-meter">
@@ -89,7 +90,7 @@ export function MemoryInspector() {
         }
       >
         {list.error ? <CardNote>{describe(list.error)}</CardNote> : null}
-        {!list.data && !list.error && <CardNote>{t("common.loading")}</CardNote>}
+        {!list.data && !list.error && <CardNote><Loading /></CardNote>}
         {list.data && !shown.length && <CardNote>{all.length ? t("developer.memory.noneMatch") : t("memory.empty")}</CardNote>}
         {shown.length > 0 && <MemoryTable items={shown} scopeName={scopeName} inIndex={inIndex} onCopy={copy} />}
       </SettingsGroup>

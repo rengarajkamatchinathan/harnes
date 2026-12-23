@@ -1,6 +1,7 @@
 // Docs editor: Markdown source with a formatting toolbar beside a live preview (the same
 // renderer as chat). Write, Split or Preview; Ctrl/Cmd+B and +I format the selection.
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useDeferredValue, useRef, useState, type KeyboardEvent } from "react";
+import type { EditOpts } from "./useArtifactDoc";
 import { Icon, IconButton, Segmented, type IconName } from "@genie/ui";
 import { t } from "../../i18n";
 import { MarkdownText } from "../chat/Markdown";
@@ -84,20 +85,43 @@ const TOOLS: ({ k: FormatKind; icon?: IconName; label: string; text?: string } |
   { k: "rule", label: "Divider", text: "—" },
 ];
 
-export function DocEditor({ content, onChange, readOnly, compact }: { content: string; onChange: (c: string) => void; readOnly: boolean; compact?: boolean }) {
+/**
+ * `readOnly` with `busy`: Genie is editing — the layout stays as it is (no jump to preview, the
+ * caret and scroll stay put), the source is just not editable until it is done. `readOnly`
+ * alone (an older version, still loading) shows the preview.
+ */
+export function DocEditor({ content, onChange, readOnly, busy, onUndo, onRedo, compact }: { content: string; onChange: (c: string, o?: EditOpts) => void; readOnly: boolean; busy?: boolean; onUndo?: () => void; onRedo?: () => void; compact?: boolean }) {
   const [mode, setMode] = useState<DocMode>(compact ? "preview" : "split");
   const area = useRef<HTMLTextAreaElement>(null);
+  // The preview may lag a keystroke behind: typing never waits for Markdown to re-render.
+  const preview = useDeferredValue(content);
+  // Esc, then Tab: leave the editor (Tab alone indents).
+  const tabOut = useRef(false);
+  const viewOnly = readOnly && !busy;
   const apply = (k: FormatKind) => {
     const el = area.current;
     if (!el || readOnly) return;
     const r = format(k, content, el.selectionStart, el.selectionEnd);
-    onChange(r.text);
+    onChange(r.text, { checkpoint: true });
     requestAnimationFrame(() => {
       el.focus();
       el.setSelectionRange(r.a, r.b);
     });
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Undo/redo go through the document's history, so toolbar formatting undoes as well.
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key.toLowerCase() === "z" || (e.key.toLowerCase() === "y" && !e.shiftKey))) {
+      e.preventDefault();
+      if (e.key.toLowerCase() === "z" && !e.shiftKey) onUndo?.();
+      else onRedo?.();
+      return;
+    }
+    if (e.key === "Escape") {
+      tabOut.current = true;
+      return;
+    }
+    const leaving = tabOut.current;
+    tabOut.current = false;
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
       const k = e.key.toLowerCase() === "b" ? "bold" : e.key.toLowerCase() === "i" ? "italic" : e.key.toLowerCase() === "k" ? "link" : null;
       if (k) {
@@ -105,8 +129,8 @@ export function DocEditor({ content, onChange, readOnly, compact }: { content: s
         apply(k);
       }
     }
-    // Tab indents list items instead of leaving the editor.
-    if (e.key === "Tab" && !readOnly) {
+    // Tab indents list items instead of leaving the editor (Esc first, then Tab, leaves).
+    if (e.key === "Tab" && !readOnly && !leaving) {
       e.preventDefault();
       const el = e.currentTarget;
       const { selectionStart: a, selectionEnd: b } = el;
@@ -115,33 +139,33 @@ export function DocEditor({ content, onChange, readOnly, compact }: { content: s
         const line = content.slice(start);
         const n = line.startsWith("  ") ? 2 : line.startsWith(" ") ? 1 : 0;
         if (!n) return;
-        onChange(content.slice(0, start) + content.slice(start + n));
+        onChange(content.slice(0, start) + content.slice(start + n), { checkpoint: true });
         requestAnimationFrame(() => el.setSelectionRange(Math.max(start, a - n), Math.max(start, b - n)));
       } else {
-        onChange(content.slice(0, start) + "  " + content.slice(start));
+        onChange(content.slice(0, start) + "  " + content.slice(start), { checkpoint: true });
         requestAnimationFrame(() => el.setSelectionRange(a + 2, b + 2));
       }
     }
   };
-  const showSource = mode !== "preview" && !readOnly;
-  const showPreview = mode !== "write" || readOnly;
+  const showSource = mode !== "preview" && !viewOnly;
+  const showPreview = mode !== "write" || viewOnly;
   return (
-    <div className={`doced doced--${readOnly ? "preview" : mode}`}>
+    <div className={`doced doced--${viewOnly ? "preview" : mode} ${busy ? "is-busy" : ""}`}>
       <div className="doced__bar" role="toolbar" aria-label={t("ws.format")}>
         {showSource &&
           TOOLS.map((tool, i) =>
             tool === null ? (
               <span key={i} className="doced__sep" aria-hidden />
             ) : tool.icon ? (
-              <IconButton key={tool.k} icon={tool.icon} size="sm" label={tool.label} onClick={() => apply(tool.k)} />
+              <IconButton key={tool.k} icon={tool.icon} size="sm" label={tool.label} disabled={readOnly} onClick={() => apply(tool.k)} />
             ) : (
-              <button key={tool.k} className={`doced__tool doced__tool--${tool.k}`} title={tool.label} aria-label={tool.label} onClick={() => apply(tool.k)}>
+              <button key={tool.k} className={`doced__tool doced__tool--${tool.k}`} title={tool.label} aria-label={tool.label} disabled={readOnly} onClick={() => apply(tool.k)}>
                 {tool.text}
               </button>
             ),
           )}
         <span className="grow" />
-        {readOnly ? (
+        {viewOnly ? (
           <span className="muted doced__ro">
             <Icon name="lock" size={12} /> {t("ws.readOnly")}
           </span>
@@ -167,13 +191,15 @@ export function DocEditor({ content, onChange, readOnly, compact }: { content: s
             spellCheck
             placeholder={t("ws.docPlaceholder")}
             aria-label={t("ws.docSource")}
+            readOnly={readOnly}
+            title={busy ? t("ws.genieEditingOverlay") : undefined}
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={onKey}
           />
         )}
         {showPreview && (
           <div className="doced__preview">
-            <article className="doced__page">{content.trim() ? <MarkdownText text={content} /> : <p className="muted">{t("ws.docEmpty")}</p>}</article>
+            <article className="doced__page">{preview.trim() ? <MarkdownText text={preview} /> : <p className="muted">{t("ws.docEmpty")}</p>}</article>
           </div>
         )}
       </div>

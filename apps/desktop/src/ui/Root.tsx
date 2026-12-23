@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { layoutFor, ShellContext, useWindowWidth, workspaceLayout, type ShellState } from "./shell";
 import { applyAppearance, Banner, Button, Card, Dialog, Icon, Input } from "@genie/ui";
 import { GenieMark } from "./GenieMark";
@@ -21,6 +21,12 @@ import { CodeProjectPage } from "./code/CodeProjectPage";
 import { EnvironmentDialogs } from "./code/Environments";
 import { MASCOT_KEY, toggledMascot } from "./code/mascots";
 import { HandoffView, useHandoffImport } from "./Handoff";
+import { isTypingTarget, prefersReducedMotion } from "./keys";
+import { ConfirmHost } from "./confirm";
+
+/** Sidebar slide; app.css uses the same duration and curve for the sidebar itself. */
+const SIDEBAR_MS = 200;
+const SIDEBAR_EASE = "cubic-bezier(0.2, 0, 0, 1)";
 
 export function Root() {
   const app = useApp();
@@ -169,7 +175,8 @@ function Shell() {
   const detailsShown = dock.detailsShown && !workspace;
   const panelPill = !workspace && ui.view !== "project" && ui.view !== "handoff" && ui.view !== "artifacts" && ui.view !== "connectors" && ui.panelOpen && ui.panelMinimized;
   const pillTab = activeTab(ui);
-  const { narrow, overlay, panelWidth, panelMax, sidebarMax } = layoutFor(width, { sidebarWidth: ui.sidebarWidth, panelOpen: panelShown, panelWidth: ui.panelWidth, detailsOpen: detailsShown });
+  // A collapsed sidebar takes no room, so it must not shrink the panel or force the drawer layout.
+  const { narrow, overlay, panelWidth, panelMax, sidebarMax } = layoutFor(width, { sidebarWidth: ui.sidebarCollapsed ? 0 : ui.sidebarWidth, panelOpen: panelShown, panelWidth: ui.panelWidth, detailsOpen: detailsShown });
   const [drawerOpen, setDrawer] = useState(false);
   // The drawer is transient: it closes when the layout widens or the user goes somewhere.
   useEffect(() => {
@@ -182,6 +189,62 @@ function Shell() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [drawerOpen]);
+  // The drawer takes focus when it opens and hands it back when it closes (unless the user has
+  // moved on, e.g. a chat opened and focused its composer).
+  const drawerReturn = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (drawerOpen) {
+      drawerReturn.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const f = requestAnimationFrame(() => document.querySelector<HTMLElement>(".sidebar .nav-row")?.focus({ preventScroll: true }));
+      return () => cancelAnimationFrame(f);
+    }
+    const back = drawerReturn.current;
+    drawerReturn.current = null;
+    const active = document.activeElement;
+    if (back?.isConnected && (!active || active === document.body || active.closest(".sidebar"))) back.focus({ preventScroll: true });
+  }, [drawerOpen]);
+  const toggleSidebar = useCallback(() => {
+    if (overlay) setDrawer((o) => !o);
+    else app.setUi({ sidebarCollapsed: !app.ui.sidebarCollapsed });
+  }, [app, overlay]);
+  // Collapse/expand without re-laying out the window on every frame: the grid takes its final
+  // columns at once, then the main column slides from where it was (FLIP) while the sidebar
+  // slides by transform (app.css). Page headers keep their own toggle until the sidebar's has
+  // slid in, so the button under the pointer is always there.
+  const mainRef = useRef<HTMLElement>(null);
+  const [expanding, setExpanding] = useState(false);
+  const wasCollapsed = useRef(ui.sidebarCollapsed);
+  useLayoutEffect(() => {
+    const was = wasCollapsed.current;
+    wasCollapsed.current = ui.sidebarCollapsed;
+    const main = mainRef.current;
+    if (was === ui.sidebarCollapsed || overlay || !main || typeof main.animate !== "function" || prefersReducedMotion()) return;
+    const by = ui.sidebarCollapsed ? ui.sidebarWidth : -ui.sidebarWidth;
+    const anim = main.animate([{ transform: `translateX(${by}px)` }, { transform: "translateX(0)" }], { duration: SIDEBAR_MS, easing: SIDEBAR_EASE });
+    if (ui.sidebarCollapsed) return;
+    setExpanding(true);
+    const done = () => setExpanding(false);
+    anim.finished.then(done, done);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ui.sidebarCollapsed]);
+  // Back/forward: Alt+←/→ and the mouse's back/forward buttons, like a browser.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.defaultPrevented || isTypingTarget(e.target)) return;
+      if (e.key === "ArrowLeft" && app.canGoBack) (e.preventDefault(), app.goBack());
+      else if (e.key === "ArrowRight" && app.canGoForward) (e.preventDefault(), app.goForward());
+    };
+    const onMouse = (e: MouseEvent) => {
+      if (e.button === 3 && app.canGoBack) (e.preventDefault(), app.goBack());
+      else if (e.button === 4 && app.canGoForward) (e.preventDefault(), app.goForward());
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mouseup", onMouse);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mouseup", onMouse);
+    };
+  }, [app]);
   // Panel-tab shortcuts: Cmd/Ctrl+Shift+B shows or hides the Browser tab (t47); Code adds Changes, Files, Terminal, Side chat (⌘;).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -212,7 +275,8 @@ function Shell() {
   // Settings covers the whole window; what is underneath must not take focus or clicks.
   const settingsOpen = ui.view === "settings";
   const sidebarHidden = overlay ? !drawerOpen : ui.sidebarCollapsed;
-  const shell = useMemo<ShellState>(() => ({ width, overlay, narrow, drawerOpen, setDrawer, sidebarHidden, panelWidth, panelMax, sidebarMax }), [width, overlay, narrow, drawerOpen, sidebarHidden, panelWidth, panelMax, sidebarMax]);
+  const headerControls = sidebarHidden || (expanding && !overlay);
+  const shell = useMemo<ShellState>(() => ({ overlay, narrow, drawerOpen, setDrawer, sidebarHidden, headerControls, toggleSidebar, panelWidth, panelMax, sidebarMax }), [overlay, narrow, drawerOpen, sidebarHidden, headerControls, toggleSidebar, panelWidth, panelMax, sidebarMax]);
   const panelExpanded = panelShown && !!ui.panelMaxed && openTabs(ui).includes(ui.panelMaxed);
   const split = (panelShown || detailsShown) && !narrow && !panelExpanded;
   const dockW = [panelShown && "var(--panel-w)", detailsShown && "300px"].filter(Boolean).join(" + ") || "0px";
@@ -224,7 +288,7 @@ function Shell() {
         <Sidebar hidden={sidebarHidden} />
       </div>
       {overlay && <div className="drawer-scrim" aria-hidden onClick={() => setDrawer(false)} />}
-      <main className="main" inert={settingsOpen}>
+      <main className="main" ref={mainRef} inert={settingsOpen}>
         {status.state === "reconnecting" && (
           <div className="top-banner">
             <Banner tone="warning" icon="refresh">
@@ -305,6 +369,7 @@ function Shell() {
       </Dialog>
       {ui.view === "settings" && <SettingsPage />}
       <EnvironmentDialogs />
+      <ConfirmHost />
       <Toasts />
       {handoffImport.input}
     </div>
@@ -326,6 +391,11 @@ function Toasts() {
           {toast.link && (
             <Button size="sm" onClick={() => (app.openDeepLink(toast.link!), app.dismissToast(toast.id))}>
               {t("common.open")}
+            </Button>
+          )}
+          {toast.action && (
+            <Button size="sm" onClick={() => (toast.action!.run(), app.dismissToast(toast.id))}>
+              {toast.action.label}
             </Button>
           )}
           <Button size="sm" variant="ghost" onClick={() => app.dismissToast(toast.id)} aria-label={t("common.close")}>

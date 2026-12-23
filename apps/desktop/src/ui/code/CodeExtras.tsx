@@ -6,6 +6,7 @@ import { Badge, Button, Dialog, Icon, Menu, Segmented } from "@genie/ui";
 import { t } from "../../i18n";
 import type { MessageView } from "../../state/sessionModel";
 import { useApp } from "../context";
+import { copyText } from "../copy";
 
 export function RewindDialog({ sessionId, message, onClose, onDone }: { sessionId: string; message: MessageView; onClose: () => void; onDone: () => void }) {
   const app = useApp();
@@ -87,6 +88,7 @@ export function WorktreeFooter({ sessionId }: { sessionId: string }) {
   }, [app, sessionId]);
   if (!branch?.startsWith("genie/")) return null;
   const finish = async (action: WorktreeAction) => {
+    if (action === "merge" && !(await app.confirm({ title: t("code.finish.mergeTitle"), body: t("code.finish.mergeBody"), action: t("code.finish.merge"), danger: false }))) return;
     setBusy(true);
     try {
       const r = await app.client.worktree.finish({ session_id: sessionId, action });
@@ -153,7 +155,7 @@ export function WorktreeFooter({ sessionId }: { sessionId: string }) {
           onClose={() => setPr(null)}
           footer={
             <>
-              <Button onClick={() => void navigator.clipboard?.writeText(pr.split("\n").filter((l) => l.startsWith("  ")).map((l) => l.trim()).join("\n"))}>{t("code.finish.copyCommands")}</Button>
+              <Button onClick={() => void copyText(app, pr.split("\n").filter((l) => l.startsWith("  ")).map((l) => l.trim()).join("\n"))}>{t("code.finish.copyCommands")}</Button>
               <Button variant="primary" onClick={() => setPr(null)}>
                 {t("common.close")}
               </Button>

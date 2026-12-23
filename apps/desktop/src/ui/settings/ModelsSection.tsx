@@ -13,7 +13,10 @@ export function ModelsSection() {
   const [q, setQ] = useState("");
   const [locked, setLocked] = useState(false);
   const models = app.chatReadyModels;
-  const hidden = app.hiddenModels;
+  // Toggles show at once and build on each other: quick successive toggles each start from the
+  // previous one's result, not from the list the engine last reported (which lost the first).
+  const [optimistic, setOptimistic] = useState<Set<string> | null>(null);
+  const hidden = optimistic ?? app.hiddenModels;
 
   useEffect(() => {
     const load = () =>
@@ -26,11 +29,17 @@ export function ModelsSection() {
   }, [app]);
 
   const fail = (e: unknown) => app.toast({ title: errorKind(e) === "locked" ? t("permissions.managed") : app.describeError(e), tone: "danger" });
-  const save = (next: Set<string>) =>
+  const save = (next: Set<string>) => {
+    setOptimistic(next);
     void app.client.config
       .set({ key: "hiddenModels", value: [...next].sort(), scope: "user", cwd: null })
       .then(() => app.refreshLists())
-      .catch(fail);
+      .then(
+        // Settled: the engine's list is current again, unless another toggle came after.
+        () => setOptimistic((cur) => (cur === next ? null : cur)),
+        (e) => (setOptimistic(null), fail(e)),
+      );
+  };
   const toggle = (id: string, on: boolean) => {
     const next = new Set(hidden);
     if (on) next.delete(id);

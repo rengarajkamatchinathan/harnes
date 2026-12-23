@@ -1,6 +1,6 @@
 // Artifacts gallery: every artifact across chats, newest first, as live preview cards or a
 // list. Clicking one opens its chat with that artifact in the Artifact panel.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ArtifactCard } from "@genie/protocol";
 import { Icon, IconButton } from "@genie/ui";
 import { t, type MsgKey } from "../i18n";
@@ -81,8 +81,8 @@ export function ArtifactsPage() {
 
   return (
     <div className="chat">
-      <header className={`chat__header ${shell.sidebarHidden ? "chat__header--collapsed" : ""}`} data-tauri-drag-region>
-        {shell.sidebarHidden && <TitlebarControls />}
+      <header className={`chat__header ${shell.headerControls ? "chat__header--collapsed" : ""}`} data-tauri-drag-region>
+        {shell.headerControls && <TitlebarControls />}
       </header>
       <div className="page">
         <div className="page__inner artifacts m-view--fade">
@@ -299,7 +299,8 @@ function MakeNew({ app }: { app: App }) {
 
 /** The top-left of a sheet's grid, for its card. */
 function SheetThumb({ content }: { content: string }) {
-  const book = parseWorkbook(content);
+  // Parsed once per content, not on every render of the gallery.
+  const book = useMemo(() => parseWorkbook(content), [content]);
   if (typeof book === "string") return null;
   const cells = book.sheets[0].cells;
   const rows = 8;

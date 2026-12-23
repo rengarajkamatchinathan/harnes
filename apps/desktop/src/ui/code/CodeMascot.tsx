@@ -1,4 +1,4 @@
-// The coder penguin: a charcoal penguin in orange studio headphones on a hoverboard, drawn as
+// The coder penguin: a charcoal penguin (studio headphones and hoverboard from its wardrobe), drawn as
 // one shaded SVG. `PenguinSprite` draws it with eye states, pixel props and an `action` (a
 // fidget, reaction or pose animated in app.css); `CodeMascot` is the one on the empty Code page,
 // which rests on its board, blinks and dozes, and hands its screen position to the session's mascot so it can
@@ -8,6 +8,7 @@ import { GenieMark } from "../GenieMark";
 import { useApp } from "../context";
 import { ANCHORS, isPet, NO_MASCOT, PALETTE, PENGUIN, PENGUIN_BOX, placeProp, PROPS, type PropId } from "./mascots";
 import { BOX, canUseWebGL, CANVAS_OFFSET, CANVAS_SCALE, mountPenguin, type Penguin3D } from "./penguin3d";
+import type { RestPose } from "./restPoses";
 import { DEFAULT_LOOK, lookFor, type PetLook } from "./wardrobe";
 
 interface Layer {
@@ -60,9 +61,12 @@ export interface SpriteProps {
   /** What it is doing right now (a fidget, a reaction, a pose): penguin3d.ts poses it in 3D;
    *  in the flat fallback app.css `.pg--a-<action>` animates it. */
   action?: string;
-  /** Which pet, and what it wears (the 3D pet only; the flat one just drops seasonal hats under a hat). */
+  /** Which pet, and what it wears (the flat one shows only the headphones and the board, and drops
+   *  seasonal hats under a hat). */
   pet?: string;
   look?: PetLook;
+  /** Its resting pose (the 3D pet only; the flat one always rests plainly). */
+  rest?: RestPose;
 }
 
 /** The pet shown in Code (or the last one, while hidden) and the look saved for it. */
@@ -123,7 +127,9 @@ function Eyes({ uid, eyes, asleep, shift }: { uid: string; eyes: EyeState; aslee
 
 /** The flat penguin, used where WebGL is not available. The <svg> overflows its box so flames,
  *  hats and bubbles can stick out. */
-export function PenguinSvg({ size = 72, asleep = false, eyeShift = 0, eyes = "open", props = [], vibe = false, action }: SpriteProps) {
+export function PenguinSvg({ size = 72, asleep = false, eyeShift = 0, eyes = "open", props = [], vibe = false, action, look = DEFAULT_LOOK }: SpriteProps) {
+  const phones = look.ears === "headphones";
+  const board = look.board !== "none";
   // Gradient and filter ids must be unique per sprite (several can be on screen at once).
   const uid = `pg${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const ref = (name: string) => `url(#${uid}-${name})`;
@@ -152,29 +158,34 @@ export function PenguinSvg({ size = 72, asleep = false, eyeShift = 0, eyes = "op
     );
   const span = ANCHORS.size * PENGUIN_BOX.cell;
   return (
-    <span className={["pg", "pg--svg", asleep ? "pg--asleep" : "", (vibe || action === "vibe") && !asleep ? "pg--vibe" : "", action ? `pg--a-${action}` : ""].filter(Boolean).join(" ")} aria-hidden>
+    <span className={["pg", "pg--svg", board ? "" : "pg--grounded", asleep ? "pg--asleep" : "", (vibe || action === "vibe") && !asleep ? "pg--vibe" : "", action ? `pg--a-${action}` : ""].filter(Boolean).join(" ")} aria-hidden>
       <svg width={size} height={size} viewBox={`${PENGUIN_BOX.x} ${PENGUIN_BOX.y} ${span} ${span}`}>
         <defs>
           <radialGradient id={`${uid}-body`} cx="32%" cy="24%" r="80%">
-            <stop offset="0" stopColor="#80808F" />
-            <stop offset=".35" stopColor="#3C3C47" />
-            <stop offset=".75" stopColor="#22222A" />
-            <stop offset="1" stopColor="#101014" />
+            <stop offset="0" stopColor="#5E6577" />
+            <stop offset=".35" stopColor="#2A2F3B" />
+            <stop offset=".75" stopColor="#181B23" />
+            <stop offset="1" stopColor="#0B0C10" />
           </radialGradient>
           <radialGradient id={`${uid}-belly`} cx="42%" cy="28%" r="80%">
             <stop offset="0" stopColor="#FFFFFF" />
-            <stop offset=".55" stopColor="#F6F1EA" />
-            <stop offset=".85" stopColor="#E2D6C8" />
-            <stop offset="1" stopColor="#BFAF9E" />
+            <stop offset=".55" stopColor="#F2F1EC" />
+            <stop offset=".85" stopColor="#D8D9DE" />
+            <stop offset="1" stopColor="#AEB0B8" />
           </radialGradient>
           <radialGradient id={`${uid}-bounce`} cx="55%" cy="100%" r="60%">
             <stop offset="0" stopColor="#FF8A3C" stopOpacity=".75" />
             <stop offset="1" stopColor="#FF8A3C" stopOpacity="0" />
           </radialGradient>
           <radialGradient id={`${uid}-beak`} cx="35%" cy="25%" r="85%">
-            <stop offset="0" stopColor="#FFD58C" />
-            <stop offset=".6" stopColor="#F2992E" />
-            <stop offset="1" stopColor="#C0620E" />
+            <stop offset="0" stopColor="#55525B" />
+            <stop offset=".6" stopColor="#1D1C20" />
+            <stop offset="1" stopColor="#0C0B0E" />
+          </radialGradient>
+          <radialGradient id={`${uid}-feet`} cx="35%" cy="25%" r="85%">
+            <stop offset="0" stopColor="#F4C4BC" />
+            <stop offset=".6" stopColor="#D79A92" />
+            <stop offset="1" stopColor="#A86F68" />
           </radialGradient>
           <radialGradient id={`${uid}-iris`} cx="40%" cy="35%" r="70%">
             <stop offset="0" stopColor="#5A3E2A" />
@@ -226,6 +237,8 @@ export function PenguinSvg({ size = 72, asleep = false, eyeShift = 0, eyes = "op
         </defs>
         <g className="pg__rig">
           <g className="pg__bank">
+            {board && (
+              <>
             {/* Thrusters: flames and sparks under the pads. */}
             <g className="pg__flame">
               <path d="M114 366 L142 366 L128 414 Z" fill={ref("flame")} filter={ref("soft")} />
@@ -250,6 +263,8 @@ export function PenguinSvg({ size = 72, asleep = false, eyeShift = 0, eyes = "op
             <ellipse cx={200} cy={332} rx={126} ry={20} fill="#26262C" />
             <ellipse cx={200} cy={332} rx={126} ry={20} fill="#26262C" filter={ref("grain")} opacity={0.5} />
             <ellipse cx={200} cy={328} rx={74} ry={11} fill="#000000" opacity={0.45} filter={ref("soft")} />
+              </>
+            )}
             <g className="pg__peng">
               {/* Flippers behind the body: one taps along, one waves. */}
               <g className="pg__drum">
@@ -263,12 +278,12 @@ export function PenguinSvg({ size = 72, asleep = false, eyeShift = 0, eyes = "op
               {/* Light: board glow from below and right, cool fill from the left, belly. */}
               <g clipPath={ref("clip")}>
                 <rect x={100} y={88} width={200} height={240} fill="#FFFFFF" filter={ref("grain")} opacity={0.12} />
-                <ellipse cx={290} cy={250} rx={34} ry={110} fill="#FF8A3C" opacity={0.3} filter={ref("blur")} />
+                {board && <ellipse cx={290} cy={250} rx={34} ry={110} fill="#FF8A3C" opacity={0.3} filter={ref("blur")} />}
                 <ellipse cx={104} cy={210} rx={16} ry={90} fill="#8FA8FF" opacity={0.22} filter={ref("blur")} />
                 <path d={BELLY} fill={ref("belly")} />
-                <path d={BELLY} fill={ref("bounce")} />
+                {board && <path d={BELLY} fill={ref("bounce")} />}
                 <ellipse cx={200} cy={148} rx={70} ry={16} fill="#000000" opacity={0.18} filter={ref("soft")} />
-                <ellipse cx={200} cy={330} rx={120} ry={22} fill="#FF8A3C" opacity={0.45} filter={ref("blur")} />
+                {board && <ellipse cx={200} cy={330} rx={120} ry={22} fill="#FF8A3C" opacity={0.45} filter={ref("blur")} />}
               </g>
               <ellipse cx={158} cy={122} rx={24} ry={11} transform="rotate(-30 158 122)" fill="#FFFFFF" opacity={0.22} filter={ref("soft")} />
               {/* Front flippers, shown only for poses that need one across the body. */}
@@ -282,15 +297,15 @@ export function PenguinSvg({ size = 72, asleep = false, eyeShift = 0, eyes = "op
               </g>
               <g className="pg__nod">
                 <Eyes uid={uid} eyes={eyes} asleep={asleep} shift={shift} />
-                <ellipse cx={154} cy={210} rx={11} ry={6} fill="#F49BB0" opacity={0.55} filter={ref("soft")} />
-                <ellipse cx={246} cy={210} rx={11} ry={6} fill="#F49BB0" opacity={0.55} filter={ref("soft")} />
                 <ellipse className="pg__mouth" cx={200} cy={214} rx={9} ry={7} fill="#3A1408" />
                 <g className="pg__jaw">
-                  <path d="M190 206 Q200 216 210 206 Q205 219 200 220 Q195 219 190 206 Z" fill="#A9520C" />
+                  <path d="M190 206 Q200 216 210 206 Q205 219 200 220 Q195 219 190 206 Z" fill="#A2482A" />
                 </g>
                 <path d="M184 198 Q200 186 216 198 Q208 211 200 213 Q192 211 184 198 Z" fill={ref("beak")} />
-                <ellipse cx={194} cy={195} rx={6} ry={2.5} fill="#FFFFFF" opacity={0.55} />
+                <ellipse cx={194} cy={195} rx={6} ry={2.5} fill="#FFFFFF" opacity={0.3} />
                 {/* Headphones: band, sliders, cushions, cups, LED. */}
+                {phones && (
+                  <>
                 <path d="M117 168 C110 58 290 58 283 168" fill="none" stroke={ref("band")} strokeWidth={13} strokeLinecap="round" />
                 <path d="M126 140 C128 80 272 80 274 140" fill="none" stroke="#FFFFFF" strokeOpacity={0.22} strokeWidth={2.5} />
                 <rect x={112} y={128} width={12} height={24} rx={4} fill="#9A9AA6" />
@@ -304,14 +319,16 @@ export function PenguinSvg({ size = 72, asleep = false, eyeShift = 0, eyes = "op
                 <ellipse cx={106} cy={160} rx={4} ry={8} fill="#FFFFFF" opacity={0.45} />
                 <ellipse cx={278} cy={160} rx={4} ry={8} fill="#FFFFFF" opacity={0.45} />
                 <circle className="pg__led" cx={296} cy={198} r={3} fill={GLOW} />
+                  </>
+                )}
               </g>
-              <ellipse cx={174} cy={324} rx={23} ry={9} fill={ref("beak")} />
-              <ellipse cx={226} cy={324} rx={23} ry={9} fill={ref("beak")} />
-              <path d="M166 322 L164 330 M176 321 L176 331 M234 322 L236 330 M224 321 L224 331" stroke="#A9520C" strokeWidth={1.6} strokeLinecap="round" opacity={0.7} />
+              <ellipse cx={174} cy={324} rx={23} ry={9} fill={ref("feet")} />
+              <ellipse cx={226} cy={324} rx={23} ry={9} fill={ref("feet")} />
+              <path d="M166 322 L164 330 M176 321 L176 331 M234 322 L236 330 M224 321 L224 331" stroke="#A86F68" strokeWidth={1.6} strokeLinecap="round" opacity={0.7} />
             </g>
             {propGroup(rest)}
             {propGroup(front)}
-            {/* Music notes drift up from the headphones while it vibes. */}
+            {/* Music notes drift up while it vibes. */}
             <g className="pg__notes" fill="#E8641E" stroke="#E8641E" strokeWidth={3} strokeLinecap="round">
               <g transform="translate(312 140)">
                 <g className="pg__note">
@@ -364,7 +381,7 @@ function PropLayer({ ids }: { ids: PropId[] }) {
   );
 }
 
-function Penguin3DView({ size = 72, asleep = false, eyeShift = 0, eyes = "open", props = [], vibe = false, action, still = false, pet = PENGUIN, look = DEFAULT_LOOK, onFail }: SpriteProps & { onFail: () => void }) {
+function Penguin3DView({ size = 72, asleep = false, eyeShift = 0, eyes = "open", props = [], vibe = false, action, still = false, pet = PENGUIN, look = DEFAULT_LOOK, rest, onFail }: SpriteProps & { onFail: () => void }) {
   const hostRef = useRef<HTMLSpanElement>(null);
   const overlayRef = useRef<SVGSVGElement>(null);
   const engine = useRef<Penguin3D | null>(null);
@@ -395,8 +412,8 @@ function Penguin3DView({ size = 72, asleep = false, eyeShift = 0, eyes = "open",
   }, []);
   useLayoutEffect(() => engine.current?.setSize(size), [size]);
   useEffect(() => {
-    engine.current?.setState({ action: pose, asleep, eyes, eyeShift, still: still || reduced });
-  }, [pose, asleep, eyes, eyeShift, still, reduced]);
+    engine.current?.setState({ action: pose, asleep, eyes, eyeShift, still: still || reduced, rest });
+  }, [pose, asleep, eyes, eyeShift, still, reduced, rest]);
   useEffect(() => engine.current?.setLook(look, pet), [look, pet]);
 
   const canvasPx = size * CANVAS_SCALE;

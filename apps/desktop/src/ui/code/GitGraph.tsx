@@ -7,6 +7,8 @@ import { useApp } from "../context";
 import { GenieMark } from "../GenieMark";
 import type { CommitLink } from "./commitLinks";
 import { ago, layout, parseLog, type Commit, type Row, type Seg } from "./gitLayout";
+import { copyText } from "../copy";
+import { Loading } from "../Loading";
 
 export interface GitGraphLinks {
   /** Commit hash → the session it was made in. */
@@ -103,7 +105,7 @@ export function GitGraph({ path: folder, onCommits, linked }: { path: string; on
         <IconButton icon="refresh" size="sm" label={t("git.refresh")} onClick={load} disabled={loading} />
       </div>
 
-      {loading && !data && <p className="muted settings-note">{t("common.loading")}</p>}
+      {loading && !data && <Loading className="settings-note" />}
       {error && <p className="muted settings-note">{notRepo ? t("git.notRepo") : t("git.failed", { error })}</p>}
       {data && rows.length === 0 && !error && <p className="muted settings-note">{t("git.noCommits")}</p>}
 
@@ -185,7 +187,7 @@ export function GitGraph({ path: folder, onCommits, linked }: { path: string; on
                         <dt>{t("git.col.commit")}</dt>
                         <dd className="gitgraph__mono">
                           {c.hash}
-                          <IconButton icon="copy" size="sm" label={t("chat.copy")} onClick={() => void navigator.clipboard?.writeText(c.hash)} />
+                          <IconButton icon="copy" size="sm" label={t("chat.copy")} onClick={() => void copyText(app, c.hash)} />
                         </dd>
                       </div>
                       {c.parents.length > 0 && (

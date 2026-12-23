@@ -1,6 +1,6 @@
 // Main column (05 §2.2, §3.2, D54): header (title menu, right-panel buttons), greeting hero or
 // Code folder card when empty, banners, transcript, ask cards, composer with model footer.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Mode, ProjectInfo } from "@genie/protocol";
 import { Banner, Button, Icon, IconButton, Menu, SearchMenu, type IconName, type MenuItem } from "@genie/ui";
 import { t, type MsgKey } from "../../i18n";
@@ -26,6 +26,8 @@ import { Transcript } from "./Transcript";
 import { RewindDialog, WorktreeFooter } from "../code/CodeExtras";
 import { TrustFlow, trustStep, workspaceMissing, type TrustStep } from "../code/NewCodeSession";
 import { EnvironmentMenu, EnvironmentStatus } from "../code/Environments";
+import { copyText } from "../copy";
+import { Loading } from "../Loading";
 
 const MODES: Mode[] = ["default", "accept_edits", "plan", "bypass"];
 
@@ -48,8 +50,8 @@ export function greeting(name: string, now: Date = new Date()): string {
 function Header({ children, right, panels = true }: { children?: ReactNode; right?: ReactNode; panels?: boolean }) {
   const shell = useShell();
   return (
-    <header className={`chat__header ${shell.sidebarHidden ? "chat__header--collapsed" : ""}`} data-tauri-drag-region>
-      {shell.sidebarHidden && <TitlebarControls />}
+    <header className={`chat__header ${shell.headerControls ? "chat__header--collapsed" : ""}`} data-tauri-drag-region>
+      {shell.headerControls && <TitlebarControls />}
       {children}
       <span className="grow" data-tauri-drag-region />
       {right}
@@ -378,19 +380,31 @@ function SessionView({ id }: { id: string }) {
     const h = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(h);
   }, [m.retry]);
-  // Open the artifact panel as soon as an artifact appears (D28).
+  // Open the artifact panel as soon as an artifact appears (D28) — only for a *new* one: what a
+  // chat already had when it was opened (or finished loading) is the baseline, so switching
+  // back to a chat never re-opens a panel the user closed.
+  const seenArtifacts = useRef<number | null>(null);
   useEffect(() => {
-    if (m.artifacts.length && !code) app.setUi({ panelOpen: true, panelTab: "artifact" });
+    if (store.loading) return;
+    const n = m.artifacts.length;
+    const before = seenArtifacts.current;
+    seenArtifacts.current = n;
+    if (before !== null && n > before && !code) app.setUi({ panelOpen: true, panelTab: "artifact" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [m.artifacts.length]);
-  // Show the Browser tab when Genie starts browsing, and whenever it needs the user there
-  // (hand-off, approval) (05 §9).
+  }, [m.artifacts.length, store.loading]);
+  // Show the Browser tab when Genie starts browsing (not for browsing that was already in the
+  // history), and whenever it needs the user there (hand-off, approval) (05 §9).
   const browsing = m.browser.actions.length > 0;
   const browserCtl = m.browser.control?.control;
+  const needsUser = browserCtl === "handoff" || browserCtl === "waiting_for_approval";
+  const wasBrowsing = useRef<boolean | null>(null);
   useEffect(() => {
-    if (browsing || browserCtl === "handoff" || browserCtl === "waiting_for_approval") app.setUi({ panelOpen: true, panelTab: "browser" });
+    if (store.loading) return;
+    const before = wasBrowsing.current;
+    wasBrowsing.current = browsing;
+    if (needsUser || (before === false && browsing)) app.setUi({ panelOpen: true, panelTab: "browser" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [browsing, browserCtl === "handoff" || browserCtl === "waiting_for_approval"]);
+  }, [browsing, needsUser, store.loading]);
 
   const fail = (e: unknown) => app.toast({ title: app.describeError(e), tone: "danger" });
   const exportAs = async (format: "markdown" | "json") => {
@@ -501,7 +515,7 @@ function SessionView({ id }: { id: string }) {
       </div>
 
       {store.loading && !m.messages.length ? (
-        <div className="chat__empty muted">{t("common.loading")}</div>
+        <Loading className="chat__empty" />
       ) : wsKind && !m.messages.length ? (
         <WorkspaceHero kind={wsKind} onIdea={(text) => setSeed({ text, n: (seed?.n ?? 0) + 1 })} />
       ) : (
@@ -574,7 +588,7 @@ function SessionLead({ sessionId, workspace, onError }: { sessionId: string; wor
             label={t("code.folder")}
             items={[
               ...(local ? [{ id: "reveal", label: /Mac/i.test(navigator.platform) ? t("code.revealFolder") : t("code.revealFolderOther"), icon: "folder" as const, onSelect: () => void app.platform.openPath(workspace).catch(onError) }] : []),
-              { id: "copy", label: t("code.copyPath"), icon: "copy", onSelect: () => void navigator.clipboard?.writeText(workspace) },
+              { id: "copy", label: t("code.copyPath"), icon: "copy", onSelect: () => void copyText(app, workspace) },
             ]}
             trigger={(p) => (
               <button className="session-lead__folder" title={workspace} {...p}>

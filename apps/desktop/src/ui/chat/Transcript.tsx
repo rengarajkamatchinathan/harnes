@@ -26,6 +26,7 @@ import { openAgentPane } from "../panel/RightPanel";
 
 export { UsageChip };
 import { type GeneratedImage, headTail, resultText, summarizeTool, toolActivity, toolGroupSummary } from "./toolInfo";
+import { copyText } from "../copy";
 
 /** The question stepper under the latest reply when that reply asks the user several questions. */
 function LastReplyQuestions({ msg, store }: { msg: MessageView; store: SessionStore }) {
@@ -217,7 +218,7 @@ const MessageRow = memo(
     // A `/skill` message is stored with the skill's full text: show `/name` + what was typed.
     const { skills: loadedSkills, rest: text } = msg.role === "user" ? splitSkillBlocks(raw) : { skills: [], rest: raw };
     const sib = siblingInfo(model, msg.id);
-    const copy = () => void navigator.clipboard?.writeText(text);
+    const copy = () => void copyText(app, text);
     const isUser = msg.role === "user";
     const streaming = msg.parts.some((p) => p.streaming);
 
@@ -233,6 +234,7 @@ const MessageRow = memo(
             className="stack edit-box"
             onSubmit={(e) => {
               e.preventDefault();
+              if (!draft.trim() && !loadedSkills.length) return;
               setEditing(false);
               void store.edit(msg, draft, loadedSkills.map((k) => k.name)).catch((err) => app.toast({ title: app.describeError(err), tone: "danger" }));
             }}
@@ -244,7 +246,24 @@ const MessageRow = memo(
                 ))}
               </div>
             )}
-            <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus aria-label={t("chat.edit")} />
+            {/* Same keys as the composer: Enter saves, Shift+Enter is a new line, Esc cancels. Grows with the text. */}
+            <Textarea
+              value={draft}
+              onChange={(e) => (setDraft(e.target.value), autosizeEdit(e.currentTarget))}
+              onFocus={(e) => autosizeEdit(e.currentTarget)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setEditing(false);
+                } else if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }}
+              autoFocus
+              aria-label={t("chat.edit")}
+            />
             <div className="row end">
               <Button onClick={() => setEditing(false)}>{t("chat.cancel")}</Button>
               <Button type="submit" variant="primary" disabled={!draft.trim() && !loadedSkills.length}>
@@ -311,7 +330,7 @@ const MessageRow = memo(
         ) : (
           <div className="msg__actions">
             {sib && (
-              <span className="branch" aria-label={`${sib.index + 1}/${sib.ids.length}`}>
+              <span className="branch is-persistent" aria-label={`${sib.index + 1}/${sib.ids.length}`}>
                 <IconButton icon="chevronLeft" size="sm" label={t("chat.prevBranch")} disabled={sib.index <= 0} onClick={() => void store.switchBranch(sib.ids[sib.index - 1])} />
                 {sib.index + 1}/{sib.ids.length}
                 <IconButton icon="chevronRight" size="sm" label={t("chat.nextBranch")} disabled={sib.index >= sib.ids.length - 1} onClick={() => void store.switchBranch(sib.ids[sib.index + 1])} />
@@ -332,7 +351,7 @@ const MessageRow = memo(
               <IconButton icon="refresh" size="sm" label={t("chat.regenerate")} onClick={() => void store.regenerate(msg.id).catch((e) => app.toast({ title: app.describeError(e), tone: "danger" }))} />
             )}
             {!isUser && turnStats(msg, model) && <UsageChip u={turnStats(msg, model)!} />}
-            {onRewind && isUser && <IconButton icon="refresh" size="sm" label={t("code.rewind")} onClick={() => onRewind(msg)} />}
+            {onRewind && isUser && <IconButton icon="clock" size="sm" label={t("code.rewind")} onClick={() => onRewind(msg)} />}
           </div>
         )}
       </article>
@@ -801,7 +820,7 @@ function ServerCard({ sessionId, name, urlHint }: { sessionId: string; name: str
       : []),
     ...(url
       ? [
-          { id: "copy", label: t("preview.copyUrl"), icon: "copy" as const, separatorBefore: true, onSelect: () => void navigator.clipboard?.writeText(url) },
+          { id: "copy", label: t("preview.copyUrl"), icon: "copy" as const, separatorBefore: true, onSelect: () => void copyText(app, url) },
           { id: "system", label: t("preview.openSystem"), icon: "external" as const, onSelect: () => void app.platform.openExternal(url).catch(() => {}) },
         ]
       : []),
@@ -1083,4 +1102,10 @@ function ToolGroup({ parts, model, busy, compact }: { parts: PartView[]; model: 
 function InlineCode({ text }: { text: string }) {
   const bits = text.split("`");
   return <>{bits.map((b, i) => (i % 2 ? <code key={i}>{b}</code> : b))}</>;
+}
+
+/** Grow the edit box with its text, up to about half the window. */
+function autosizeEdit(ta: HTMLTextAreaElement) {
+  ta.style.height = "auto";
+  ta.style.height = `${Math.min(ta.scrollHeight + 2, Math.max(160, window.innerHeight * 0.5))}px`;
 }

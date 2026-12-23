@@ -124,6 +124,14 @@ describe("idle ladder", () => {
     for (let i = 0; i < 2000; i++) seen.add(pickIdleAction("restless", "lively", null)!);
     for (const a of BIG_ACTIONS) expect(seen.has(a), a).toBe(true);
   });
+  it("skips the headphone and board fidgets when the pet doesn't wear them", () => {
+    const seen = new Set<IdleAction>();
+    for (let i = 0; i < 500; i++) seen.add(pickIdleAction("fidget", "lively", null, Math.random, { ears: "none", board: "none" })!);
+    for (const a of ["headphones", "peer", "polish"] as const) expect(seen.has(a), a).toBe(false);
+    const worn = new Set<IdleAction>();
+    for (let i = 0; i < 500; i++) worn.add(pickIdleAction("fidget", "lively", null, Math.random, { ears: "headphones", board: "teal" })!);
+    for (const a of FIDGETS) expect(worn.has(a), a).toBe(true);
+  });
   it("never repeats the last action", () => {
     let last: IdleAction | null = null;
     for (let i = 0; i < 500; i++) {

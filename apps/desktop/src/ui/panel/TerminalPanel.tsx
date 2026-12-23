@@ -9,6 +9,7 @@ import { t } from "../../i18n";
 import { useEmitter } from "../../state/emitter";
 import { MAX_TERMINALS, type TermInfo } from "../../state/terminals";
 import { useApp, useAppStatic } from "../context";
+import { usePaneState } from "./paneState";
 
 const autoOpened = new Set<string>();
 
@@ -16,7 +17,8 @@ export function TerminalPanel({ sessionId }: { sessionId: string }) {
   const app = useApp();
   useEmitter(app.terminals);
   const list = app.terminals.list(sessionId);
-  const [active, setActive] = useState<string | null>(null);
+  // The selected terminal tab survives closing the pane or switching chats.
+  const [active, setActive] = usePaneState<string | null>(`${sessionId}:terminalActive`, null);
   const [busy, setBusy] = useState(false);
   const current = list.find((x) => x.id === active) ?? list[list.length - 1] ?? null;
   const live = list.filter((x) => !x.exited).length;
@@ -39,7 +41,12 @@ export function TerminalPanel({ sessionId }: { sessionId: string }) {
     void open();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
-  const close = (id: string) => void app.terminals.close(id).catch((e) => app.toast({ title: app.describeError(e), tone: "danger" }));
+  const close = async (id: string) => {
+    const term = list.find((x) => x.id === id);
+    // A running shell may be in the middle of something: ask before killing it.
+    if (term && !term.exited && !(await app.confirm({ title: t("terminal.closeConfirmTitle"), body: t("terminal.closeConfirm", { title: term.title }), action: t("terminal.closeAction") }))) return;
+    await app.terminals.close(id).catch((e) => app.toast({ title: app.describeError(e), tone: "danger" }));
+  };
 
   if (!list.length)
     return (
@@ -68,7 +75,7 @@ export function TerminalPanel({ sessionId }: { sessionId: string }) {
                   <span className="terminal-tab__title">{x.title}</span>
                   {x.exited && <span className="g-sr-only"> · {t("terminal.exitedShort")}</span>}
                 </button>
-                <IconButton className="terminal-tab__close" icon="x" size="sm" tooltip={false} label={t("terminal.close", { title: x.title })} onClick={() => close(x.id)} />
+                <IconButton className="terminal-tab__close" icon="x" size="sm" tooltip={false} label={t("terminal.close", { title: x.title })} onClick={() => void close(x.id)} />
               </span>
             );
           })}

@@ -92,8 +92,8 @@ export function ConnectorsPage() {
 
   return (
     <div className="chat">
-      <header className={`chat__header ${shell.sidebarHidden ? "chat__header--collapsed" : ""}`} data-tauri-drag-region>
-        {shell.sidebarHidden && <TitlebarControls />}
+      <header className={`chat__header ${shell.headerControls ? "chat__header--collapsed" : ""}`} data-tauri-drag-region>
+        {shell.headerControls && <TitlebarControls />}
       </header>
       <div className="page">
         <div className="page__inner connectors">

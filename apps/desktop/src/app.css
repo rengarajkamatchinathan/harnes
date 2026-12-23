@@ -58,24 +58,35 @@ code { font-size: 0.92em; }
  * itself keeps its width inside a clipping slot so its contents slide instead of reflowing.
  * In overlay layout (narrow window, or a wide panel) the slot becomes a drawer over the content.
  */
-.shell { --sb: var(--sidebar-w); display: grid; grid-template-columns: var(--sb) minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); height: 100%; overflow: hidden; transition: grid-template-columns var(--dur-slow) var(--ease-out); }
+/* Collapse/expand never animates the grid (that re-laid out the whole window every frame): the
+   columns change at once, Root slides .main from where it was (FLIP), and the sidebar slides by
+   transform with the same 200 ms curve. */
+.shell { --sb: var(--sidebar-w); --sidebar-slide: 200ms cubic-bezier(0.2, 0, 0, 1); display: grid; grid-template-columns: var(--sb) minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); height: 100%; overflow: hidden; }
 .shell > * { min-height: 0; }
 .shell--collapsed { --sb: 0px; }
 .shell--resizing, .shell--resizing * { transition: none !important; cursor: col-resize !important; user-select: none; }
-.sidebar-slot { position: relative; min-width: 0; height: 100%; overflow: hidden; }
-.sidebar-slot > .sidebar { width: var(--sidebar-w); transition: transform var(--dur-slow) var(--ease-out), opacity var(--dur-base) var(--ease-out); }
-.shell--collapsed .sidebar-slot > .sidebar { transform: translateX(-24px); opacity: 0; }
+.shell--resizing-y, .shell--resizing-y * { cursor: row-resize !important; }
+/* Dragged far enough past its minimum that letting go collapses it. */
+.shell[data-collapse-hint] .sidebar-slot > .sidebar { opacity: 0.45; }
+.sidebar-slot { position: relative; min-width: 0; height: 100%; z-index: 1; }
+.sidebar-slot > .sidebar { width: var(--sidebar-w); transition: transform var(--sidebar-slide), visibility 0s; }
+/* Collapsed: the slot is 0 px wide and the sidebar sits just off the left edge, hidden once it
+   has slid out (visibility flips after the slide). */
+.shell--collapsed .sidebar-slot > .sidebar { transform: translateX(-100%); visibility: hidden; transition: transform var(--sidebar-slide), visibility 0s linear 200ms; }
+/* The docked columns stay above the main column while it slides. */
+.shell:not(.shell--narrow) > .dock { position: relative; z-index: 1; }
 .shell--overlay { grid-template-columns: minmax(0, 1fr) auto; }
 .shell--overlay .sidebar-slot { position: fixed; left: 0; top: 0; bottom: 0; width: min(var(--sidebar-w), 86vw); z-index: var(--z-drawer); overflow: visible; pointer-events: none; }
-.shell--overlay .sidebar-slot > .sidebar { width: 100%; transform: translateX(-100%); opacity: 1; box-shadow: none; pointer-events: auto; border-right: 1px solid var(--border-subtle); }
-.shell--drawer .sidebar-slot > .sidebar { transform: none; box-shadow: 8px 0 32px oklch(0 0 0 / 0.35); }
+.shell--overlay .sidebar-slot > .sidebar { width: 100%; transform: translateX(-100%); visibility: hidden; box-shadow: none; pointer-events: auto; border-right: 1px solid var(--border-subtle); transition: transform var(--sidebar-slide), box-shadow var(--sidebar-slide), visibility 0s linear 200ms; }
+.shell--drawer .sidebar-slot > .sidebar { transform: none; visibility: visible; box-shadow: 8px 0 32px oklch(0 0 0 / 0.35); transition: transform var(--sidebar-slide), box-shadow var(--sidebar-slide), visibility 0s; }
+@media (prefers-reduced-motion: reduce) { .shell { --sidebar-slide: 0ms linear; } }
 .drawer-scrim { position: fixed; inset: 0; z-index: calc(var(--z-drawer) - 1); background: var(--overlay); opacity: 0; pointer-events: none; transition: opacity var(--dur-slow) var(--ease-out); }
 .shell--drawer .drawer-scrim { opacity: 1; pointer-events: auto; }
 .main { position: relative; min-width: 0; display: flex; flex-direction: column; height: 100%; background: var(--bg); }
 .top-banner { padding: var(--space-2) var(--space-4) 0; }
 .titlebar { height: var(--titlebar-h); flex: none; display: flex; align-items: center; padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--traffic-w)); -webkit-user-select: none; user-select: none; }
 .titlebar__controls { display: flex; align-items: center; gap: 2px; flex: none; }
-.titlebar__controls .g-btn { color: var(--text-muted); }
+.titlebar__controls .g-btn { color: var(--text-muted); min-width: 30px; min-height: 30px; }
 .titlebar__controls .g-btn:disabled { opacity: 0.35; }
 /* In the sidebar strip the Chat/Code switch sits at the right edge (Claude Desktop layout). */
 .sidebar .titlebar__controls { flex: 1; min-width: 0; }
@@ -96,9 +107,11 @@ code { font-size: 0.92em; }
 .resize-handle::after { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 1px; background: transparent; transition: background-color var(--dur-fast) var(--ease), width var(--dur-fast) var(--ease), left var(--dur-fast) var(--ease); }
 .resize-handle:hover::after { background: var(--border); transition-delay: 150ms; }
 .resize-handle:focus-visible::after, .resize-handle[data-dragging]::after { left: 3px; width: 3px; background: var(--accent); transition-delay: 0ms; }
-/* The sidebar slot clips too: the handle sits just inside the edge, its line on the border. */
-.sidebar__resize { right: -1px; }
-.sidebar__resize::after, .sidebar__resize:focus-visible::after, .sidebar__resize[data-dragging]::after { left: auto; right: 0; }
+/* The handle straddles the sidebar's border (its line on the border), so most of it sits over
+   the main column rather than on top of the chat list's scrollbar. */
+.sidebar__resize { right: -6px; }
+.sidebar__resize::after { left: 2px; }
+.sidebar__resize:focus-visible::after, .sidebar__resize[data-dragging]::after { left: 1px; }
 /* While a column is dragged: no layout animation, one cursor everywhere, and embedded pages
    (artifacts, previews) can't swallow the pointer. */
 .shell--resizing iframe, .shell--resizing webview, .shell--resizing canvas { pointer-events: none; }
@@ -112,7 +125,17 @@ code { font-size: 0.92em; }
 .sidebar__asks { padding: var(--space-1) 10px; }
 .search { display: flex; align-items: center; gap: var(--space-2); height: var(--control-h); padding: 0 var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-hover); color: var(--text-muted); }
 .search input { flex: 1; border: none; background: none; outline: none; font: inherit; font-size: var(--text-sm); color: var(--text); min-width: 0; }
-.sidebar__list { flex: 1; overflow: auto; padding: 0 var(--space-2) var(--space-3); }
+/* One scroll column for nav rows + chat list (Claude Desktop). Smooth, contained scrolling with
+   a slim overlay-style thumb that only shows while the sidebar is hovered or scrolled. The
+   gutter is reserved so rows never shift when the thumb appears. */
+.sidebar__scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scroll-behavior: smooth; scrollbar-gutter: stable; -webkit-overflow-scrolling: touch; }
+.sidebar__scroll::-webkit-scrollbar { width: 10px; }
+.sidebar__scroll::-webkit-scrollbar-button { display: none; height: 0; }
+.sidebar__scroll::-webkit-scrollbar-track { background: transparent; }
+.sidebar__scroll::-webkit-scrollbar-thumb { background: transparent; border: 3px solid transparent; border-radius: 999px; background-clip: padding-box; transition: background-color var(--dur-base) var(--ease); }
+.sidebar__scroll:hover::-webkit-scrollbar-thumb, .sidebar__scroll:focus-within::-webkit-scrollbar-thumb { background-color: color-mix(in oklch, var(--text) 20%, transparent); }
+.sidebar__scroll::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklch, var(--text) 34%, transparent); }
+.sidebar__list { padding: 0 var(--space-2) var(--space-3); }
 .sidebar__section { margin-top: var(--space-5); }
 .sidebar__heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); height: 28px; padding: 0 2px 0 10px; }
 .sidebar__heading-actions { display: flex; align-items: center; gap: 2px; flex: none; }
@@ -151,7 +174,9 @@ code { font-size: 0.92em; }
 .sidebar__row:hover .sidebar__more, .sidebar__row.is-active .sidebar__more, .sidebar__row:focus-within .sidebar__more, .sidebar__more[aria-expanded="true"] { opacity: 1; }
 .sidebar__empty { padding: var(--space-2) 10px; font-size: var(--text-sm); }
 .sidebar__footer { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2); border-top: 1px solid var(--border-subtle); }
-.sidebar__list { mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 16px), transparent 100%); }
+/* Rows fade out under the footer instead of being cut off; nothing fades at the top, where the
+   nav rows start flush under the title bar. */
+.sidebar__scroll { mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 16px), transparent 100%); }
 .sidebar__footer > .profile { flex: 1; min-width: 0; }
 .sidebar__footer > .g-btn { color: var(--text-muted); }
 .profile { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 var(--space-2); border: none; border-radius: var(--radius-md); background: none; color: var(--text); font: inherit; font-size: var(--text-base); cursor: pointer; text-align: left; transition: background-color var(--dur-fast) var(--ease); }
@@ -374,6 +399,9 @@ code { font-size: 0.92em; }
 .pg--a-polish .pg__drum { animation: pg-polish 2.6s ease-in-out; }
 .pg--a-polish .pg__peng { animation: none; transform: rotate(-5deg); }
 .pg--vibe .pg__nod { animation: pg-nod .6s ease-in-out infinite; }
+.pg--a-preen .pg__nod { animation: pg-preen 2.6s ease-in-out; }
+.pg--a-shake .pg__peng { animation: pg-shake 1.6s ease-out; }
+.pg--a-nod .pg__nod { animation: pg-supnod 1.6s ease-in-out; }
 .pg--vibe .pg__drum { animation: pg-drum .6s ease-in-out infinite; }
 .pg--vibe .pg__wave { animation: pg-wave 1.2s ease-in-out infinite; }
 .pg--vibe .pg__note { animation: pg-note 2.4s ease-out infinite; }
@@ -389,6 +417,8 @@ code { font-size: 0.92em; }
 .pg--a-startle .pg__peng { animation: pg-startle .7s ease-out; }
 /* Asleep: lies down, flames out, the board settles lower. */
 .pg--asleep .pg__rig { animation: none; transform: translateY(14px); transition: transform 3s ease-in-out; }
+/* No board: it stands on the ground (where a dozing board settles) instead of hovering, awake or asleep. */
+.pg--grounded .pg__rig { animation: none; transform: translateY(44px); }
 .pg--asleep .pg__bank { animation: none; }
 .pg--asleep .pg__peng { animation: none; transform: scale(1.08, .86); }
 .pg--asleep .pg__nod { transform: translateY(6px) rotate(5deg); }
@@ -428,6 +458,9 @@ code { font-size: 0.92em; }
 @keyframes pg-peer { 0%, 100% { transform: none; } 25%, 75% { transform: translateX(10px) rotate(12deg); } }
 @keyframes pg-polish { 0%, 100% { transform: none; } 15%, 35%, 55%, 75% { transform: rotate(28deg); } 25%, 45%, 65%, 85% { transform: rotate(40deg); } }
 @keyframes pg-nod { 0%, 100% { transform: translateY(0) rotate(0); } 35% { transform: translateY(5px) rotate(-2.5deg); } }
+@keyframes pg-preen { 0%, 100% { transform: none; } 20%, 80% { transform: translate(3px, 5px) rotate(16deg); } 40%, 60% { transform: translate(3px, 6px) rotate(19deg); } }
+@keyframes pg-shake { 0%, 100% { transform: none; } 10%, 30%, 50% { transform: rotate(-5deg); } 20%, 40%, 60% { transform: rotate(5deg); } 75% { transform: rotate(-2deg); } }
+@keyframes pg-supnod { 0%, 100% { transform: none; } 25%, 45% { transform: translateY(-2px) rotate(-5deg); } }
 @keyframes pg-drum { 0%, 100% { transform: rotate(0); } 40% { transform: rotate(16deg); } }
 @keyframes pg-wave { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-20deg); } }
 @keyframes pg-note { 0% { transform: translate(0, 0) scale(.6); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(var(--dx, 24px), -96px) rotate(18deg) scale(1.1); opacity: 0; } }
@@ -565,7 +598,7 @@ code { font-size: 0.92em; }
 .pet-stage__view::after { content: ""; position: absolute; left: 18%; right: 18%; bottom: 2%; height: 9%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--text) 14%, transparent), transparent); pointer-events: none; }
 .pet-stage__view:active { cursor: grabbing; }
 .pet-stage__canvas { position: absolute; z-index: 1; display: block; pointer-events: none; }
-.pet-stage__view:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.pet-stage__view:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--focus-ring); }
 
 /* The closet: item grid + slot rail. */
 .studio__closet { display: flex; border-left: 1px solid var(--border); }
@@ -590,7 +623,7 @@ code { font-size: 0.92em; }
 .studio__slot:hover { color: var(--text); background: var(--surface-hover); }
 .studio__slot[aria-selected="true"] { color: var(--text); background: var(--surface-active); }
 .studio__slot[aria-selected="true"]::before { content: ""; position: absolute; left: -6px; top: 10px; bottom: 10px; width: 3px; border-radius: 0 2px 2px 0; background: var(--accent); }
-.studio__item:focus-visible, .studio__slot:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.studio__item:focus-visible, .studio__slot:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--focus-ring); }
 
 /* Narrow windows: the closet goes under the view. */
 @container (max-width: 640px) {
@@ -815,6 +848,7 @@ button.agent-card { width: 100%; padding: 9px 12px; gap: 10px; color: inherit; f
 .composer__send { border-radius: var(--radius-md); animation: send-in var(--dur-fast) var(--ease-out); }
 @keyframes send-in { from { opacity: 0; transform: scale(0.8); } }
 .composer__send:disabled { background: var(--surface-active); color: var(--text-muted); opacity: 1; }
+.composer__send.is-pending { animation: m-pulse 1.2s ease-in-out infinite; }
 .composer--drag { border-color: var(--accent); border-style: dashed; }
 .composer--readonly { padding: var(--space-3); text-align: center; }
 /* The / menu (05 §2.3, D58): names only, description in a side tooltip; a picked command
@@ -868,10 +902,11 @@ button.agent-card { width: 100%; padding: 9px 12px; gap: 10px; color: inherit; f
 .worktree-footer__pr { margin: 0; padding: var(--space-3); border-radius: var(--radius-md); background: var(--code-bg); font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---------- right panel ---------- */
-.panel { position: relative; width: var(--panel-w); height: 100%; border-left: 1px solid var(--border-subtle); background: var(--bg); display: flex; flex-direction: column; min-width: 0; overflow: hidden; animation: panel-in var(--dur-slow) var(--ease-out); }
-/* Children keep the final width while the panel grows, so they slide in rather than reflow. */
+.panel { position: relative; width: var(--panel-w); height: 100%; border-left: 1px solid var(--border-subtle); background: var(--bg); display: flex; flex-direction: column; min-width: 0; overflow: hidden; animation: panel-in var(--dur-base) var(--ease-out); }
+/* The panel opens at its final width (one layout, the header's pane toggles stay put) and its
+   contents slide/fade in by transform: growing `width` re-laid out the window every frame. */
 .panel > .panel__head, .panel > .panel__body { min-width: calc(var(--panel-w) - 1px); }
-@keyframes panel-in { from { width: 0; } }
+@keyframes panel-in { from { transform: translateX(16px); opacity: 0; } }
 /* No `.shell--resizing .panel { animation: none }` here: toggling animation-name off and back on
    restarts `panel-in`, so every drag release collapsed the panel to 0 and regrew it. Once the
    open animation has finished, the width simply follows --panel-w while a column is dragged. */
@@ -898,9 +933,9 @@ button.agent-card { width: 100%; padding: 9px 12px; gap: 10px; color: inherit; f
 .pane__title { font-size: var(--text-sm); font-weight: 500; }
 .pane__body { position: relative; flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 .pane__body > * { flex: 1; min-height: 0; }
-.pane-divider { flex: none; height: 6px; margin: -3px 0; position: relative; z-index: 1; cursor: row-resize; }
-.pane-divider::after { content: ""; position: absolute; left: 0; right: 0; top: 2px; height: 1px; background: var(--border-subtle); transition: background-color var(--dur-fast) var(--ease), height var(--dur-fast) var(--ease); }
-.pane-divider:hover::after { height: 2px; top: 2px; background: var(--accent); }
+.pane-divider { flex: none; height: 10px; margin: -5px 0; position: relative; z-index: 1; cursor: row-resize; touch-action: none; outline: none; }
+.pane-divider::after { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--border-subtle); transition: background-color var(--dur-fast) var(--ease), height var(--dur-fast) var(--ease); }
+.pane-divider:hover::after, .pane-divider:focus-visible::after, .pane-divider[data-dragging]::after { height: 3px; top: 3px; background: var(--accent); }
 .pane { animation: pane-in var(--dur-base) var(--ease-out); }
 @keyframes pane-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .pane { animation: none; } }
@@ -992,10 +1027,10 @@ button.agent-card { width: 100%; padding: 9px 12px; gap: 10px; color: inherit; f
 @keyframes m-back { from { opacity: 0; transform: translateX(-16px); } }
 @keyframes m-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 @keyframes m-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
-.m-view--fade { animation: m-fade 220ms var(--ease-out) both; }
-.m-view--in { animation: m-in 280ms var(--ease-out) both; }
-.m-view--back { animation: m-back 280ms var(--ease-out) both; }
-.m-tabview { animation: m-fade 200ms var(--ease-out) both; }
+.m-view--fade { animation: m-fade var(--dur-base) var(--ease-out) both; }
+.m-view--in { animation: m-in var(--dur-base) var(--ease-out) both; }
+.m-view--back { animation: m-back var(--dur-base) var(--ease-out) both; }
+.m-tabview { animation: m-fade var(--dur-base) var(--ease-out) both; }
 .m-rise { animation: m-rise 320ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 35ms + var(--m-delay, 0ms)); }
 .m-skeleton { cursor: default; background: linear-gradient(100deg, transparent 30%, var(--surface-hover) 50%, transparent 70%) 0 0 / 300% 100%; animation: m-shimmer 1.4s linear infinite; animation-delay: calc(var(--i, 0) * 60ms); }
 /* Cards lift slightly on hover; their icon grows a touch. */
@@ -1568,6 +1603,10 @@ a.preview-path { color: var(--accent-text); }
 .msg__actions { opacity: 1; }
 .msg__actions > * { opacity: 0; transition: opacity var(--dur-fast); }
 .msg:hover .msg__actions > *, .msg:focus-within .msg__actions > * { opacity: 1; }
+/* Discoverable without hovering: the branch switcher (1/2) always shows, the latest reply keeps
+   its actions visible, and touch screens (no hover) always see them. */
+.msg__actions > .branch.is-persistent, .transcript__item.is-last .msg__actions > * { opacity: 1; }
+@media (hover: none) { .msg__actions > *, .tool__chev { opacity: 1; } }
 .msg__usage { display: inline-flex; align-items: center; gap: 12px; margin-left: auto; padding-left: var(--space-2); color: var(--text-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .msg__actions > .msg__usage:first-child { margin-left: 0; padding-left: 0; }
 .msg__stat { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
@@ -2699,3 +2738,18 @@ a.preview-path { color: var(--accent-text); }
 @media (prefers-reduced-motion: reduce) {
   .connectors *, .connectors *::before, .connector-tools li, .connector-kv__row { animation: none !important; transition: none !important; }
 }
+
+/* ---------- UX polish pass: shared feedback states ---------- */
+.g-btn.is-spinning .g-icon { animation: g-spin 800ms linear infinite; }
+.artifact__loading { display: grid; place-items: center; min-height: 160px; height: 100%; }
+.loading-row { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-muted); font-size: var(--text-sm); }
+.chat__empty.loading-row, .empty.loading-row { display: flex; justify-content: center; }
+.doced__tool:disabled { opacity: 0.4; cursor: default; }
+/* Genie is editing: the editor keeps its layout, dimmed and not editable until it is done. */
+.doced.is-busy .doced__source, .ws__body.is-busy .sheet__grid, .ws__body.is-busy .slideed__stage { opacity: 0.75; cursor: progress; transition: opacity var(--dur-base) var(--ease); }
+.sheeted__bar.is-disabled, .slideed__bar.is-disabled { opacity: 0.5; pointer-events: none; }
+/* Custom buttons that had no keyboard focus indicator. */
+.tool__head:focus-visible, .idea:focus-visible, .files-row:focus-visible, .tasks__row--link:focus-visible, .list-button:focus-visible, .sidebar__link:focus-visible, .nav-row:focus-visible, .doced__tool:focus-visible, .palette__item:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--focus-ring); border-radius: var(--radius-md); }
+/* Hover-only row actions stay findable with the keyboard and on touch screens. */
+.sidebar__row:focus-within .sidebar__more, .slideed__thumb:focus-within .slideed__more { opacity: 1; }
+@media (hover: none) { .sidebar__more, .sidebar__heading-actions, .slideed__more, .m-row__more { opacity: 1 !important; } }

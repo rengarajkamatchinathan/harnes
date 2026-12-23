@@ -12,6 +12,7 @@ export { DeveloperSection } from "./Developer";
 import { OverallBudget } from "../BudgetGuard";
 import { stepZoom, ZOOM_STEPS } from "./schema";
 import { CardDisclosure, CardNote, SectionDisclosure } from "./parts";
+import { Loading } from "../Loading";
 
 export function Unavailable({ error }: { error: unknown }) {
   const app = useApp();
@@ -22,7 +23,7 @@ export function Unavailable({ error }: { error: unknown }) {
 /** Loading / error / empty for a card fed by one request. Renders nothing once there is data to show. */
 function LoadState({ loading, error, empty, emptyText }: { loading: boolean; error: unknown; empty: boolean; emptyText: string }) {
   if (error) return <Unavailable error={error} />;
-  if (loading) return <CardNote>{t("common.loading")}</CardNote>;
+  if (loading) return <CardNote><Loading /></CardNote>;
   if (empty) return <CardNote>{emptyText}</CardNote>;
   return null;
 }
@@ -204,7 +205,9 @@ export function GenieSection() {
               onClick={() => void app.client.memory.set_pinned({ memory_id: m.memory_id, pinned: !m.pinned }).then(mem.reload, fail)}
             />
             <IconButton icon="edit" size="sm" label={t("chat.edit")} onClick={() => (setEditing(m), setText(m.text), setTitle(m.title ?? ""))} />
-            <IconButton icon="trash" size="sm" label={t("common.delete")} onClick={() => void app.client.memory.delete({ memory_id: m.memory_id }).then(mem.reload, fail)} />
+            <IconButton icon="trash" size="sm" label={t("common.delete")} onClick={() => void app.confirm({ title: t("memory.deleteTitle"), body: m.title || m.text.slice(0, 120), action: t("common.delete") }).then((ok) => {
+ if (ok) void app.client.memory.delete({ memory_id: m.memory_id }).then(mem.reload, fail);
+ })} />
           </SettingRow>
         ))}
       </SettingsGroup>
@@ -261,7 +264,9 @@ export function BrowserDataRow() {
   if (!browser.data) return <LoadState loading={!browser.error} error={browser.error} empty={false} emptyText="" />;
   return (
     <SettingRow label={t("capabilities.browserLabel")} description={found.length ? found.map((b) => t("capabilities.browserFound", { kind: b.kind, version: b.version })).join(", ") : t("browser.none")}>
-      <Button size="sm" onClick={() => void app.client.browser.data.clear({ what: "all" }).then(() => app.toast({ title: t("capabilities.cleared"), tone: "success" }), fail)}>
+      <Button size="sm" onClick={() => void app.confirm({ title: t("browser.clearDataConfirmTitle"), body: t("browser.clearDataConfirm"), action: t("browser.clearDataAction") }).then((ok) => {
+ if (ok) void app.client.browser.data.clear({ what: "all" }).then(() => void app.toast({ title: t("capabilities.cleared"), tone: "success" }), fail);
+ })}>
         {t("capabilities.clearData")}
       </Button>
     </SettingRow>
@@ -328,7 +333,9 @@ export function ConnectorsSection({ advanced }: { /** The raw `mcpServers` edito
             <Button size="sm" variant="ghost" onClick={() => void app.client.mcp.logs({ name: s.name, tail: 200 }).then((r) => setLogs({ name: s.name, lines: r.lines }), fail)}>
               {t("connectors.logs")}
             </Button>
-            <IconButton icon="trash" size="sm" label={t("common.delete")} onClick={() => void app.client.mcp.remove({ name: s.name, scope: s.scope }).then(list.reload, fail)} />
+            <IconButton icon="trash" size="sm" label={t("common.delete")} onClick={() => void app.confirm({ title: t("connectors.removeTitle", { name: s.name }), body: t("connectors.removeBody"), action: t("common.delete") }).then((ok) => {
+ if (ok) void app.client.mcp.remove({ name: s.name, scope: s.scope }).then(list.reload, fail);
+ })} />
             <Switch checked={s.status !== "disabled"} aria-label={t("connectors.enabled")} onChange={(v) => void app.client.mcp.set_enabled({ name: s.name, enabled: v }).then(list.reload, fail)} />
           </SettingRow>
         ))}
@@ -488,7 +495,7 @@ export function AccountSection() {
       </SettingsGroup>
       <SettingsGroup title={t("account.notices")}>
         {notices.loading ? (
-          <CardNote>{t("common.loading")}</CardNote>
+          <CardNote><Loading /></CardNote>
         ) : notices.data ? (
           <CardDisclosure label={t("account.showNotices")}>
             <pre className="code notices__text">{notices.data}</pre>

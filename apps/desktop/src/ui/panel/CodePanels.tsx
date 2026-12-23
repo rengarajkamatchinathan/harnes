@@ -3,7 +3,8 @@
 // TerminalPanel.tsx.
 import { useMemo, useState } from "react";
 import type { CheckpointEntry, CommitThen, FileChange, FileNode } from "@genie/protocol";
-import { Badge, Button, EmptyState, Icon, IconButton, Input, Menu, Segmented } from "@genie/ui";
+import { Badge, Button, EmptyState, Icon, IconButton, Input, Menu, Segmented, Spinner } from "@genie/ui";
+import { usePaneState } from "./paneState";
 import { t } from "../../i18n";
 import { highlight } from "../../markdown/markdown";
 import { useApp, useAsync, useSession } from "../context";
@@ -54,7 +55,8 @@ export function ChangesPanel({ sessionId }: { sessionId: string }) {
   const diff = useAsync(() => app.client.git.diff({ session_id: sessionId }), [sessionId, rev === -1 ? 0 : rev]);
   const cps = useAsync(() => app.client.checkpoint.list({ session_id: sessionId }), [sessionId, rev === -1 ? 0 : rev]);
   const [mode, setMode] = useState<"unified" | "split">("unified");
-  const [message, setMessage] = useState("");
+  // The commit message survives closing the pane or switching chats.
+  const [message, setMessage] = usePaneState(`${sessionId}:commitMessage`, "");
   const [busy, setBusy] = useState(false);
   const files = useMemo(() => splitDiff(diff.data?.text ?? ""), [diff.data]);
   const focus = useDiffFocus(); // a file picked in the "Ready to commit" checklist
@@ -101,7 +103,7 @@ export function ChangesPanel({ sessionId }: { sessionId: string }) {
           />
         </div>
       </div>
-      {!changed.length && <div className="muted">{t("code.noChanges")}</div>}
+      {!changed.length && (status.loading && !status.data ? <Spinner label={t("common.loading")} /> : <div className="muted">{t("code.noChanges")}</div>)}
       {changed.map((f) => {
         const d = files.find((x) => x.path === f.path);
         return (
@@ -185,13 +187,20 @@ function visibleRows(kids: Map<string, FileNode[]>, expanded: Set<string>, filte
 
 export function FilesPanel({ sessionId }: { sessionId: string }) {
   const app = useApp();
-  const tree = useAsync(() => app.client.files.tree({ session_id: sessionId }), [sessionId]);
-  const status = useAsync(() => app.client.git.status({ session_id: sessionId }), [sessionId]);
-  const [open, setOpen] = useState<string | null>(null);
-  const [filter, setFilter] = useState("");
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-  const [treeShown, setTreeShown] = useState(true);
-  const file = useAsync(() => (open ? app.client.files.read({ session_id: sessionId, path: open }) : Promise.resolve(null)), [sessionId, open]);
+  const store = useSession(sessionId);
+  // Re-read the tree, the git marks and the open file whenever a turn settles (the agent may have
+  // changed files), and on demand with the refresh button.
+  const settled = store?.model.status === "idle" ? store.model.rev : -1;
+  const [manual, setManual] = useState(0);
+  const rev = `${settled === -1 ? 0 : settled}:${manual}`;
+  const tree = useAsync(() => app.client.files.tree({ session_id: sessionId }), [sessionId, rev]);
+  const status = useAsync(() => app.client.git.status({ session_id: sessionId }), [sessionId, rev]);
+  // What the user had open survives closing the pane or switching chats.
+  const [open, setOpen] = usePaneState<string | null>(`${sessionId}:filesOpen`, null);
+  const [filter, setFilter] = usePaneState(`${sessionId}:filesFilter`, "");
+  const [expanded, setExpanded] = usePaneState<Set<string>>(`${sessionId}:filesExpanded`, () => new Set());
+  const [treeShown, setTreeShown] = usePaneState(`${sessionId}:filesTree`, true);
+  const file = useAsync(() => (open ? app.client.files.read({ session_id: sessionId, path: open }) : Promise.resolve(null)), [sessionId, open, rev]);
 
   const kids = useMemo(() => sortTree(tree.data?.nodes ?? []), [tree.data]);
   // A changed file marks itself and every folder above it (the dot in the tree).
@@ -237,7 +246,7 @@ export function FilesPanel({ sessionId }: { sessionId: string }) {
               {file.data?.text != null ? (
                 <pre className="files-pane__code" dangerouslySetInnerHTML={{ __html: highlight(file.data.text, open.split(".").pop()) }} />
               ) : (
-                <div className="muted panel-pad">{file.loading ? t("common.loading") : `${file.data?.size ?? 0} bytes (binary)`}</div>
+                <div className="muted panel-pad">{file.loading ? <Spinner label={t("common.loading")} /> : `${file.data?.size ?? 0} bytes (binary)`}</div>
               )}
             </div>
           </>
@@ -247,6 +256,7 @@ export function FilesPanel({ sessionId }: { sessionId: string }) {
       </div>
       <div className="files-pane__toolbar">
         <span className="grow" />
+        <IconButton icon="refresh" size="sm" label={t("files.refresh")} className={tree.loading ? "is-spinning" : ""} onClick={() => setManual((n) => n + 1)} />
         <IconButton icon="minimize" size="sm" label={t("files.collapseAll")} disabled={!expanded.size} onClick={() => setExpanded(new Set())} />
         <IconButton icon="list" size="sm" className={treeShown ? "is-on" : ""} aria-pressed={treeShown} label={t("files.toggleTree")} onClick={() => setTreeShown((v) => !v)} />
       </div>
@@ -257,7 +267,7 @@ export function FilesPanel({ sessionId }: { sessionId: string }) {
               <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("files.filter")} aria-label={t("files.filter")} spellCheck={false} />
             </label>
             <div className="files-pane__tree" role="tree" aria-label={t("files.title")}>
-              {!rows.length && (tree.loading ? <div className="muted panel-pad">{t("common.loading")}</div> : <div className="muted panel-pad">{filter ? t("sidebar.noResults") : t("files.empty")}</div>)}
+              {!rows.length && (tree.loading ? <div className="panel-pad"><Spinner label={t("common.loading")} /></div> : <div className="muted panel-pad">{filter ? t("sidebar.noResults") : t("files.empty")}</div>)}
               {rows.map(({ node: n, depth, change }) => {
                 const isOpen = n.dir && (!!filter.trim() || expanded.has(n.path));
                 return (

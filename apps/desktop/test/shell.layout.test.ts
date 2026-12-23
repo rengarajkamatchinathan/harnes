@@ -30,10 +30,27 @@ describe("layoutFor (05 §1 responsive frame)", () => {
     // 1100 − 300 − 280 = 520 ≥ MIN_MAIN; adding a 420 panel leaves 100.
     expect(layoutFor(1100, { ...base, detailsOpen: true }).overlay).toBe(false);
     expect(layoutFor(1100, { ...base, detailsOpen: true, panelOpen: true }).overlay).toBe(true);
-    // 1500 − 900 − 300 − 280 < MIN_MAIN → drawer, and the panel caps at 1500 − details − MIN_MAIN.
+    // A wide saved panel gives way before the sidebar does: 1500 − 320 − 300 − 280 ≥ MIN_MAIN, so
+    // the sidebar stays inline and the panel shrinks to what leaves the conversation MIN_MAIN.
     const l = layoutFor(1500, { ...base, detailsOpen: true, panelOpen: true, panelWidth: 900 });
-    expect(l.overlay).toBe(true);
-    expect(l.panelWidth).toBe(1500 - DETAILS_W - MIN_MAIN);
+    expect(l.overlay).toBe(false);
+    expect(l.panelWidth).toBe(1500 - 280 - DETAILS_W - MIN_MAIN);
+  });
+
+  it("shrinks the panel before turning the sidebar into a drawer on laptop-sized windows", () => {
+    // 1366 with a 600 px panel and a 288 px sidebar used to flip into the drawer (478 < 480).
+    const l = layoutFor(1366, { sidebarWidth: 288, panelOpen: true, panelWidth: 600 });
+    expect(l.overlay).toBe(false);
+    expect(l.panelWidth).toBe(1366 - 288 - MIN_MAIN);
+    expect(l.panelWidth).toBeGreaterThanOrEqual(PANEL_MIN);
+  });
+
+  it("lets a collapsed sidebar (width 0) give its room to the panel", () => {
+    const open = layoutFor(1280, { sidebarWidth: 288, panelOpen: true, panelWidth: 600 });
+    const collapsed = layoutFor(1280, { sidebarWidth: 0, panelOpen: true, panelWidth: 600 });
+    expect(collapsed.overlay).toBe(false);
+    expect(collapsed.panelWidth).toBe(600);
+    expect(open.panelWidth).toBeLessThan(600);
   });
 
   it("caps dragging at the room the layout really has, so a splitter never goes dead", () => {

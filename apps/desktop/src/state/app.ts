@@ -247,6 +247,10 @@ export interface Toast {
   body?: string;
   tone: "info" | "danger" | "success";
   link?: string | null;
+  /** A button on the toast (e.g. "Undo"); the toast closes when it is pressed. */
+  action?: { label: string; run: () => void };
+  /** How long it stays, in ms (default 8000). */
+  duration?: number;
 }
 
 type Listener<T> = (v: T) => void;
@@ -1107,12 +1111,37 @@ export class App extends Emitter {
     };
   }
 
-  toast(t: Omit<Toast, "id">) {
+  toast(t: Omit<Toast, "id">): number {
     const toast = { ...t, id: ++this.toastId };
     this.toasts = [...this.toasts.slice(-3), toast];
     this.changedNow();
-    setTimeout(() => this.dismissToast(toast.id), 8000);
+    setTimeout(() => this.dismissToast(toast.id), t.duration ?? 8000);
+    return toast.id;
   }
+
+  /** The open confirmation (one at a time), answered through `confirm()`'s promise. */
+  confirmAsk: { title: string; body?: string; action: string; danger?: boolean; resolve: (ok: boolean) => void } | null = null;
+
+  /** Ask before something destructive; resolves true when the user confirms. Rendered by the
+   *  shell's single confirm dialog (Cancel has the focus, Esc cancels). */
+  confirm(o: { title: string; body?: string; action: string; danger?: boolean }): Promise<boolean> {
+    this.confirmAsk?.resolve(false);
+    return new Promise((resolve) => {
+      this.confirmAsk = { ...o, resolve };
+      this.changedNow();
+    });
+  }
+
+  answerConfirm(ok: boolean) {
+    const ask = this.confirmAsk;
+    this.confirmAsk = null;
+    this.changedNow();
+    ask?.resolve(ok);
+  }
+
+  /** Unsent composer text and uploaded attachments per chat ("new" for a chat not yet created),
+   *  so switching chats never throws away what the user was writing. In memory only. */
+  drafts = new Map<string, { text: string; atts: import("./attachments").Attachment[] }>();
 
   dismissToast(id: number) {
     this.toasts = this.toasts.filter((t) => t.id !== id);

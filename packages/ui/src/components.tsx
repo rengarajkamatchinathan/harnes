@@ -254,7 +254,11 @@ export function Spinner({ label }: { label?: string }) {
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-/** Modal dialog: focus moves in, Tab is trapped, Esc closes, focus returns on close. */
+/**
+ * Modal dialog: focus moves in, Tab is trapped, Esc closes, focus returns on close.
+ * `dirty` (unsaved input): a click on the backdrop no longer closes it, and Esc needs a second
+ * press, so a stray click or key never throws away what was typed.
+ */
 export function Dialog({
   open,
   title,
@@ -262,6 +266,7 @@ export function Dialog({
   children,
   footer,
   width,
+  dirty,
 }: {
   open: boolean;
   title: ReactNode;
@@ -269,9 +274,16 @@ export function Dialog({
   children: ReactNode;
   footer?: ReactNode;
   width?: number;
+  dirty?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const [escArmed, setEscArmed] = useState(false);
+  useEffect(() => {
+    if (!escArmed) return;
+    const h = setTimeout(() => setEscArmed(false), 2000);
+    return () => clearTimeout(h);
+  }, [escArmed]);
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
@@ -283,6 +295,7 @@ export function Dialog({
   const onKey = (e: ReactKeyboardEvent) => {
     if (e.key === "Escape") {
       e.stopPropagation();
+      if (dirty && !escArmed) return setEscArmed(true);
       onClose();
     } else if (e.key === "Tab" && ref.current) {
       const items = [...ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
@@ -308,7 +321,7 @@ export function Dialog({
       className="g-dialog__backdrop"
       onMouseDown={(e) => {
         stop(e);
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !dirty) onClose();
       }}
       onClick={stop}
       onContextMenu={stop}
@@ -328,6 +341,11 @@ export function Dialog({
           {title}
         </h2>
         {children}
+        {dirty && escArmed && (
+          <div className="g-dialog__hint" role="status">
+            Press Esc again to discard your changes
+          </div>
+        )}
         {footer && <div className="g-dialog__footer">{footer}</div>}
       </div>
     </div>

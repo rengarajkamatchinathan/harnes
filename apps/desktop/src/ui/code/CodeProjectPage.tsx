@@ -83,8 +83,8 @@ export function CodeProjectPage({ path }: { path: string }) {
 
   return (
     <div className="chat">
-      <header className={`chat__header ${shell.sidebarHidden ? "chat__header--collapsed" : ""}`} data-tauri-drag-region>
-        {shell.sidebarHidden && <TitlebarControls />}
+      <header className={`chat__header ${shell.headerControls ? "chat__header--collapsed" : ""}`} data-tauri-drag-region>
+        {shell.headerControls && <TitlebarControls />}
         <span className="chat__title chat__title--muted">{t("code.projects")}</span>
       </header>
       <div className="page">

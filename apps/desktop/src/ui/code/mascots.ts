@@ -16,7 +16,6 @@ export interface Fit {
   scale: number;
   tilt: number;
 }
-const FIT_AS_MODELLED: Fit = { at: [0, 0, 0], scale: 1, tilt: 0 };
 
 export interface Pet {
   id: string;
@@ -35,7 +34,14 @@ export const PETS: readonly Pet[] = [
     id: PENGUIN,
     label: "code.pet.penguin",
     name: "code.pet.penguin.name",
-    fit: { hat: FIT_AS_MODELLED, glasses: FIT_AS_MODELLED, neck: FIT_AS_MODELLED },
+    // The wardrobe is modelled for a rounder, larger head; this penguin's is sleeker and sits on
+    // a neck, so hats come down and in, glasses sit wider (its eyes are on the sides of its head),
+    // and neckwear rides higher and tighter.
+    fit: {
+      hat: { at: [0, -0.15, 0], scale: 0.74, tilt: 0 },
+      glasses: { at: [0, -0.055, -0.125], scale: 1.08, tilt: 0 },
+      neck: { at: [0, 0.07, 0.04], scale: 0.74, tilt: 0 },
+    },
   },
 ];
 export const isPet = (id: string) => PETS.some((p) => p.id === id);

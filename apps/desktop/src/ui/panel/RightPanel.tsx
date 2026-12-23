@@ -1,7 +1,9 @@
 // Right panel (05 §1, D54): a strip of open tabs (Chat → Artifact · Browser; Code → Changes ·
 // Browser · Files · Terminal) with a "+" menu to open more, and a launcher when none is open.
 // Resizable and hideable; width, open tabs and the active tab live in state.json.
+import { isMac } from "../keys";
 import { Fragment, useRef } from "react";
+import type React from "react";
 import { EmptyState, Icon, IconButton, Menu, type IconName } from "@genie/ui";
 import { t } from "../../i18n";
 import type { App, PanelTab, UiState } from "../../state/app";
@@ -17,8 +19,6 @@ import { SideChatPanel } from "./SideChatPanel";
 import { TasksPanel } from "./TasksPanel";
 
 export const PANEL_ICON: Record<PanelTab, IconName> = { artifact: "artifacts", browser: "globe", changes: "diff", files: "folder", terminal: "terminal", sidechat: "chat", tasks: "layers", agent: "sparkle" };
-
-const isMac = () => typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
 
 /** Keyboard shortcut per tab, as shown in the launcher and "+" menu (handled in Root). */
 export function panelShortcut(tab: PanelTab): string | undefined {
@@ -174,36 +174,7 @@ export function RightPanel() {
       <TerminalPanel sessionId={sid} />
     );
 
-  // Dragging the divider above pane `i` moves height between it and the pane above.
-  const drag = (i: number) => (e: React.PointerEvent) => {
-    const panes = stack.current?.querySelectorAll<HTMLElement>(":scope > .pane");
-    const above = panes?.[i - 1];
-    const below = panes?.[i];
-    if (!above || !below) return;
-    e.preventDefault();
-    const a = tabs[i - 1];
-    const b = tabs[i];
-    const h = above.offsetHeight + below.offsetHeight;
-    const w = weight(a) + weight(b);
-    const start = e.clientY;
-    const ha = above.offsetHeight;
-    let wa = weight(a);
-    let wb = weight(b);
-    const move = (ev: PointerEvent) => {
-      const next = Math.min(h - 90, Math.max(90, ha + ev.clientY - start));
-      wa = (w * next) / h;
-      wb = (w * (h - next)) / h;
-      above.style.flexGrow = String(wa);
-      below.style.flexGrow = String(wb);
-    };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      app.setUi({ panelWeights: { ...app.ui.panelWeights, [a]: wa, [b]: wb } });
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  };
+  const setWeights = (a: PanelTab, b: PanelTab, wa: number, wb: number) => app.setUi({ panelWeights: { ...app.ui.panelWeights, [a]: wa, [b]: wb } });
 
   return (
     <aside className="panel" aria-label="Panel">
@@ -239,7 +210,7 @@ export function RightPanel() {
         <div className="panel__stack" ref={stack}>
           {tabs.map((x, i) => (
             <Fragment key={x}>
-              {i > 0 && !maxed && <div className="pane-divider" role="separator" aria-orientation="horizontal" aria-label={t("panel.resizePanes")} onPointerDown={drag(i)} />}
+              {i > 0 && !maxed && <PaneDivider stack={stack} index={i} a={tabs[i - 1]} b={tabs[i]} wa={weight(tabs[i - 1])} wb={weight(tabs[i])} onCommit={setWeights} />}
               <section className={`pane ${maxed && maxed !== x ? "is-hidden" : ""} ${i === 0 || maxed === x ? "is-first" : ""}`} style={{ flex: `${maxed ? 1 : weight(x)} 1 0` }} aria-label={tabLabel(x)}>
                 {/* The browser draws its own head (tabs, ⋯, address bar, expand, close). */}
                 {x !== "browser" && (
@@ -257,5 +228,83 @@ export function RightPanel() {
         </div>
       )}
     </aside>
+  );
+}
+
+const MIN_PANE = 90;
+
+/**
+ * The divider between two stacked panes: drag moves height between the pane above and the one
+ * below. Like the column splitters it captures the pointer and marks the shell as resizing (so
+ * an artifact iframe or the terminal can't swallow the drag), Escape cancels, double-click
+ * splits evenly, and ↑/↓ step by 32 px when focused.
+ */
+function PaneDivider({ stack, index, a, b, wa, wb, onCommit }: { stack: React.RefObject<HTMLDivElement | null>; index: number; a: PanelTab; b: PanelTab; wa: number; wb: number; onCommit: (a: PanelTab, b: PanelTab, wa: number, wb: number) => void }) {
+  const drag = useRef<{ y: number; ha: number; h: number; w: number; na: number; nb: number; above: HTMLElement; below: HTMLElement } | null>(null);
+  const panes = () => {
+    const list = stack.current?.querySelectorAll<HTMLElement>(":scope > .pane");
+    return { above: list?.[index - 1], below: list?.[index] };
+  };
+  const weightsFor = (h: number, w: number, next: number) => [(w * next) / h, (w * (h - next)) / h] as const;
+  const finish = (el: HTMLElement, commit: boolean) => {
+    const d = drag.current;
+    if (!d) return;
+    drag.current = null;
+    el.removeAttribute("data-dragging");
+    document.querySelector(".shell")?.classList.remove("shell--resizing", "shell--resizing-y");
+    if (commit && (d.na !== wa || d.nb !== wb)) onCommit(a, b, d.na, d.nb);
+    else {
+      d.above.style.flexGrow = String(wa);
+      d.below.style.flexGrow = String(wb);
+    }
+  };
+  const step = (by: number) => {
+    const { above, below } = panes();
+    if (!above || !below) return;
+    const h = above.offsetHeight + below.offsetHeight;
+    const next = Math.min(h - MIN_PANE, Math.max(MIN_PANE, above.offsetHeight + by));
+    const [na, nb] = weightsFor(h, wa + wb, next);
+    onCommit(a, b, na, nb);
+  };
+  return (
+    <div
+      className="pane-divider"
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label={t("panel.resizePanes")}
+      tabIndex={0}
+      onPointerDown={(e) => {
+        const { above, below } = panes();
+        if (e.button !== 0 || !above || !below) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        e.currentTarget.setAttribute("data-dragging", "");
+        document.querySelector(".shell")?.classList.add("shell--resizing", "shell--resizing-y");
+        drag.current = { y: e.clientY, ha: above.offsetHeight, h: above.offsetHeight + below.offsetHeight, w: wa + wb, na: wa, nb: wb, above, below };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d) return;
+        const next = Math.min(d.h - MIN_PANE, Math.max(MIN_PANE, d.ha + e.clientY - d.y));
+        [d.na, d.nb] = weightsFor(d.h, d.w, next);
+        d.above.style.flexGrow = String(d.na);
+        d.below.style.flexGrow = String(d.nb);
+      }}
+      onPointerUp={(e) => finish(e.currentTarget, true)}
+      onPointerCancel={(e) => finish(e.currentTarget, false)}
+      onLostPointerCapture={(e) => finish(e.currentTarget, true)}
+      onDoubleClick={() => onCommit(a, b, 1, 1)}
+      onKeyDown={(e) => {
+        if (drag.current) {
+          if (e.key === "Escape") finish(e.currentTarget, false);
+          return;
+        }
+        const by = e.shiftKey ? 96 : 32;
+        if (e.key === "ArrowUp") step(-by);
+        else if (e.key === "ArrowDown") step(by);
+        else return;
+        e.preventDefault();
+      }}
+    />
   );
 }

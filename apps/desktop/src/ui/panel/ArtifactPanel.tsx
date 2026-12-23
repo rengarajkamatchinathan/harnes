@@ -4,13 +4,15 @@
 // arrive by postMessage and offer "Fix with Genie".
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ArtifactGetResult, ArtifactSummary } from "@genie/protocol";
-import { Banner, Button, EmptyState, IconButton, Segmented, Select } from "@genie/ui";
+import { Banner, Button, EmptyState, IconButton, Segmented, Select, Spinner } from "@genie/ui";
+import { usePaneState } from "./paneState";
 import { t } from "../../i18n";
 import { highlight } from "../../markdown/markdown";
 import { useApp, useSession } from "../context";
 import { MarkdownText } from "../chat/Markdown";
 import { ArtifactEditor } from "../workspace/ArtifactWorkspace";
 import { isEditable } from "../workspace/useArtifactDoc";
+import { copyText } from "../copy";
 
 export type ArtifactMessage = { type: "ready" } | { type: "resize"; height: number } | { type: "runtime_error"; message: string; stack: string } | { type: "request_fullscreen" };
 
@@ -37,10 +39,14 @@ export function ArtifactPanel({ sessionId }: { sessionId: string }) {
   const app = useApp();
   const store = useSession(sessionId);
   const [list, setList] = useState<ArtifactSummary[]>([]);
-  const [sel, setSel] = useState<string | null>(null);
-  const [n, setN] = useState<number | null>(null);
+  // Which artifact, version and view were showing survive closing the pane or switching chats.
+  const [sel, setSel] = usePaneState<string | null>(`${sessionId}:artifactSel`, null);
+  const [n, setN] = usePaneState<number | null>(`${sessionId}:artifactVersion`, null);
   const [art, setArt] = useState<ArtifactGetResult | null>(null);
-  const [view, setView] = useState<"preview" | "code">("preview");
+  // Which artifact/version `art` holds: until the requested one arrives the body shows a spinner,
+  // not the previous artifact's content (or an empty code block).
+  const [artKey, setArtKey] = useState<string | null>(null);
+  const [view, setView] = usePaneState<"preview" | "code">(`${sessionId}:artifactView`, "preview");
   const [error, setError] = useState<{ message: string; stack: string } | null>(null);
   const [full, setFull] = useState(false);
   const versionsSeen = store?.model.artifacts.length ?? 0;
@@ -76,17 +82,33 @@ export function ArtifactPanel({ sessionId }: { sessionId: string }) {
     };
   }, [app, sessionId, versionsSeen, store?.model.info?.active_leaf_id, wanted]);
 
-  const current = list.find((a) => a.artifact_id === sel) ?? null;
+  // A remembered pick that is gone (other branch, deleted) falls back to the newest artifact.
+  const current = list.find((a) => a.artifact_id === sel) ?? list[list.length - 1] ?? null;
   const version = n ?? current?.versions[current.versions.length - 1] ?? null;
 
   useEffect(() => {
     if (!current || version == null || isEditable(current.type)) return;
     setError(null);
+    let live = true;
     app.client.artifact
       .get({ artifact_id: current.artifact_id, n: version })
-      .then(setArt)
-      .catch((e) => setError({ message: app.describeError(e), stack: "" }));
+      .then((r) => live && (setArt(r), setArtKey(`${current.artifact_id}:${version}`)))
+      .catch((e) => live && setError({ message: app.describeError(e), stack: "" }));
+    return () => {
+      live = false;
+    };
   }, [app, current, version]);
+  // Full screen: Esc leaves it.
+  useEffect(() => {
+    if (!full) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      setFull(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [full]);
 
   if (!list.length) return <EmptyState icon="artifacts" title={t("artifact.noneTitle")} hint={t("artifact.none")} />;
   // Docs, Slides and Sheets open in their editor (compact here; full size in a workspace chat).
@@ -97,6 +119,7 @@ export function ArtifactPanel({ sessionId }: { sessionId: string }) {
       </div>
     );
   const vIdx = current && version != null ? current.versions.indexOf(version) : -1;
+  const loadingArt = !!current && version != null && !error && artKey !== `${current.artifact_id}:${version}`;
   const content = art?.content ?? "";
   const type = art?.type ?? current?.type ?? "code";
   const runsInSandbox = type === "html" || type === "react" || type === "svg";
@@ -130,9 +153,9 @@ export function ArtifactPanel({ sessionId }: { sessionId: string }) {
         )}
         <span className="grow" />
         <Segmented label="View" value={view} onChange={setView} options={[{ value: "code", label: t("artifact.code") }, { value: "preview", label: t("artifact.preview") }]} />
-        <IconButton icon="copy" label={t("chat.copy")} onClick={() => void navigator.clipboard?.writeText(content)} />
+        <IconButton icon="copy" label={t("chat.copy")} onClick={() => void copyText(app, content)} />
         <IconButton icon="download" label={t("artifact.download")} onClick={() => void download()} />
-        <IconButton icon="maximize" label={t("artifact.fullscreen")} onClick={() => setFull((f) => !f)} />
+        <IconButton icon={full ? "minimize" : "maximize"} label={full ? t("artifact.exitFullscreen") : t("artifact.fullscreen")} shortcut={full ? "Esc" : undefined} aria-pressed={full} onClick={() => setFull((f) => !f)} />
       </div>
       {error && (
         <Banner tone="danger" actions={store && <Button size="sm" onClick={fix}>{t("artifact.fix")}</Button>}>
@@ -140,7 +163,11 @@ export function ArtifactPanel({ sessionId }: { sessionId: string }) {
         </Banner>
       )}
       <div key={`${view}:${sel}:${version}`} className={`artifact__body ${view === "preview" && art && type !== "svg" && runsInSandbox ? "artifact__body--frame" : ""}`}>
-        {view === "code" || !art ? (
+        {loadingArt ? (
+          <div className="artifact__loading">
+            <Spinner label={t("common.loading")} />
+          </div>
+        ) : view === "code" || !art ? (
           <pre className="code" dangerouslySetInnerHTML={{ __html: highlight(content, type === "html" ? "xml" : type === "react" ? "javascript" : undefined) }} />
         ) : type === "document" ? (
           <MarkdownText text={content} />

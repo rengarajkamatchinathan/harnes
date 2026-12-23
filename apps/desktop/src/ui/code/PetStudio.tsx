@@ -54,7 +54,7 @@ export function PetStudio() {
     <div className="studio">
       <section className={["studio__view", shown === NO_MASCOT ? "studio__view--off" : ""].filter(Boolean).join(" ")}>
         <PetName pet={pet} />
-        {gl ? <Stage ref={stage} pet={pet} look={look} /> : <PenguinSvg size={STAGE * 0.7} />}
+        {gl ? <Stage ref={stage} pet={pet} look={look} /> : <PenguinSvg size={STAGE * 0.7} look={look} />}
         <p className="studio__note">{shown === NO_MASCOT ? t("code.pet.hidden", { key: MASCOT_KEY }) : t("code.pet.hint", { key: MASCOT_KEY })}</p>
         <div className="studio__pick">
           <span className="studio__label" id="pet-pick-label">
@@ -231,8 +231,8 @@ function Stage({ pet, look, ref }: { pet: string; look: PetLook; ref: React.Ref<
   );
 }
 
-const FRAMING: Record<Slot, Framing> = { hat: "hat", glasses: "glasses", neck: "neck", board: "board" };
-const SLOT_ICON: Record<Slot, IconName> = { hat: "hat", glasses: "glasses", neck: "ribbon", board: "disc" };
+const FRAMING: Record<Slot, Framing> = { hat: "hat", glasses: "glasses", neck: "neck", ears: "ears", board: "board" };
+const SLOT_ICON: Record<Slot, IconName> = { hat: "hat", glasses: "glasses", neck: "ribbon", ears: "headphones", board: "disc" };
 /** A tile's look: just this one item, nothing else worn, so the tile shows the accessory alone. */
 const only = (look: PetLook, slot: Slot, id: string) => ({ ...DEFAULT_LOOK, board: look.board, [slot]: id }) as PetLook;
 

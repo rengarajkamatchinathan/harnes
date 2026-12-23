@@ -99,7 +99,9 @@ export function EnvironmentsSection() {
                 {e.kind === "ssh" && <Status id={e.id} />}
                 {e.kind === "ssh" && connectButtons(e)}
                 <IconButton icon="edit" size="sm" label={t("env.edit")} onClick={() => app.openEnvDialog({ kind: e.kind, edit: e })} />
-                <IconButton icon="trash" size="sm" label={t("env.delete")} onClick={() => app.deleteEnvironment(e.id)} />
+                <IconButton icon="trash" size="sm" label={t("env.delete")} onClick={() => void app.confirm({ title: t("env.deleteTitle", { name: e.name }), body: t("env.deleteBody"), action: t("env.delete") }).then((ok) => {
+ if (ok) void app.deleteEnvironment(e.id);
+ })} />
               </div>
             </SettingRow>
           ))

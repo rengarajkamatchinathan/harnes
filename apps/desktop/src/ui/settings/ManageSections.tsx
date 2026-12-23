@@ -9,6 +9,7 @@ import { errorKind } from "../../platform";
 import { formatBytes } from "../../state/attachments";
 import { useApp, useAsync } from "../context";
 import { CardNote } from "./parts";
+import { Loading } from "../Loading";
 
 const CLASS_TONE = { allow: "success", ask: "warning", deny: "danger", unknown: "neutral" } as const;
 
@@ -19,11 +20,14 @@ export function PermissionsSection() {
   const trust = useAsync(() => app.client.trust.list({}), []);
   const fail = (e: unknown) => app.toast({ title: errorKind(e) === "locked" ? t("permissions.managed") : app.describeError(e), tone: "danger" });
 
-  const remove = (r: PermissionRule) =>
-    void app.client.permissions.rules
-      .remove({ rule: r.rule, class: r.class, scope: r.scope, cwd: cwd || null })
-      .then(rules.reload, fail);
-  const revoke = (f: TrustedFolder) => void app.client.trust.set({ path: f.path, decision: "revoke" }).then(trust.reload, fail);
+  const remove = async (r: PermissionRule) => {
+    if (!(await app.confirm({ title: t("permissions.removeRuleTitle"), body: t("permissions.removeRuleBody"), action: t("common.remove") }))) return;
+    await app.client.permissions.rules.remove({ rule: r.rule, class: r.class, scope: r.scope, cwd: cwd || null }).then(rules.reload, fail);
+  };
+  const revoke = async (f: TrustedFolder) => {
+    if (!(await app.confirm({ title: t("permissions.revokeTitle"), body: t("permissions.revokeBody", { path: f.path }), action: t("permissions.revoke") }))) return;
+    await app.client.trust.set({ path: f.path, decision: "revoke" }).then(trust.reload, fail);
+  };
 
   const list: PermissionRule[] = rules.data?.rules ?? [];
   return (
@@ -35,7 +39,7 @@ export function PermissionsSection() {
         </SettingRow>
       )}
       {rules.error ? <CardNote>{app.describeError(rules.error)}</CardNote> : null}
-      {!rules.data && !rules.error && <CardNote>{t("common.loading")}</CardNote>}
+      {!rules.data && !rules.error && <CardNote><Loading /></CardNote>}
       {rules.data && !list.length && <CardNote>{t("permissions.none")}</CardNote>}
       {list.length > 0 && (
         <table className="table">
@@ -58,7 +62,7 @@ export function PermissionsSection() {
                       <Icon name="lock" /> {t("permissions.managed")}
                     </span>
                   ) : (
-                    <Button size="sm" variant="ghost" onClick={() => remove(r)}>
+                    <Button size="sm" variant="ghost" onClick={() => void remove(r)}>
                       {t("common.delete")}
                     </Button>
                   )}
@@ -71,7 +75,7 @@ export function PermissionsSection() {
     </SettingsGroup>
     <SettingsGroup title={t("permissions.trusted")}>
       {trust.error ? <CardNote>{app.describeError(trust.error)}</CardNote> : null}
-      {!trust.data && !trust.error && <CardNote>{t("common.loading")}</CardNote>}
+      {!trust.data && !trust.error && <CardNote><Loading /></CardNote>}
       {trust.data && !trust.data.items.length && <CardNote>{t("permissions.noTrusted")}</CardNote>}
       {(trust.data?.items ?? []).map((f) => (
         <SettingRow
@@ -80,7 +84,7 @@ export function PermissionsSection() {
           extra={<Badge tone={f.decision === "trust" ? "success" : "danger"}>{f.decision === "trust" ? t("permissions.trustedBadge") : t("permissions.blockedBadge")}</Badge>}
           description={[f.approvals ? t("permissions.approvals", { n: f.approvals }) : "", new Date(f.decided_at).toLocaleDateString()].filter(Boolean).join(" · ")}
         >
-          <Button size="sm" onClick={() => revoke(f)}>
+          <Button size="sm" onClick={() => void revoke(f)}>
             {t("permissions.revoke")}
           </Button>
         </SettingRow>

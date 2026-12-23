@@ -1,7 +1,7 @@
 // Left sidebar (05 §2.1, §3.1, D54), laid out like Claude Desktop: title-bar strip (sidebar toggle, back/forward, Chat/Code
 // switch), nav rows (New, Search, Projects, Customize), foldable Pinned/Chats sections (Chat) or
 // sessions grouped by repo (Code), row actions, ⌘K search palette, profile footer.
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type React from "react";
 import type { SessionSummary } from "@genie/protocol";
 import { Badge, Button, Dialog, Icon, IconButton, Input, Menu, SearchMenu, Switch, Tooltip, type MenuItem } from "@genie/ui";
@@ -11,7 +11,8 @@ import { useApp } from "./context";
 import { environmentActions, environmentItems, envIcon } from "./code/Environments";
 import { LOCAL_ENV } from "../state/environments";
 import { NewCodeSession, workspaceMissing } from "./code/NewCodeSession";
-import { CommandPalette, modKey } from "./CommandPalette";
+import { CommandPalette } from "./CommandPalette";
+import { inTerminal, isMac, modKey } from "./keys";
 import { SIDEBAR_DEFAULT, SIDEBAR_MIN, useShell } from "./shell";
 import { ResizeHandle } from "./ResizeHandle";
 import { ShareHandoff } from "./Handoff";
@@ -81,7 +82,7 @@ export function TitlebarControls() {
   const { ui } = app;
   const shell = useShell();
   // Inline sidebar: collapse/expand (persisted). Overlay layout: open/close the drawer.
-  const toggle = () => (shell.overlay ? shell.setDrawer(!shell.drawerOpen) : app.setUi({ sidebarCollapsed: !ui.sidebarCollapsed }));
+  const toggle = shell.toggleSidebar;
   return (
     <div className="titlebar__controls">
       <IconButton icon="sidebar" size="sm" label={t("sidebar.toggle")} shortcut={isMac() ? "⌘." : "Ctrl+."} onClick={toggle} />
@@ -182,8 +183,6 @@ export function initials(name: string) {
   return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
 
-const isMac = () => typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
-
 /** Drag the sidebar's right edge to resize it; double-click resets; arrow keys step by 16 px. */
 function SidebarResize() {
   const app = useApp();
@@ -199,6 +198,7 @@ function SidebarResize() {
       max={shell.sidebarMax}
       defaultValue={SIDEBAR_DEFAULT}
       onCommit={(w) => app.setUi({ sidebarWidth: w })}
+      onCollapse={() => app.setUi({ sidebarCollapsed: true })}
     />
   );
 }
@@ -220,6 +220,8 @@ export function Sidebar({ hidden = false }: { hidden?: boolean }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      // In the terminal Ctrl+K, Ctrl+N … belong to the shell (readline), not to the app.
+      if (!isMac() && inTerminal(e.target)) return;
       if (e.key === "k") {
         e.preventDefault();
         setSearch(true);
@@ -228,8 +230,7 @@ export function Sidebar({ hidden = false }: { hidden?: boolean }) {
         app.setUi({ view: "settings" });
       } else if (e.key === ".") {
         e.preventDefault();
-        if (shell.overlay) shell.setDrawer(!shell.drawerOpen);
-        else app.setUi({ sidebarCollapsed: !app.ui.sidebarCollapsed });
+        shell.toggleSidebar();
       } else if (e.key === "n") {
         e.preventDefault();
         app.setUi({ activeSession: null, view: "main", activeProject: null });
@@ -253,6 +254,9 @@ export function Sidebar({ hidden = false }: { hidden?: boolean }) {
         <TitlebarControls />
       </div>
 
+      {/* Like Claude Desktop: the nav rows and the chat list scroll together as one column;
+          only the title-bar strip and the profile footer stay put. */}
+      <div className="sidebar__scroll">
       <div className="sidebar__nav">
         <NavRow icon="plus" label={t("sidebar.new")} onClick={startNew} active={isNew} />
         <NavRow icon="search" label={t("sidebar.search")} onClick={() => setSearch(true)} badge={<kbd className="nav-row__kbd">{modKey()}K</kbd>} />
@@ -288,6 +292,7 @@ export function Sidebar({ hidden = false }: { hidden?: boolean }) {
       <div className="sidebar__list">
         {ui.mode === "chat" ? <ChatList items={items} app={app} onNewProject={() => setNewProject(true)} /> : <CodeList items={items} app={app} />}
       </div>
+      </div>
 
       <ProfileFooter onAccount={go("account")} onSettings={() => app.setUi({ view: "settings" })} />
 
@@ -301,13 +306,13 @@ export function Sidebar({ hidden = false }: { hidden?: boolean }) {
 
 function ChatList({ items, app, onNewProject }: { items: SessionSummary[]; app: App; onNewProject: () => void }) {
   const { ui } = app;
-  const sorted = [...items].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  const sorted = useMemo(() => [...items].sort((a, b) => b.updated_at.localeCompare(a.updated_at)), [items]);
   const pinned = sorted.filter((s) => s.pinned);
   const unpinned = sorted.filter((s) => !s.pinned);
   const rest = ui.sidebarShow === "active" ? unpinned.filter((s) => ACTIVE.has(s.status)) : unpinned;
   const fresh = useFreshIds(sorted.map((s) => s.session_id));
   const filtered = ui.sidebarShow !== "all" || ui.sidebarGroupByDate;
-  const row = (s: SessionSummary) => <SessionRow key={s.session_id} s={s} app={app} fresh={fresh(s.session_id)} />;
+  const row = (s: SessionSummary) => <SessionRow key={s.session_id} s={s} app={app} active={isActiveRow(app, s)} wsKind={app.workspaceKind(s.session_id)} fresh={fresh(s.session_id)} />;
   const filter = (
     <Menu
       label={t("sidebar.filter")}
@@ -455,7 +460,7 @@ function CodeList({ items, app }: { items: SessionSummary[]; app: App }) {
       ))}
       {loose.length > 0 && (
         <Section id="code:no-project" title={t("code.noProject")} className="sidebar__section--project">
-          {loose.map((s) => <SessionRow key={s.session_id} s={s} app={app} code fresh={fresh(s.session_id)} />)}
+          {loose.map((s) => <SessionRow key={s.session_id} s={s} app={app} active={isActiveRow(app, s)} wsKind={app.workspaceKind(s.session_id)} code fresh={fresh(s.session_id)} />)}
         </Section>
       )}
     </>
@@ -503,7 +508,7 @@ function ProjectSection({ w, app, sessions, missing, fresh }: { w: string; app: 
           </Button>
         </div>
       ) : (
-        sessions.map((s) => <SessionRow key={s.session_id} s={s} app={app} code fresh={fresh(s.session_id)} />)
+        sessions.map((s) => <SessionRow key={s.session_id} s={s} app={app} active={isActiveRow(app, s)} wsKind={app.workspaceKind(s.session_id)} code fresh={fresh(s.session_id)} />)
       )}
     </Section>
   );
@@ -527,7 +532,13 @@ function PixelSparkles() {
   );
 }
 
-function SessionRow({ s, app, code, fresh, hint, tip }: { s: SessionSummary; app: App; code?: boolean; fresh?: boolean; hint?: string; tip?: string }) {
+const isActiveRow = (app: App, s: SessionSummary) => app.ui.view === "main" && app.ui.activeSession === s.session_id;
+
+/**
+ * One chat/session row. Memoized: everything it shows comes in as props (`app` is the stable
+ * controller), so a status change on one chat re-renders that row, not the whole list.
+ */
+const SessionRow = memo(function SessionRow({ s, app, active, wsKind, code, fresh, hint, tip }: { s: SessionSummary; app: App; active: boolean; wsKind: ReturnType<App["workspaceKind"]>; code?: boolean; fresh?: boolean; hint?: string; tip?: string }) {
   const [renaming, setRenaming] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -536,10 +547,8 @@ function SessionRow({ s, app, code, fresh, hint, tip }: { s: SessionSummary; app
   const [title, setTitle] = useState(s.title ?? "");
   // Enter commits and unmounts the input, which then blurs: commit only once.
   const renameDone = useRef(false);
-  const active = app.ui.view === "main" && app.ui.activeSession === s.session_id;
   const untitled = code ? t("sidebar.untitledSession") : t("sidebar.untitled");
-  // Docs/Slides/Sheets chats show what they make.
-  const wsKind = app.workspaceKind(s.session_id);
+  // Docs/Slides/Sheets chats show what they make (`wsKind`).
   const ago = shortAgo(s.updated_at, useMinute());
 
   const startRename = () => {
@@ -665,7 +674,7 @@ function SessionRow({ s, app, code, fresh, hint, tip }: { s: SessionSummary; app
       {sharing && <ShareHandoff s={s} onClose={() => setSharing(false)} />}
     </div>
   );
-}
+});
 
 /** "Move to project": one click on a project moves the chat; or create a project and move into it. */
 function MoveToProject({ s, onClose }: { s: SessionSummary; onClose: () => void }) {

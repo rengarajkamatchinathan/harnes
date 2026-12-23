@@ -17,6 +17,7 @@ import { useEmitter } from "../../state/emitter";
 import { STANDALONE_BROWSER } from "../../state/app";
 import { isBusy } from "../../state/sessionModel";
 import { useApp, useSession } from "../context";
+import { copyText } from "../copy";
 
 /** Canvas point (client px) → page point in CSS px of the viewport (`0..w` × `0..h`). */
 export function mapPoint(clientX: number, clientY: number, rect: { left: number; top: number; width: number; height: number }, frame: { w: number; h: number }) {
@@ -596,7 +597,7 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
           label: t("browser.openLinkNewTab"),
           onSelect: () => void app.client.browser.tab.new({ session_id: sessionId, url: link }).then(settle).catch(fail),
         },
-        { id: "copy-link", icon: "copy", label: t("browser.copyLink"), onSelect: () => void navigator.clipboard?.writeText(link) },
+        { id: "copy-link", icon: "copy", label: t("browser.copyLink"), onSelect: () => void copyText(app, link) },
       );
     items.push(
       { id: "back", icon: "chevronLeft", label: t("browser.back"), separatorBefore: !!link, onSelect: () => step("back") },
@@ -786,10 +787,15 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
               label: t("browser.clearData"),
               danger: true,
               onSelect: () =>
-                void app.client.browser.data
-                  .clear({ what: "all" })
-                  .then(() => app.toast({ title: t("browser.cleared"), tone: "success" }))
-                  .catch(fail),
+                void app.confirm({ title: t("browser.clearDataConfirmTitle"), body: t("browser.clearDataConfirm"), action: t("browser.clearDataAction") }).then(
+                  (ok) => {
+                    if (!ok) return;
+                    void app.client.browser.data
+                      .clear({ what: "all" })
+                      .then(() => void app.toast({ title: t("browser.cleared"), tone: "success" }))
+                      .catch(fail);
+                  },
+                ),
             },
           ]}
         />

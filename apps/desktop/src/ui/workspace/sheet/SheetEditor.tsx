@@ -6,6 +6,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { IconButton, Segmented } from "@genie/ui";
 import { t } from "../../../i18n";
+import { useAppOptional } from "../../context";
+import type { EditOpts } from "../useArtifactDoc";
 import { colName, computeAll, display, parseRef, refName, type Value } from "./formula";
 import { parseWorkbook, serializeWorkbook, type Align, type Cell, type Fmt, type Sheet, type Workbook } from "../formats";
 
@@ -73,7 +75,8 @@ function extent(s: Sheet): { rows: number; cols: number } {
   return { rows: Math.max(rows + 20, 60), cols: Math.max(cols + 4, 16) };
 }
 
-export function SheetEditor({ content, onChange, readOnly, compact, onActiveSheet }: { content: string; onChange: (c: string) => void; readOnly: boolean; compact?: boolean; onActiveSheet?: (i: number) => void }) {
+export function SheetEditor({ content, onChange, readOnly, busy, onUndo, compact, onActiveSheet }: { content: string; onChange: (c: string, o?: EditOpts) => void; readOnly: boolean; busy?: boolean; onUndo?: () => void; compact?: boolean; onActiveSheet?: (i: number) => void }) {
+  const app = useAppOptional();
   const book = useMemo(() => parseWorkbook(content), [content]);
   const [active, setActive] = useState(0);
   const [range, setRange] = useState<Range>({ a: { row: 1, col: 1 }, b: { row: 1, col: 1 } });
@@ -96,20 +99,28 @@ export function SheetEditor({ content, onChange, readOnly, compact, onActiveShee
   const frozenRows = sheet.frozen?.rows ?? 0;
   const colW = (c: number) => sheet.cols?.[colName(c)]?.w ?? COL_W;
 
-  const write = (f: (w: Workbook) => void) => {
+  const write = (f: (w: Workbook) => void, opts?: EditOpts) => {
     if (readOnly) return;
     const next: Workbook = structuredClone(book);
     f(next);
-    onChange(serializeWorkbook(next));
+    onChange(serializeWorkbook(next), opts);
   };
-  const setCells = (changes: [string, Cell | null][]) =>
+  const setCells = (changes: [string, Cell | null][], opts?: EditOpts) =>
     write((w) => {
       const cells = w.sheets[idx].cells;
       for (const [ref, c] of changes) {
         if (c) cells[ref] = c;
         else delete cells[ref];
       }
-    });
+    }, opts);
+  /** Clear the selection as one undo step; clearing more than one cell offers Undo right away. */
+  const clearSelection = () => {
+    const refs = selRefs();
+    const filled = refs.filter((r) => sheet.cells[r]).length;
+    if (!filled) return;
+    setCells(refs.map((r) => [r, null]), { checkpoint: true });
+    if (filled > 1 && onUndo) app?.toast({ title: t("ws.cellsCleared", { n: filled }), tone: "info", duration: 6000, action: { label: t("common.undo"), run: onUndo } });
+  };
 
   const commit = (text: string, move: Pos | null) => {
     setEditing(null);
@@ -171,14 +182,14 @@ export function SheetEditor({ content, onChange, readOnly, compact, onActiveShee
       if (!readOnly) setEditing({ text: raw(curCell), from: "cell" });
     } else if ((e.key === "Delete" || e.key === "Backspace") && !readOnly) {
       e.preventDefault();
-      setCells(selRefs().map((r) => [r, null]));
+      clearSelection();
     } else if (mod && e.key.toLowerCase() === "c") {
       e.preventDefault();
       copy();
     } else if (mod && e.key.toLowerCase() === "x" && !readOnly) {
       e.preventDefault();
       copy();
-      setCells(selRefs().map((r) => [r, null]));
+      clearSelection();
     } else if (mod && e.key.toLowerCase() === "b" && !readOnly) {
       e.preventDefault();
       style({ bold: !curCell?.bold });
@@ -218,7 +229,7 @@ export function SheetEditor({ content, onChange, readOnly, compact, onActiveShee
     if (book.sheets.length < 2) return;
     write((w) => {
       w.sheets.splice(i, 1);
-    });
+    }, { checkpoint: true });
     setActive(Math.max(0, i - 1));
   };
 
@@ -253,8 +264,9 @@ export function SheetEditor({ content, onChange, readOnly, compact, onActiveShee
 
   return (
     <div className={`sheeted ${compact ? "sheeted--compact" : ""}`}>
-      {!compact && !readOnly && (
-        <div className="sheeted__bar" role="toolbar" aria-label={t("ws.format")}>
+      {/* While Genie edits, the toolbar stays (disabled) so the grid doesn't jump. */}
+      {!compact && (!readOnly || busy) && (
+        <div className={`sheeted__bar ${readOnly ? "is-disabled" : ""}`} role="toolbar" aria-label={t("ws.format")} aria-disabled={readOnly || undefined}>
           <button className={`doced__tool doced__tool--bold ${curCell?.bold ? "is-on" : ""}`} title="Bold (Ctrl+B)" aria-pressed={!!curCell?.bold} onClick={() => style({ bold: !curCell?.bold })}>
             B
           </button>
@@ -414,7 +426,9 @@ export function SheetEditor({ content, onChange, readOnly, compact, onActiveShee
                 aria-label={t("ws.deleteSheet")}
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (window.confirm(t("ws.deleteSheetConfirm", { name: s.name }))) deleteSheet(i);
+                  // Undoable, so no blocking confirm: say what happened and offer Undo.
+                  deleteSheet(i);
+                  if (onUndo) app?.toast({ title: t("ws.sheetDeleted", { name: s.name }), tone: "info", duration: 6000, action: { label: t("common.undo"), run: onUndo } });
                 }}
               >
                 ×

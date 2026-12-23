@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { t } from "../src/i18n";
 import { BOARD_PAINT, buildOutfit, disposePiece } from "../src/ui/code/accessories3d";
 import { isPet, NO_MASCOT, petById, PETS, toggledMascot } from "../src/ui/code/mascots";
-import { BOARDS, cleanName, DEFAULT_LOOK, GLASSES, HATS, itemLabel, lookFor, NAME_MAX, NECKS, normalizeLook, randomLook, sameLook, WARDROBE, type PetLook } from "../src/ui/code/wardrobe";
+import { BOARDS, cleanName, DEFAULT_LOOK, EARS, GLASSES, HATS, itemLabel, lookFor, NAME_MAX, NECKS, normalizeLook, randomLook, sameLook, WARDROBE, type PetLook } from "../src/ui/code/wardrobe";
 
 /** A seeded generator, so random looks are repeatable. */
 function seeded(seed: number) {
@@ -18,22 +18,29 @@ describe("wardrobe", () => {
     }
   });
 
-  it("offers the whole wardrobe, with a bare option for everything but the board", () => {
+  it("offers the whole wardrobe, with a bare option for every slot", () => {
     expect(HATS).toEqual(["none", "beanie", "cap", "party", "wizard", "crown", "santa"]);
     expect(GLASSES).toEqual(["none", "nerd", "sunglasses", "pixel", "monocle"]);
     expect(NECKS).toEqual(["none", "scarf", "bowtie", "hoodie"]);
-    expect(BOARDS).toEqual(["orange", "teal", "midnight", "holo"]);
-    expect(DEFAULT_LOOK).toEqual({ hat: "none", glasses: "none", neck: "none", board: "orange" });
+    expect(EARS).toEqual(["none", "headphones"]);
+    expect(BOARDS).toEqual(["none", "orange", "teal", "midnight", "holo"]);
+    for (const w of WARDROBE) expect(w.items[0]).toBe("none");
+  });
+
+  it("starts bare: no headphones and no board until picked from the wardrobe", () => {
+    expect(DEFAULT_LOOK).toEqual({ hat: "none", glasses: "none", neck: "none", ears: "none", board: "none" });
   });
 
   it("normalizes saved looks: unknown items and junk fall back to the default", () => {
     expect(normalizeLook(undefined)).toEqual(DEFAULT_LOOK);
     expect(normalizeLook("crown")).toEqual(DEFAULT_LOOK);
-    expect(normalizeLook({ hat: "crown", glasses: "x-ray", neck: 3, board: "holo", extra: true })).toEqual({ hat: "crown", glasses: "none", neck: "none", board: "holo" });
+    expect(normalizeLook({ hat: "crown", glasses: "x-ray", neck: 3, ears: "earbuds", board: "holo", extra: true })).toEqual({ hat: "crown", glasses: "none", neck: "none", ears: "none", board: "holo" });
+    // Looks saved before headphones were a wardrobe item keep their board and go without.
+    expect(normalizeLook({ hat: "cap", glasses: "none", neck: "none", board: "teal" })).toEqual({ ...DEFAULT_LOOK, hat: "cap", board: "teal" });
   });
 
   it("keeps looks per pet", () => {
-    const looks = { penguin: { hat: "wizard", glasses: "monocle", neck: "scarf", board: "teal" } };
+    const looks = { penguin: { hat: "wizard", glasses: "monocle", neck: "scarf", ears: "headphones", board: "teal" } };
     expect(lookFor(looks, "penguin")).toEqual(looks.penguin);
     expect(lookFor(looks, "otter")).toEqual(DEFAULT_LOOK);
     expect(lookFor(undefined, "penguin")).toEqual(DEFAULT_LOOK);
@@ -55,8 +62,8 @@ describe("wardrobe", () => {
   });
 
   it("still changes something when the dice keep landing on the same look", () => {
-    const look: PetLook = { hat: "none", glasses: "none", neck: "none", board: "orange" };
-    // Always 0: bare everywhere and the first board, i.e. the current look.
+    const look: PetLook = { hat: "none", glasses: "none", neck: "none", ears: "none", board: "none" };
+    // Always 0: bare everywhere, i.e. the current look.
     const next = randomLook(look, () => 0);
     expect(sameLook(next, look)).toBe(false);
   });
@@ -112,7 +119,7 @@ describe("pets", () => {
   });
 
   it("paints every board", () => {
-    for (const b of BOARDS) expect(BOARD_PAINT[b].shell).toMatch(/^#[0-9A-F]{6}$/i);
+    for (const b of BOARDS) if (b !== "none") expect(BOARD_PAINT[b].shell).toMatch(/^#[0-9A-F]{6}$/i);
   });
 });
 

@@ -2,6 +2,7 @@
 // Groups: Quick actions, Navigation, Settings, Chats. Typing filters commands by label and
 // runs a content search over chats; ↑/↓ move across all groups, Enter runs, Esc closes.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { SessionSummary } from "@genie/protocol";
 import { Icon, IconButton, type IconName } from "@genie/ui";
 import { t } from "../i18n";
@@ -9,9 +10,10 @@ import { useApp } from "./context";
 import { SECTION_ICON } from "./settings/SettingsPage";
 import { SECTIONS } from "./settings/schema";
 import { MASCOT_KEY, NO_MASCOT, toggledMascot } from "./code/mascots";
+import { modKey } from "./keys";
+import { useShell } from "./shell";
 
-const isMac = () => typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
-export const modKey = () => (isMac() ? "⌘" : "Ctrl ");
+export { modKey } from "./keys";
 
 interface Command {
   id: string;
@@ -34,7 +36,15 @@ const GROUP_LABEL: Record<Command["group"], Parameters<typeof t>[0]> = {
 
 export function CommandPalette({ onClose, onNewProject, onNewCode }: { onClose: () => void; onNewProject: () => void; onNewCode: () => void }) {
   const app = useApp();
+  const shell = useShell();
   const [query, setQuery] = useState("");
+  // Give focus back to whatever had it (the composer, usually) when the palette closes.
+  useEffect(() => {
+    const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      if (prev?.isConnected && (document.activeElement === document.body || !document.activeElement)) prev.focus({ preventScroll: true });
+    };
+  }, []);
   const [hits, setHits] = useState<string[] | null>(null);
   const [sel, setSel] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -82,7 +92,7 @@ export function CommandPalette({ onClose, onNewProject, onNewCode }: { onClose: 
         shortcut: MASCOT_KEY,
         run: () => app.setUi({ codeMascot: toggledMascot(app.ui.codeMascot, app.ui.codeMascotLast) }),
       },
-      { id: "toggle-sidebar", group: "actions", label: t("sidebar.toggle"), icon: "sidebar", shortcut: `${modKey()}.`, run: () => app.setUi({ sidebarCollapsed: !app.ui.sidebarCollapsed }) },
+      { id: "toggle-sidebar", group: "actions", label: t("sidebar.toggle"), icon: "sidebar", shortcut: `${modKey()}.`, run: shell.toggleSidebar },
       { id: "home", group: "nav", label: t("palette.home"), icon: "chat", keywords: "start new", run: go({ view: "main", activeSession: null, activeProject: null }) },
       { id: "projects", group: "nav", label: t("sidebar.projects"), icon: "projects", run: go({ mode: "chat", view: "project", activeProject: null, activeSession: null }) },
       { id: "artifacts", group: "nav", label: t("sidebar.artifacts"), icon: "artifacts", keywords: "gallery pages documents", run: go({ view: "artifacts", activeSession: null }) },
@@ -128,7 +138,9 @@ export function CommandPalette({ onClose, onNewProject, onNewCode }: { onClose: 
   let index = -1;
   const groups = (["actions", "nav", "settings", "chats"] as const).map((g) => ({ g, items: all.filter((c) => c.group === g) })).filter((x) => x.items.length);
 
-  return (
+  // Portalled: the sidebar that owns the palette may be collapsed (inert, transformed off-screen),
+  // and ⌘K must work exactly then.
+  return createPortal(
     <div className="g-dialog__backdrop palette-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="palette" role="dialog" aria-modal="true" aria-label={t("palette.title")}>
         <div className="palette__input">
@@ -185,6 +197,7 @@ export function CommandPalette({ onClose, onNewProject, onNewCode }: { onClose: 
           <span><kbd className="palette__kbd">Esc</kbd> {t("palette.close")}</span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

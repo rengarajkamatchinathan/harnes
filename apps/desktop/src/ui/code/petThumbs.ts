@@ -14,7 +14,7 @@ let engine: Penguin3D | null = null;
 let failed = false;
 let scheduled = false;
 
-const keyOf = (pet: string, framing: Framing, look: PetLook, solo: boolean) => `${pet}|${framing}|${solo ? "solo" : "worn"}|${look.hat}|${look.glasses}|${look.neck}|${look.board}`;
+const keyOf = (pet: string, framing: Framing, look: PetLook, solo: boolean) => `${pet}|${framing}|${solo ? "solo" : "worn"}|${look.hat}|${look.glasses}|${look.neck}|${look.ears}|${look.board}`;
 
 function drawNext() {
   scheduled = false;

@@ -20,6 +20,11 @@ export function useAppStatic(): App {
   return app;
 }
 
+/** The app controller if there is one (editors also render standalone, e.g. in tests). */
+export function useAppOptional(): App | null {
+  return useContext(AppContext);
+}
+
 export function useSession(id: string | null): SessionStore | null {
   const app = useAppStatic();
   const store = id ? app.session(id) : null;

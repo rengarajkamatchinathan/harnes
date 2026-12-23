@@ -18,6 +18,10 @@ import { themeOf } from "./slides/themes";
 import { parseDeck } from "./formats";
 import { isEditable, useArtifactDoc, type ArtifactDoc } from "./useArtifactDoc";
 import { typeIcon } from "../ArtifactsPage";
+import { Loading } from "../Loading";
+import { copyText } from "../copy";
+import { modKey } from "../keys";
+import type React from "react";
 
 /** Pick the artifact to edit: the one asked for, else the newest editable one, else the newest. */
 export function pickArtifact(list: ArtifactSummary[], wanted: string | null): string | null {
@@ -67,11 +71,11 @@ export function ArtifactWorkspace({ sessionId }: { sessionId: string }) {
   return (
     <section className="ws" aria-label={t("ws.editor")}>
       {list === null ? (
-        <div className="ws__loading muted">{t("common.loading")}</div>
+        <Loading className="ws__loading" />
       ) : !current ? (
         <>
           <header className="ws__head" data-tauri-drag-region>
-            {shell.sidebarHidden && <TitlebarControls />}
+            {shell.headerControls && <TitlebarControls />}
           </header>
           <EmptyState icon="artifacts" title={t("artifact.noneTitle")} hint={t("ws.noneHint")} />
         </>
@@ -120,6 +124,32 @@ export function ArtifactEditor({ sessionId, artifact, list, onPick, compact, ext
           ];
   const versions = doc.versions;
   const vIdx = doc.viewN === null ? versions.length - 1 : versions.indexOf(doc.viewN);
+  // Esc leaves full screen.
+  useEffect(() => {
+    if (!full) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      setFull(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [full]);
+  // Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z (or Ctrl+Y) redoes, across the whole editor. A text
+  // field inside it (a cell being edited, a slide's text) keeps its own native undo; the Docs
+  // source handles the keys itself and marks them handled.
+  const onEditorKey = (e: React.KeyboardEvent) => {
+    if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    const isUndo = k === "z" && !e.shiftKey;
+    const isRedo = (k === "z" && e.shiftKey) || (k === "y" && !e.shiftKey);
+    if (!isUndo && !isRedo) return;
+    const el = e.target as HTMLElement;
+    if (el.closest("input, textarea, [contenteditable='true']")) return;
+    e.preventDefault();
+    if (isUndo) doc.undo();
+    else doc.redo();
+  };
 
   return (
     <div className={`ws__editor ${compact ? "ws__editor--compact" : ""} ${full ? "ws__editor--full" : ""}`}>
@@ -152,6 +182,12 @@ export function ArtifactEditor({ sessionId, artifact, list, onPick, compact, ext
           />
         )}
         <SaveStatus doc={doc} />
+        {!compact && (
+          <>
+            <IconButton icon="undo" size="sm" label={t("ws.undo")} shortcut={`${modKey()}Z`} disabled={!doc.canUndo} onClick={doc.undo} />
+            <IconButton icon="redo" size="sm" label={t("ws.redo")} shortcut={`${modKey()}⇧Z`} disabled={!doc.canRedo} onClick={doc.redo} />
+          </>
+        )}
         <span className="grow" data-tauri-drag-region />
         {extra}
         {type === "slides" && !compact && (
@@ -170,7 +206,7 @@ export function ArtifactEditor({ sessionId, artifact, list, onPick, compact, ext
             </button>
           )}
         />
-        <IconButton icon="maximize" size="sm" label={t("artifact.fullscreen")} aria-pressed={full} onClick={() => setFull((f) => !f)} />
+        <IconButton icon={full ? "minimize" : "maximize"} size="sm" label={full ? t("artifact.exitFullscreen") : t("artifact.fullscreen")} shortcut={full ? "Esc" : undefined} aria-pressed={full} onClick={() => setFull((f) => !f)} />
       </WorkspaceHead>
       {doc.viewN !== null && (
         <Banner
@@ -190,20 +226,39 @@ export function ArtifactEditor({ sessionId, artifact, list, onPick, compact, ext
           {t("ws.oldVersion", { n: vIdx + 1 })}
         </Banner>
       )}
+      {doc.lost !== null && (
+        <Banner
+          tone="warning"
+          icon="warning"
+          actions={
+            <>
+              <Button size="sm" disabled={doc.readOnly} onClick={doc.recoverLost}>
+                {t("ws.lostRestore")}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => void copyText(app, doc.lost ?? "")}>
+                {t("chat.copy")}
+              </Button>
+              <IconButton icon="x" size="sm" label={t("common.close")} onClick={doc.dismissLost} />
+            </>
+          }
+        >
+          {t("ws.lostEdits")}
+        </Banner>
+      )}
       {doc.error && doc.save === "error" && (
         <Banner tone="danger" icon="warning">
           {t("ws.saveFailed", { error: doc.error })}
         </Banner>
       )}
-      <div className="ws__body">
+      <div className={`ws__body ${doc.busy ? "is-busy" : ""}`} onKeyDown={onEditorKey}>
         {!doc.loaded ? (
-          <div className="ws__loading muted">{doc.error ?? t("common.loading")}</div>
+          doc.error ? <div className="ws__loading muted">{doc.error}</div> : <Loading className="ws__loading" />
         ) : type === "document" ? (
-          <DocEditor content={doc.content} onChange={doc.edit} readOnly={doc.readOnly} compact={compact} />
+          <DocEditor content={doc.content} onChange={doc.edit} readOnly={doc.readOnly} busy={doc.busy} onUndo={doc.undo} onRedo={doc.redo} compact={compact} />
         ) : type === "sheet" ? (
-          <SheetEditor content={doc.content} onChange={doc.edit} readOnly={doc.readOnly} compact={compact} onActiveSheet={onActiveSheet} />
+          <SheetEditor content={doc.content} onChange={doc.edit} readOnly={doc.readOnly} busy={doc.busy} onUndo={doc.undo} compact={compact} onActiveSheet={onActiveSheet} />
         ) : type === "slides" ? (
-          <SlidesEditor content={doc.content} onChange={doc.edit} readOnly={doc.readOnly} compact={compact} presenting={presenting} onPresentEnd={() => setPresenting(false)} />
+          <SlidesEditor content={doc.content} onChange={doc.edit} readOnly={doc.readOnly} busy={doc.busy} onUndo={doc.undo} compact={compact} presenting={presenting} onPresentEnd={() => setPresenting(false)} />
         ) : (
           <pre className="code">{doc.content}</pre>
         )}
@@ -222,7 +277,7 @@ function WorkspaceHead({ children, compact }: { children: ReactNode; compact?: b
   const shell = useShell();
   return (
     <header className="ws__head" data-tauri-drag-region={compact ? undefined : true}>
-      {!compact && shell.sidebarHidden && shell.narrow && <TitlebarControls />}
+      {!compact && shell.headerControls && shell.narrow && <TitlebarControls />}
       {children}
     </header>
   );

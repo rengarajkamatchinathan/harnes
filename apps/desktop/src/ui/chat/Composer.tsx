@@ -8,6 +8,7 @@ import { formatCost, formatTokens, t } from "../../i18n";
 import { guessMime, rejectReason, uploadBlob, type Attachment } from "../../state/attachments";
 import type { SessionStore } from "../../state/session";
 import { useApp } from "../context";
+import { isTypingTarget } from "../keys";
 import { AttachmentCard } from "./AttachmentPreview";
 import { isOffEffort } from "../../state/modelFilter";
 import { providerMeta } from "../settings/ProvidersSection";
@@ -210,13 +211,31 @@ export function ContextRing({ store }: { store: SessionStore | null }) {
 
 export function Composer({ store, onCreate, readOnly, layout = "reply", placeholder, seed }: ComposerProps) {
   const app = useApp();
-  const [text, setText] = useState("");
+  // The draft survives switching chats: it is kept on the app per chat and restored here.
+  const draftKey = store?.id ?? "new";
+  const [text, setText] = useState(() => app.drafts.get(draftKey)?.text ?? "");
   useEffect(() => {
     if (!seed) return;
     setText(seed.text);
     taRef.current?.focus();
   }, [seed]);
-  const [atts, setAtts] = useState<Attachment[]>([]);
+  const [atts, setAtts] = useState<Attachment[]>(() => app.drafts.get(draftKey)?.atts ?? []);
+  useEffect(() => {
+    // Only finished uploads are kept: one still in flight can't report back to a composer that
+    // is gone, and a failed one is shown until the user removes it while this chat is open.
+    const kept = atts.filter((a) => a.state === "ready");
+    if (text || kept.length) app.drafts.set(draftKey, { text, atts: kept });
+    else app.drafts.delete(draftKey);
+  }, [app, draftKey, text, atts]);
+  // Ready to type as soon as a chat opens (unless the user is already typing somewhere else).
+  useEffect(() => {
+    if (readOnly) return;
+    const f = requestAnimationFrame(() => {
+      if (!isTypingTarget(document.activeElement) && !document.querySelector(".g-dialog, .palette")) taRef.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(f);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey, readOnly]);
   // Element select (ticket 47) puts the picked element here.
   const inject = app.composerInject;
   useEffect(() => {
@@ -307,8 +326,8 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
     }
   };
 
-  // Autosize.
-  useEffect(() => {
+  // Autosize (before paint, so the box never shows a frame at the wrong height).
+  useLayoutEffect(() => {
     const ta = taRef.current;
     if (!ta) return;
     ta.style.height = "auto";
@@ -371,7 +390,10 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
   const submit = async (delivery: Delivery, override?: string, budgetOk = false) => {
     const body = (override ?? text).trim();
     const ready = atts.filter((a) => a.state === "ready" && a.blobId);
-    if ((!body && !ready.length) || sending || atts.some((a) => a.state === "uploading")) return;
+    if ((!body && !ready.length) || sending) return;
+    // Never send without a file the user attached, and never silently ignore Enter: say why.
+    if (atts.some((a) => a.state === "uploading")) return void app.toast({ title: t("composer.waitUploads"), tone: "info", duration: 3000 });
+    if (atts.some((a) => a.state === "error")) return void app.toast({ title: t("composer.attFailed"), tone: "danger" });
     if (dictation.listening) dictation.stop();
     const parts: InputPart[] = [];
     const slash = parseSlash(body);
@@ -409,6 +431,11 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
       await s.send(parts, delivery);
       setText("");
       setAtts([]);
+      // The first message of a new chat was drafted under "new": clear that as well.
+      app.drafts.delete(draftKey);
+      app.drafts.delete(s.id);
+      if (!store) app.drafts.delete("new");
+      if (!isTypingTarget(document.activeElement)) taRef.current?.focus({ preventScroll: true });
     } catch (e) {
       const msg = e instanceof Error && e.message === "no_provider_configured" ? t("chat.emptyNoProvider") : app.describeError(e);
       app.toast({ title: msg, tone: "danger" });
@@ -452,10 +479,23 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
       e.preventDefault();
       void submit(a === "queue" ? "queue" : "steer");
     } else if (e.key === "Escape" && busy) {
-      void store?.interrupt();
+      // Esc is everyone's "dismiss" key: one press only says how to stop; a second press within
+      // 1.5 s stops the turn.
+      const now = Date.now();
+      if (now - escAt.current < 1500) {
+        escAt.current = 0;
+        if (escToast.current) app.dismissToast(escToast.current);
+        void store?.interrupt();
+      } else {
+        escAt.current = now;
+        escToast.current = app.toast({ title: t("composer.escAgain"), tone: "info", duration: 1500 });
+      }
     }
   };
+  const escAt = useRef(0);
+  const escToast = useRef(0);
 
+  const uploading = atts.some((a) => a.state === "uploading");
   const tooBig = (a: Attachment) => !!modelInfo?.context_window && a.size / 4 > modelInfo.context_window;
 
   const hint = typedCmd && typed ? hintAfter(typedCmd, typed.args) : null;
@@ -506,10 +546,15 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
     <div
       className={`composer composer--${layout} ${drag ? "composer--drag" : ""}`}
       onDragOver={(e) => {
+        // Only files light the drop zone (not dragged text or links).
+        if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
-        setDrag(true);
+        if (!drag) setDrag(true);
       }}
-      onDragLeave={() => setDrag(false)}
+      onDragLeave={(e) => {
+        // Moving onto a child (the textarea, a button) is not leaving the composer.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrag(false);
+      }}
       onDrop={(e) => {
         e.preventDefault();
         setDrag(false);
@@ -560,16 +605,16 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
           label={dictation.listening ? t("composer.voiceStop") : dictation.supported ? t("composer.voice") : t("composer.voiceUnsupported")}
           onClick={toggleVoice}
         />
-        {!busy && !text.trim() && !atts.length ? null : busy && !text.trim() ? (
+        {busy && !text.trim() ? (
           <IconButton icon="stop" size="sm" variant="secondary" className="composer__send" onClick={() => void store?.interrupt()} label={t("composer.stop")} />
         ) : (
           <IconButton
             icon="arrowUp"
             size="sm"
             variant="primary"
-            className="composer__send"
-            label={t("composer.send")}
-            disabled={sending || (!text.trim() && !atts.some((a) => a.state === "ready"))}
+            label={uploading ? t("composer.waitUploads") : t("composer.send")}
+            className={`composer__send ${sending || uploading ? "is-pending" : ""}`}
+            disabled={sending || uploading || (!text.trim() && !atts.some((a) => a.state === "ready"))}
             onClick={() => void submit("steer")}
           />
         )}

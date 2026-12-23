@@ -3,6 +3,11 @@
 // Edits are sent with `artifact.save` after a short pause, against the version they started
 // from (`base_n`); the engine merges successive saves into the user's own newest version. A
 // newer version from Genie reloads the editor; a save that lost a race (conflict) reloads too.
+// Typing that such a reload replaces is kept (`lost`) so the user can put it back.
+//
+// Undo/redo: every edit records the content before it; edits in quick succession (typing)
+// share one step, and `{ checkpoint: true }` (deleting a slide, clearing cells) always starts a
+// new one. Saves are merged into one version by the engine, so this is the user's undo.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorKind } from "../../platform";
 import type { App } from "../../state/app";
@@ -13,7 +18,15 @@ export const isEditable = (type: string | undefined | null) => !!type && (EDITAB
 
 export type SaveState = "saved" | "saving" | "unsaved" | "error";
 
+export interface EditOpts {
+  /** Start a new undo step even if the last edit was a moment ago. */
+  checkpoint?: boolean;
+}
+
 const DEBOUNCE_MS = 700;
+/** Edits closer together than this are one undo step. */
+const UNDO_GROUP_MS = 800;
+const UNDO_LIMIT = 100;
 
 export interface ArtifactDoc {
   loaded: boolean;
@@ -26,7 +39,15 @@ export interface ArtifactDoc {
   viewN: number | null;
   latestN: number | null;
   setViewN: (n: number | null) => void;
-  edit: (content: string) => void;
+  edit: (content: string, opts?: EditOpts) => void;
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  /** The user's unsent typing that a newer version (Genie, another window) replaced. */
+  lost: string | null;
+  recoverLost: () => void;
+  dismissLost: () => void;
   /** Save an older version's content as the newest. */
   restore: () => void;
   save: SaveState;
@@ -50,6 +71,19 @@ export function useArtifactDoc(app: App, store: SessionStore | null, artifactId:
   const base = useRef<number | null>(null);
   const idRef = useRef(artifactId);
   idRef.current = artifactId;
+  const contentRef = useRef(content);
+  contentRef.current = content;
+  const past = useRef<string[]>([]);
+  const future = useRef<string[]>([]);
+  const lastEditAt = useRef(0);
+  const [, setHistoryRev] = useState(0);
+  const [lost, setLost] = useState<string | null>(null);
+  const resetHistory = () => {
+    past.current = [];
+    future.current = [];
+    lastEditAt.current = 0;
+    setHistoryRev((n) => n + 1);
+  };
 
   const status = store?.model.status ?? "idle";
   const busy = status === "running" || status === "compacting" || status === "interrupting";
@@ -60,6 +94,8 @@ export function useArtifactDoc(app: App, store: SessionStore | null, artifactId:
       try {
         const r = await app.client.artifact.get({ artifact_id: id, n });
         if (idRef.current !== id) return;
+        // Content from elsewhere (Genie, an older version): undo must not step back over it.
+        if ((r.content ?? "") !== contentRef.current) resetHistory();
         setContent(r.content ?? "");
         setMeta({ title: r.title, type: r.type });
         setError(null);
@@ -79,6 +115,8 @@ export function useArtifactDoc(app: App, store: SessionStore | null, artifactId:
     base.current = null;
     pending.current = null;
     setSave("saved");
+    setLost(null);
+    resetHistory();
   }, [artifactId]);
 
   // The newest version moved (Genie wrote, or a save of ours came back): follow it.
@@ -90,6 +128,7 @@ export function useArtifactDoc(app: App, store: SessionStore | null, artifactId:
     // A newer version from elsewhere wins over typing not yet sent, which would otherwise be
     // saved on top of it and silently undo it.
     if (pending.current !== null && !inflight.current && base.current !== null && newest > base.current) {
+      setLost(pending.current);
       pending.current = null;
       if (timer.current) clearTimeout(timer.current);
       setSave("saved");
@@ -121,7 +160,8 @@ export function useArtifactDoc(app: App, store: SessionStore | null, artifactId:
       setSave(pending.current === null ? "saved" : "unsaved");
     } catch (e) {
       if (errorKind(e) === "conflict") {
-        // Someone (Genie, another window) wrote first: take theirs.
+        // Someone (Genie, another window) wrote first: take theirs, and keep ours to restore.
+        setLost(pending.current ?? text);
         pending.current = null;
         setSave("saved");
         app.toast({ title: app.describeError(e), tone: "info" });
@@ -146,8 +186,9 @@ export function useArtifactDoc(app: App, store: SessionStore | null, artifactId:
     }
   }, [app, store, load]);
 
-  const edit = useCallback(
+  const write = useCallback(
     (next: string) => {
+      contentRef.current = next;
       setContent(next);
       pending.current = next;
       setSave("unsaved");
@@ -156,6 +197,49 @@ export function useArtifactDoc(app: App, store: SessionStore | null, artifactId:
     },
     [flush],
   );
+
+  const edit = useCallback(
+    (next: string, opts?: EditOpts) => {
+      const prev = contentRef.current;
+      if (next === prev) return;
+      const now = Date.now();
+      if (opts?.checkpoint || now - lastEditAt.current > UNDO_GROUP_MS || !past.current.length) {
+        past.current = [...past.current.slice(-(UNDO_LIMIT - 1)), prev];
+      }
+      // A checkpoint edit stands alone: the next keystroke starts a new step too.
+      lastEditAt.current = opts?.checkpoint ? 0 : now;
+      future.current = [];
+      setHistoryRev((n) => n + 1);
+      write(next);
+    },
+    [write],
+  );
+
+  const locked = busy || viewN !== null || !loaded;
+  const undo = useCallback(() => {
+    if (locked || !past.current.length) return;
+    future.current = [...future.current, contentRef.current];
+    const prev = past.current[past.current.length - 1];
+    past.current = past.current.slice(0, -1);
+    lastEditAt.current = 0;
+    setHistoryRev((n) => n + 1);
+    write(prev);
+  }, [locked, write]);
+  const redo = useCallback(() => {
+    if (locked || !future.current.length) return;
+    past.current = [...past.current, contentRef.current];
+    const next = future.current[future.current.length - 1];
+    future.current = future.current.slice(0, -1);
+    lastEditAt.current = 0;
+    setHistoryRev((n) => n + 1);
+    write(next);
+  }, [locked, write]);
+  const recoverLost = useCallback(() => {
+    if (lost === null) return;
+    edit(lost, { checkpoint: true });
+    setLost(null);
+  }, [lost, edit]);
+  const dismissLost = useCallback(() => setLost(null), []);
 
   // Save what is left when the editor goes away.
   useEffect(
@@ -184,10 +268,17 @@ export function useArtifactDoc(app: App, store: SessionStore | null, artifactId:
     latestN,
     setViewN,
     edit,
+    undo,
+    redo,
+    canUndo: !locked && past.current.length > 0,
+    canRedo: !locked && future.current.length > 0,
+    lost,
+    recoverLost,
+    dismissLost,
     restore,
     save,
     busy,
-    readOnly: busy || viewN !== null || !loaded,
+    readOnly: locked,
     error,
   };
 }

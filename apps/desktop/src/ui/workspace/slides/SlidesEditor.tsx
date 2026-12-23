@@ -4,6 +4,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Icon, IconButton, Menu, type MenuItem } from "@genie/ui";
 import { t, type MsgKey } from "../../../i18n";
+import { useAppOptional } from "../../context";
+import type { EditOpts } from "../useArtifactDoc";
 import { LAYOUTS, newSlide, parseDeck, serializeDeck, type Deck, type Layout, type Slide } from "../formats";
 import { SlideView, STAGE_H, STAGE_W, useStageScale, type SlidePatch } from "./SlideView";
 import { THEMES, themeOf, type Theme } from "./themes";
@@ -20,15 +22,21 @@ export function SlidesEditor({
   presenting,
   onPresentEnd,
   onActiveSlide,
+  busy,
+  onUndo,
 }: {
   content: string;
-  onChange: (c: string) => void;
+  onChange: (c: string, o?: EditOpts) => void;
   readOnly: boolean;
+  /** Genie is editing: keep the bar in place (disabled) rather than hiding it. */
+  busy?: boolean;
+  onUndo?: () => void;
   compact?: boolean;
   presenting?: boolean;
   onPresentEnd?: () => void;
   onActiveSlide?: (i: number) => void;
 }) {
+  const app = useAppOptional();
   const deck = useMemo(() => parseDeck(content), [content]);
   const [sel, setSel] = useState(0);
   const [drag, setDrag] = useState<number | null>(null);
@@ -43,11 +51,11 @@ export function SlidesEditor({
   const theme = themeOf(deck.theme);
   const slide = deck.slides[idx] as Slide | undefined;
 
-  const write = (f: (d: Deck) => void) => {
+  const write = (f: (d: Deck) => void, opts?: EditOpts) => {
     if (readOnly) return;
     const next: Deck = structuredClone(deck);
     f(next);
-    onChange(serializeDeck(next));
+    onChange(serializeDeck(next), opts);
   };
   const patch = (p: SlidePatch) =>
     write((d) => {
@@ -66,9 +74,11 @@ export function SlidesEditor({
     });
     setSel(i + 1);
   };
+  // Deleting is one undo step and offers Undo right away (Delete on a thumbnail is easy to hit).
   const remove = (i: number) => {
-    write((d) => void d.slides.splice(i, 1));
+    write((d) => void d.slides.splice(i, 1), { checkpoint: true });
     setSel(Math.max(0, i - 1));
+    if (onUndo) app?.toast({ title: t("ws.slideDeleted"), tone: "info", duration: 6000, action: { label: t("common.undo"), run: onUndo } });
   };
   const move = (from: number, to: number) => {
     if (from === to || to < 0 || to >= count) return;
@@ -174,8 +184,8 @@ export function SlidesEditor({
             </div>
           )}
         </div>
-        {slide && !readOnly && (
-          <div className="slideed__bar" role="toolbar" aria-label={t("ws.slideTools")}>
+        {slide && (!readOnly || busy) && (
+          <div className={`slideed__bar ${readOnly ? "is-disabled" : ""}`} role="toolbar" aria-label={t("ws.slideTools")} aria-disabled={readOnly || undefined}>
             <Menu
               label={t("ws.layout")}
               items={LAYOUTS.map((l) => ({ id: l, label: t(`ws.layout.${l}` as MsgKey), checked: slide.layout === l, onSelect: () => patch({ layout: l }) }))}

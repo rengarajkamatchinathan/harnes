@@ -3,6 +3,7 @@
 // cards. Plain values are generated from `config.schema` with live apply, inline
 // "Saved"/validation errors, restart banner, admin locks and the scope picker (Code only);
 // rich sections are hand-built.
+import { isTypingTarget } from "../keys";
 import { useEffect, useMemo, useState } from "react";
 import type { ConfigGetResult, ConfigScope } from "@genie/protocol";
 import type { ReactNode } from "react";
@@ -102,7 +103,15 @@ export function SettingsPage() {
   const allowed = (s: SectionId) => showDev || s !== "developer";
   const requested = app.ui.settingsSection as SectionId;
   const section: SectionId = SECTIONS.includes(requested) && allowed(requested) ? requested : "general";
+  // What is typed (`typed`) shows at once; the search itself (`q`) waits for a pause, so each
+  // keystroke doesn't re-query every settings group. Clearing applies immediately.
+  const [typed, setTyped] = useState("");
   const [q, setQ] = useState("");
+  useEffect(() => {
+    if (!typed) return setQ("");
+    const h = setTimeout(() => setQ(typed), 180);
+    return () => clearTimeout(h);
+  }, [typed]);
   const schema = useAsync(() => app.client.config.schema({}), []);
   const policy = useAsync(() => app.client.policy.effective({}), []);
   const org = (policy.data?.values?.["org.name"] as string | undefined) ?? "your organisation";
@@ -115,10 +124,16 @@ export function SettingsPage() {
   const needle = q.trim().toLowerCase();
   const handHits = needle ? HAND_BUILT.filter((h) => (showDev || !h.dev) && [t(h.label), h.hint ? t(h.hint) : "", sectionName(h.section)].some((x) => x.toLowerCase().includes(needle))) : [];
 
-  const go = (s: SectionId) => (setQ(""), app.setUi({ settingsSection: s, settingsItem: null }));
+  const go = (s: SectionId) => (setTyped(""), setQ(""), app.setUi({ settingsSection: s, settingsItem: null }));
   const close = () => app.setUi({ view: app.settingsFrom === "settings" ? "main" : app.settingsFrom });
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".g-dialog, [data-radix-popper-content-wrapper]") && close();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".g-dialog, [data-radix-popper-content-wrapper]")) return;
+      // In a field: the first Esc just leaves it (which saves it); the next closes Settings.
+      const el = document.activeElement;
+      if (isTypingTarget(el)) return void (el as HTMLElement).blur();
+      close();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -227,7 +242,7 @@ export function SettingsPage() {
         <label className="search settings__search">
           <Icon name="search" size={14} />
           <span className="g-sr-only">{t("settings.search")}</span>
-          <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && q && (e.preventDefault(), setQ(""))} placeholder={t("settings.search")} />
+          <input value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Escape" && typed && (e.preventDefault(), setTyped(""))} placeholder={t("settings.search")} />
         </label>
         <nav className="settings__nav" aria-label={t("settings.title")}>
           {groups.map((g) => (

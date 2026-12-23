@@ -10,6 +10,7 @@ import { useShell } from "./shell";
 import { stagger, useViewDirection, type ViewDirection } from "./motion";
 import { GenieMark } from "./GenieMark";
 import { ProjectBudgetCard } from "./BudgetGuard";
+import { Loading } from "./Loading";
 
 /** The Projects view: the overview, or one project. Going into a project slides in, the
  *  "Projects" crumb slides back. */
@@ -42,8 +43,8 @@ export function ProjectsPage({ motion = "fade" }: { motion?: ViewDirection }) {
 
   return (
     <div className="chat">
-      <header className={`chat__header ${shell.sidebarHidden ? "chat__header--collapsed" : ""}`} data-tauri-drag-region>
-        {shell.sidebarHidden && <TitlebarControls />}
+      <header className={`chat__header ${shell.headerControls ? "chat__header--collapsed" : ""}`} data-tauri-drag-region>
+        {shell.headerControls && <TitlebarControls />}
       </header>
       <div className="page">
         <div className={`page__inner projects m-view--${motion}`}>
@@ -126,21 +127,34 @@ export function ProjectPage({ id, motion = "fade" }: { id: string; motion?: View
     void loadFiles();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [app, id]);
+  // Index status: read when the page opens or the files change, then polled only while the
+  // engine is still indexing (it used to poll every 3 s for as long as the page was open).
+  const [indexTick, setIndexTick] = useState(0);
   useEffect(() => {
-    const load = () => app.client.project.index.status({ project_id: id }).then(setIndex).catch(() => setIndex(null));
-    void load();
-    const h = setInterval(load, 3000);
+    let live = true;
+    app.client.project.index
+      .status({ project_id: id })
+      .then((r) => live && setIndex(r))
+      .catch(() => live && setIndex(null));
+    return () => {
+      live = false;
+    };
+  }, [app, id, files, indexTick]);
+  const indexing = !!index?.indexing;
+  useEffect(() => {
+    if (!indexing) return;
+    const h = setInterval(() => setIndexTick((n) => n + 1), 3000);
     return () => clearInterval(h);
-  }, [app, id]);
+  }, [indexing]);
 
-  if (!p) return <div className="empty muted">{t("common.loading")}</div>;
+  if (!p) return <Loading className="empty" />;
   const save = () => void app.client.project.update({ project_id: id, name, instructions }).then(() => app.refreshLists(), fail);
   const chats = [...app.sessions.values()].filter((s) => s.project_id === id && !s.archived).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 
   return (
     <div className="chat">
-      <header className={`chat__header ${shell.sidebarHidden ? "chat__header--collapsed" : ""}`} data-tauri-drag-region>
-        {shell.sidebarHidden && <TitlebarControls />}
+      <header className={`chat__header ${shell.headerControls ? "chat__header--collapsed" : ""}`} data-tauri-drag-region>
+        {shell.headerControls && <TitlebarControls />}
         <button className="chat__title chat__title--muted projects__crumb" onClick={() => app.setUi({ view: "project", activeProject: null })}>
           {t("sidebar.projects")}
         </button>
@@ -234,7 +248,9 @@ export function ProjectPage({ id, motion = "fade" }: { id: string; motion?: View
                     <Icon name="file" size={14} />
                     <span className="grow sidebar__title">{f.name}</span>
                     <span className="muted project__meta">{[f.size != null ? formatBytes(f.size) : null, f.tokens != null ? `${f.tokens} tokens` : null].filter(Boolean).join(" · ")}</span>
-                    <IconButton icon="trash" size="sm" label={t("common.delete")} onClick={() => void app.client.project.file.remove({ project_id: id, file_id: f.file_id }).then(loadFiles, fail)} />
+                    <IconButton icon="trash" size="sm" label={t("common.delete")} onClick={() => void app.confirm({ title: t("project.removeFileTitle"), body: t("project.removeFileBody", { name: f.name }), action: t("common.delete") }).then((ok) => {
+ if (ok) void app.client.project.file.remove({ project_id: id, file_id: f.file_id }).then(loadFiles, fail);
+ })} />
                   </div>
                 ))}
                 <input

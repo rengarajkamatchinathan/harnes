@@ -20,7 +20,8 @@ import {
   type CallRecord,
 } from "../../state/modelLogs";
 import { errorKind, isWireError } from "../../platform/types";
-import { useApp, useAsync } from "../context";
+import { useApp, useAppStatic, useAsync } from "../context";
+import { copyText } from "../copy";
 
 const RETENTION = [1, 7, 30, 90];
 
@@ -281,9 +282,10 @@ function Section({ title, right, open, children }: { title: ReactNode; right?: R
 
 const tokLabel = (chars: number) => t("modelLogs.approxTok", { n: approxTokens(chars).toLocaleString() });
 
-function copyButton(label: MsgKey, text: () => string) {
+function CopyButton({ label, text }: { label: MsgKey; text: () => string }) {
+  const app = useAppStatic();
   return (
-    <Button size="sm" variant="ghost" icon="copy" onClick={() => void navigator.clipboard?.writeText(text())}>
+    <Button size="sm" variant="ghost" icon="copy" onClick={() => void copyText(app, text())}>
       {t(label)}
     </Button>
   );
@@ -348,7 +350,7 @@ function CallDetail({ id }: { id: string }) {
               {t("modelLogs.openChat")}
             </Button>
           )}
-          {copyButton("modelLogs.copyJson", () => JSON.stringify(rec, null, 2))}
+          <CopyButton label="modelLogs.copyJson" text={() => JSON.stringify(rec, null, 2)} />
         </div>
       </header>
       <div className="settings__content">
@@ -420,7 +422,7 @@ function CallDetail({ id }: { id: string }) {
         />
 
         {tab === "request" && (
-          <SettingsGroup title={t("modelLogs.sentToModel")} action={copyButton("modelLogs.copy", () => req.system.map((s) => s.text).join("\n\n"))}>
+          <SettingsGroup title={t("modelLogs.sentToModel")} action={<CopyButton label="modelLogs.copy" text={() => req.system.map((s) => s.text).join("\n\n")} />}>
             <Section open title={t("modelLogs.sec.system")} right={tokLabel(kinds.system)}>
               {system.map((s, i) => (
                 <pre key={i} className="mlog-pre">
@@ -473,7 +475,7 @@ function CallDetail({ id }: { id: string }) {
 
         {tab === "response" && (
           <>
-            <SettingsGroup title={t("modelLogs.finalMessage")} action={copyButton("modelLogs.copy", () => out.text)}>
+            <SettingsGroup title={t("modelLogs.finalMessage")} action={<CopyButton label="modelLogs.copy" text={() => out.text} />}>
               {out.thinking && <Labeled k={t("modelLogs.thinking")} text={out.thinking} />}
               {out.text && <Labeled k={t("modelLogs.text")} text={out.text} />}
               {out.toolCalls.map((c, i) => (
@@ -505,14 +507,14 @@ function CallDetail({ id }: { id: string }) {
               title={t("modelLogs.rawRequest")}
               action={
                 <>
-                  {copyButton("modelLogs.copyJson", () => rec.request_body)}
-                  {copyButton("modelLogs.copyCurl", () => curl(rec))}
+                  <CopyButton label="modelLogs.copyJson" text={() => rec.request_body} />
+                  <CopyButton label="modelLogs.copyCurl" text={() => curl(rec)} />
                 </>
               }
             >
               <pre className="mlog-pre mlog-pre--tall g-sgroup__flush">{rawRequest(rec)}</pre>
             </SettingsGroup>
-            <SettingsGroup title={t("modelLogs.rawResponse")} action={copyButton("modelLogs.copy", () => rawResponse(rec))}>
+            <SettingsGroup title={t("modelLogs.rawResponse")} action={<CopyButton label="modelLogs.copy" text={() => rawResponse(rec)} />}>
               <pre className="mlog-pre mlog-pre--tall g-sgroup__flush">{rawResponse(rec)}</pre>
             </SettingsGroup>
           </>

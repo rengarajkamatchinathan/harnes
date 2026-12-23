@@ -593,6 +593,11 @@ body {
   margin: 0 0 var(--space-3);
   font-size: var(--text-lg);
 }
+.g-dialog__hint {
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--warning, var(--text-muted));
+}
 .g-dialog__footer {
   display: flex;
   justify-content: flex-end;

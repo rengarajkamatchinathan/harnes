@@ -3,6 +3,8 @@
 
 import {
   ArrowLeft,
+  Undo2,
+  Redo2,
   ArrowRight,
   MousePointer2,
   Minimize2,
@@ -92,6 +94,7 @@ import {
   Glasses,
   Ribbon,
   Disc3,
+  Headphones,
   Ban,
   type LucideIcon,
 } from "lucide-react";
@@ -166,6 +169,8 @@ const ICONS = {
   artifacts: SquareStack,
   customize: SlidersHorizontal,
   clock: Clock,
+  undo: Undo2,
+  redo: Redo2,
   palette: Palette,
   shield: Shield,
   chart: BarChart3,
@@ -193,6 +198,7 @@ const ICONS = {
   glasses: Glasses,
   ribbon: Ribbon,
   disc: Disc3,
+  headphones: Headphones,
   ban: Ban,
 } as const satisfies Record<string, LucideIcon>;
 
