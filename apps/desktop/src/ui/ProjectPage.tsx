@@ -84,7 +84,7 @@ export function ProjectsPage({ motion = "fade" }: { motion?: ViewDirection }) {
                         <Icon name="folder" size={16} />
                       </span>
                       <span className="projects__name">{p.name}</span>
-                      {p.starred && <span className="projects__star" aria-label={t("project.unstar")}>★</span>}
+                      {p.starred && <span className="projects__star" title={t("project.starred")} aria-label={t("project.starred")}>★</span>}
                     </div>
                     {p.instructions?.trim() && <p className="projects__desc muted">{p.instructions}</p>}
                     <span className="projects__meta muted">

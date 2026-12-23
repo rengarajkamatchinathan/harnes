@@ -103,10 +103,12 @@ export function WorktreeFooter({ sessionId }: { sessionId: string }) {
     }
   };
   return (
+    // Sits in the composer's control row (left side): the branch, then Finish. The full
+    // "isolated copy" sentence is the tooltip, so the row stays one quiet line.
     <div className="worktree-footer">
-      <Icon name="branch" size={14} />
-      <span className="worktree-footer__text" title={t("code.isolatedHint")}>
-        {t("code.isolated", { branch })}
+      <span className="worktree-footer__text" title={`${t("code.isolated", { branch })}. ${t("code.isolatedHint")}`}>
+        <Icon name="branch" size={14} />
+        <span className="worktree-footer__branch">{branch}</span>
       </span>
       <Menu
         label={t("code.finish")}
@@ -121,7 +123,7 @@ export function WorktreeFooter({ sessionId }: { sessionId: string }) {
         trigger={(p) => (
           <button className="textbtn worktree-footer__btn" disabled={busy} {...p}>
             {busy ? t("common.working") : t("code.finish")}
-            <Icon name="chevronDown" size={12} />
+            <Icon name="chevronDown" size={14} />
           </button>
         )}
       />

@@ -12,7 +12,7 @@ import { t, type MsgKey } from "../../i18n";
 import { useApp, useAsync } from "../context";
 import { ProfileFooter } from "../Sidebar";
 import { coerce, controlFor, description, keySchema, matches, navGroups, sectionOf, SECTIONS, uiKeys, type Control, type KeyMeta, type SectionId } from "./schema";
-import { AccountSection, AppearanceSection, BrowserDataRow, CapabilitiesSection, ConnectorsSection, DeveloperSection, GeneralSection, GenieSection, PrivacySection, UsageSection } from "./Sections";
+import { AccountSection, AppearanceSection, BrowserDataRow, CapabilitiesSection, CodeSection, ConnectorsSection, DeveloperSection, GeneralSection, GenieSection, PrivacySection, UsageSection } from "./Sections";
 import { EnvironmentsSection } from "./EnvironmentsSection";
 import { ProvidersSection, providerMeta } from "./ProvidersSection";
 import { ModelsSection } from "./ModelsSection";
@@ -58,13 +58,20 @@ const LEDE: Record<SectionId, MsgKey> = {
  * Providers / Connectors their raw JSON under an "edit as JSON" disclosure.
  */
 const HAND_DRAWN = new Set(["theme", "providers", "hiddenModels", "mcpServers", "permissions.allow", "permissions.ask", "permissions.deny"]);
+/** Plain-language descriptions for settings whose engine description is written for developers. */
+const KEY_HINT: Record<string, MsgKey> = {
+  model: "settings.hint.model",
+  effort: "settings.hint.effort",
+  "telemetry.crashReports": "settings.hint.crashReports",
+  "telemetry.usage": "settings.hint.usage",
+};
 const isBrowserKey = (k: KeyMeta) => k.key.startsWith("browser.");
 
 /** Hand-built settings, so search finds them too (schema keys are searched directly). */
 const HAND_BUILT: { section: SectionId; label: MsgKey; hint?: MsgKey; /** Only with "Show developer settings" on. */ dev?: boolean }[] = [
   { section: "general", label: "settings.osNotifications", hint: "settings.osNotificationsHint" },
   { section: "general", label: "settings.completionSound", hint: "settings.completionSoundHint" },
-  { section: "general", label: "code.pet.label" },
+  { section: "code", label: "code.pet.label" },
   { section: "general", label: "settings.import", hint: "settings.importHint" },
   { section: "general", label: "settings.installCli", hint: "settings.installCliHint" },
   { section: "general", label: "settings.showDeveloper", hint: "settings.showDeveloperHint" },
@@ -114,7 +121,7 @@ export function SettingsPage() {
   }, [typed]);
   const schema = useAsync(() => app.client.config.schema({}), []);
   const policy = useAsync(() => app.client.policy.effective({}), []);
-  const org = (policy.data?.values?.["org.name"] as string | undefined) ?? "your organisation";
+  const org = (policy.data?.values?.["org.name"] as string | undefined) ?? "your organization";
   const keys = useMemo(() => uiKeys(schema.data?.ui), [schema.data]);
   const [restart, setRestart] = useState(false);
 
@@ -150,7 +157,7 @@ export function SettingsPage() {
   const body: Record<SectionId, () => ReactNode> = {
     general: () => <GeneralSection updates={fields} />,
     appearance: () => <AppearanceSection />,
-    code: () => fields ?? (schema.error ? null : <p className="muted settings-empty">{schema.data ? t("settings.notServed") : t("common.loading")}</p>),
+    code: () => <CodeSection fields={fields} />,
     environments: () => <EnvironmentsSection />,
     genie: () => (
       <>
@@ -239,6 +246,7 @@ export function SettingsPage() {
           <Icon name="arrowLeft" size={15} />
           {t("settings.back")}
         </button>
+        <h2 className="settings__sidetitle">{t("settings.title")}</h2>
         <label className="search settings__search">
           <Icon name="search" size={14} />
           <span className="g-sr-only">{t("settings.search")}</span>
@@ -447,7 +455,7 @@ function SchemaField({ meta, schema, value, source, locked, scope, cwd, onRestar
     <SettingRow
       label={meta.title}
       htmlFor={id}
-      description={bare ? undefined : description(schema)}
+      description={bare ? undefined : KEY_HINT[meta.key] ? t(KEY_HINT[meta.key]!) : description(schema)}
       error={error}
       saved={saved}
       locked={locked}

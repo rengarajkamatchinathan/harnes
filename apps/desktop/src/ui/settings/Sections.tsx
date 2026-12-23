@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import type { MemoryItem } from "@genie/protocol";
 import { applyAppearance, Badge, Button, Dialog, IconButton, Input, Segmented, Select, SettingRow, SettingsGroup, Stepper, Switch, Textarea, type ChatFont, type Density, type ThemePref } from "@genie/ui";
-import { formatCost, formatTokens, t } from "../../i18n";
+import { formatCost, formatTokens, t, type MsgKey } from "../../i18n";
 import { PetStudio } from "../code/PetStudio";
 import { errorKind, type CliInstall } from "../../platform";
 import { useApp, useAsync } from "../context";
@@ -30,6 +30,19 @@ function LoadState({ loading, error, empty, emptyText }: { loading: boolean; err
 
 type ImportItem = { id?: string; name?: string; source?: string; kind?: string; status?: string };
 
+/** Settings → Code: the engine's Code settings, then the pet (it only appears in Code sessions). */
+export function CodeSection({ fields }: { fields: ReactNode }) {
+  return (
+    <>
+      {fields}
+      {/* The studio draws its own card. */}
+      <SettingsGroup title={t("code.pet.label")} className="g-sgroup--bare">
+        <PetStudio />
+      </SettingsGroup>
+    </>
+  );
+}
+
 export function GeneralSection({ updates }: { /** The schema-generated Updates card. */ updates: ReactNode }) {
   const app = useApp();
   const [report, setReport] = useState<{ items?: ImportItem[] } | null>(null);
@@ -46,10 +59,6 @@ export function GeneralSection({ updates }: { /** The schema-generated Updates c
         <SettingRow label={t("settings.completionSound")} description={t("settings.completionSoundHint")}>
           <Switch checked={app.ui.completionSound} onChange={(v) => (app.setUi({ completionSound: v }), v && app.chime())} aria-label={t("settings.completionSound")} />
         </SettingRow>
-      </SettingsGroup>
-      {/* The studio draws its own card. */}
-      <SettingsGroup title={t("code.pet.label")} className="g-sgroup--bare">
-        <PetStudio />
       </SettingsGroup>
       <SettingsGroup title={t("settings.group.tools")}>
         <SettingRow
@@ -176,7 +185,7 @@ export function GenieSection() {
         title={t("memory.saved")}
         action={
           items.length > 0 && (
-            <Button size="sm" variant="ghost" onClick={() => setConfirm(true)}>
+            <Button size="sm" variant="ghost" className="g-btn--danger-text" onClick={() => setConfirm(true)}>
               {t("memory.reset")}
             </Button>
           )
@@ -190,7 +199,7 @@ export function GenieSection() {
             description={m.title && m.title.trim() !== m.text.trim() ? m.text : undefined}
             extra={
               <>
-                <Badge>{m.scope}</Badge>
+                <Badge>{m.scope === "global" ? t("memory.scopeGlobal") : (app.projects.find((p) => p.project_id === m.scope)?.name ?? m.scope)}</Badge>
                 {m.pinned && <Badge tone="info">{t("memory.pinned")}</Badge>}
                 {m.stale && <Badge tone="warning" title={t("memory.staleHint")}>{t("memory.stale")}</Badge>}
                 {!!m.uses && <Badge title={t("memory.usesHint")}>{t("memory.uses", { n: m.uses })}</Badge>}
@@ -264,14 +273,24 @@ export function BrowserDataRow() {
   if (!browser.data) return <LoadState loading={!browser.error} error={browser.error} empty={false} emptyText="" />;
   return (
     <SettingRow label={t("capabilities.browserLabel")} description={found.length ? found.map((b) => t("capabilities.browserFound", { kind: b.kind, version: b.version })).join(", ") : t("browser.none")}>
-      <Button size="sm" onClick={() => void app.confirm({ title: t("browser.clearDataConfirmTitle"), body: t("browser.clearDataConfirm"), action: t("browser.clearDataAction") }).then((ok) => {
+      {/* Nothing to clear until a browser is installed. */}
+      {found.length > 0 && <Button size="sm" onClick={() => void app.confirm({ title: t("browser.clearDataConfirmTitle"), body: t("browser.clearDataConfirm"), action: t("browser.clearDataAction") }).then((ok) => {
  if (ok) void app.client.browser.data.clear({ what: "all" }).then(() => void app.toast({ title: t("capabilities.cleared"), tone: "success" }), fail);
  })}>
         {t("capabilities.clearData")}
-      </Button>
+      </Button>}
     </SettingRow>
   );
 }
+
+/** Where a skill came from, as the engine reports it (genie-skills SkillSource). */
+const SKILL_SOURCE: Record<string, MsgKey> = {
+  builtin: "skills.source.builtin",
+  user: "skills.source.user",
+  project: "skills.source.project",
+  upload: "skills.source.upload",
+  directory: "skills.source.directory",
+};
 
 /** Capabilities: site permissions (only when some are saved) and skills. */
 export function CapabilitiesSection() {
@@ -293,7 +312,7 @@ export function CapabilitiesSection() {
       <SettingsGroup title={t("capabilities.skills")}>
         <LoadState loading={!skills.data} error={skills.error} empty={!skills.data?.skills.length} emptyText={t("capabilities.noSkills")} />
         {skills.data?.skills.map((s) => (
-          <SettingRow key={s.id} label={s.name} description={[s.description, s.source].filter(Boolean).join(" · ")}>
+          <SettingRow key={s.id} label={s.name} description={[s.description, SKILL_SOURCE[s.source] ? t(SKILL_SOURCE[s.source]!) : s.source].filter(Boolean).join(" · ")}>
             <Switch checked={s.enabled} aria-label={s.name} onChange={(v) => void app.client.skill.set_enabled({ id: s.id, enabled: v }).then(skills.reload, fail)} />
           </SettingRow>
         ))}
@@ -387,7 +406,7 @@ function UsageOverview() {
         {cards.map(({ k, s }) => (
           <div key={k} className="usage-card">
             <span className="usage-card__label">{k}</span>
-            <strong className="usage-card__value">{formatTokens(s.input + s.output)}</strong>
+            <strong className="usage-card__value">{formatTokens(s.input + s.output)} <span className="usage-card__unit">{t("usage.tokensUnit")}</span></strong>
             <span className="usage-card__meta">{t("usage.inOut", { input: formatTokens(s.input), output: formatTokens(s.output) })}</span>
             {s.usd > 0 && <span className="usage-card__meta">{formatCost(s.usd)}</span>}
           </div>

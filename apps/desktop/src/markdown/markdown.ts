@@ -48,6 +48,19 @@ export { hljs };
 
 export const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+/** Display name for a code fence's language ("ts" → "TypeScript"); unknown tags pass through. */
+const LANG_NAMES: Record<string, string> = {
+  ts: "TypeScript", tsx: "TSX", typescript: "TypeScript", js: "JavaScript", jsx: "JSX", javascript: "JavaScript",
+  py: "Python", python: "Python", rs: "Rust", rust: "Rust", go: "Go", java: "Java", json: "JSON", sql: "SQL",
+  sh: "Shell", shell: "Shell", bash: "Bash", zsh: "Zsh", ps1: "PowerShell", pwsh: "PowerShell", powershell: "PowerShell",
+  css: "CSS", html: "HTML", xml: "XML", svg: "SVG", yml: "YAML", yaml: "YAML", diff: "Diff", md: "Markdown", markdown: "Markdown",
+  c: "C", cpp: "C++", cs: "C#", csharp: "C#", rb: "Ruby", ruby: "Ruby", php: "PHP", swift: "Swift", kt: "Kotlin", kotlin: "Kotlin",
+  toml: "TOML", dockerfile: "Dockerfile", hcl: "HCL", tf: "Terraform",
+};
+export function langLabel(lang: string): string {
+  return LANG_NAMES[lang.toLowerCase()] ?? lang;
+}
+
 export function highlight(code: string, lang?: string | null): string {
   const l = lang && hljs.getLanguage(lang) ? lang : null;
   return l ? hljs.highlight(code, { language: l }).value : escapeHtml(code);
@@ -129,7 +142,7 @@ function make(settled: boolean) {
           const cmd = encodeURIComponent(text.trim());
           return `<div class="cmd-block"><code>${escapeHtml(text.trim())}</code><button type="button" class="code-run" data-run="${cmd}" title="Run in terminal" aria-label="Run in terminal">${PLAY_SVG}</button><button type="button" class="code-copy code-copy--icon" data-copy="${cmd}" title="Copy" aria-label="Copy">${COPY_SVG}</button></div>`;
         }
-        return `<div class="code-block"><div class="code-block__bar"><span>${escapeHtml(l)}</span><button type="button" class="code-copy" data-copy="${encodeURIComponent(text)}">Copy</button></div><pre><code class="hljs">${highlight(text, l)}</code></pre></div>`;
+        return `<div class="code-block"><div class="code-block__bar"><span>${escapeHtml(langLabel(l))}</span><button type="button" class="code-copy" data-copy="${encodeURIComponent(text)}" aria-label="Copy code">${COPY_SVG}<span>Copy</span></button></div><pre><code class="hljs">${highlight(text, l)}</code></pre></div>`;
       },
     },
   });

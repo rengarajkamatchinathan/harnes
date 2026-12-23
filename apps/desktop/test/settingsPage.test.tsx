@@ -53,11 +53,13 @@ describe("settings layout", () => {
     expect(dev).toContain("Health checks");
   });
 
-  it("General has the pet and no separate Account card", async () => {
+  it("Code has the pet; General has no pet and no separate Account card", async () => {
     const app = await started();
     app.setUi({ view: "settings", settingsSection: "general" });
-    const html = render(app);
-    expect(html).toContain("studio");
-    expect(html).not.toContain("Your name, licence and app version");
+    const general = render(app);
+    expect(general).not.toContain("studio");
+    expect(general).not.toContain("Your name, license and app version");
+    app.setUi({ view: "settings", settingsSection: "code" });
+    expect(render(app)).toContain("studio");
   });
 });

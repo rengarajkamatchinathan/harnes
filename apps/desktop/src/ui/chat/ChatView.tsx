@@ -2,7 +2,7 @@
 // Code folder card when empty, banners, transcript, ask cards, composer with model footer.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Mode, ProjectInfo } from "@genie/protocol";
-import { Banner, Button, Icon, IconButton, Menu, SearchMenu, type IconName, type MenuItem } from "@genie/ui";
+import { Banner, Button, Dialog, Icon, IconButton, Input, Menu, SearchMenu, type IconName, type MenuItem } from "@genie/ui";
 import { t, type MsgKey } from "../../i18n";
 import type { ArtifactKind } from "../../state/app";
 import { drivenElsewhere } from "../../state/sessionModel";
@@ -10,11 +10,13 @@ import type { MessageView } from "../../state/sessionModel";
 import { useApp, useSession } from "../context";
 import { AgentsChip } from "./AgentsChip";
 import { AskCard } from "./AskCard";
+import { LastReplyQuestions } from "./QuestionStepper";
 import { BrowserMiniSlot } from "../panel/BrowserMini";
 import { Composer, ModelPicker } from "./Composer";
 import { SessionUsage } from "./Usage";
 import { ContextBanner } from "./ContextMeter";
-import { CodeProjectPicker, folderName, NewProject, TitlebarControls } from "../Sidebar";
+import { CodeProjectPicker, folderName, MoveToProject, NewProject, TitlebarControls } from "../Sidebar";
+import { ShareHandoff } from "../Handoff";
 import { GenieMark } from "../GenieMark";
 import { CodeMascot } from "../code/CodeMascot";
 import { ComposerMascot } from "../code/ComposerMascot";
@@ -258,7 +260,8 @@ function EmptyCode({ noProvider }: { noProvider: boolean }) {
   const [worktree, setWorktree] = useState(false);
   return (
     <div className="chat">
-      <Header>
+      {/* Terminal, files, diff and browser need a session; their toggles appear once it exists. */}
+      <Header panels={false}>
         <span className="chat__title chat__title--muted">{t("sidebar.newSession")}</span>
       </Header>
       <div className="hero hero--code">
@@ -416,6 +419,10 @@ function SessionView({ id }: { id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [browsing, needsUser, store.loading]);
 
+  // The title menu offers what the sidebar row's ··· menu does, so the same chat has one set of actions.
+  const summary = app.sessions.get(id);
+  const [dialog, setDialog] = useState<null | "rename" | "move" | "share" | "delete">(null);
+  const [newTitle, setNewTitle] = useState("");
   const fail = (e: unknown) => app.toast({ title: app.describeError(e), tone: "danger" });
   const exportAs = async (format: "markdown" | "json") => {
     try {
@@ -447,9 +454,21 @@ function SessionView({ id }: { id: string }) {
           <Menu
             label={t("chat.options")}
             items={[
-              { id: "pin", label: info?.pinned ? t("row.unpin") : t("row.pin"), icon: "pin", onSelect: () => void app.client.session.update({ session_id: id, pinned: !info?.pinned }).catch(fail) },
-              { id: "md", label: t("row.exportMd"), icon: "download", onSelect: () => void exportAs("markdown") },
-              { id: "json", label: t("row.exportJson"), icon: "download", onSelect: () => void exportAs("json") },
+              { id: "pin", label: info?.pinned ? t("row.unpin") : t("row.pin"), onSelect: () => void app.client.session.update({ session_id: id, pinned: !info?.pinned }).catch(fail) },
+              { id: "rename", label: t("row.rename"), onSelect: () => (setNewTitle(info?.title ?? ""), setDialog("rename")) },
+              ...(!code && summary ? [{ id: "move", label: t("row.moveToProject"), onSelect: () => setDialog("move") }] : []),
+              {
+                id: "export",
+                label: t("row.export"),
+                separatorBefore: true,
+                submenu: [
+                  { id: "md", label: t("row.exportMd"), onSelect: () => void exportAs("markdown") },
+                  { id: "json", label: t("row.exportJson"), onSelect: () => void exportAs("json") },
+                ],
+              },
+              ...(summary ? [{ id: "handoff", label: t("handoff.share"), onSelect: () => setDialog("share") }] : []),
+              ...(code ? [{ id: "archive", label: t("row.archive"), separatorBefore: true, onSelect: () => void app.client.session.update({ session_id: id, archived: true }).catch(fail) }] : []),
+              { id: "delete", label: t("row.delete"), danger: true, separatorBefore: !code, onSelect: () => setDialog("delete") },
             ]}
             trigger={(p) => (
               <button className="titlebtn" title={code ? (info?.workspace_id ?? undefined) : undefined} {...p}>
@@ -460,6 +479,48 @@ function SessionView({ id }: { id: string }) {
           />
         }
       </Header>
+      {dialog === "move" && summary && <MoveToProject s={summary} onClose={() => setDialog(null)} />}
+      {dialog === "share" && summary && <ShareHandoff s={summary} onClose={() => setDialog(null)} />}
+      <Dialog
+        open={dialog === "rename"}
+        title={t("row.rename")}
+        onClose={() => setDialog(null)}
+        footer={
+          <>
+            <Button onClick={() => setDialog(null)}>{t("common.cancel")}</Button>
+            <Button variant="primary" form="chat-rename" type="submit" disabled={!newTitle.trim()}>
+              {t("common.save")}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="chat-rename"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const next = newTitle.trim();
+            setDialog(null);
+            if (next && next !== (info?.title ?? "")) void app.client.session.update({ session_id: id, title: next }).catch(fail);
+          }}
+        >
+          <Input autoFocus aria-label={t("row.rename")} value={newTitle} onChange={(e) => setNewTitle(e.target.value)} onFocus={(e) => e.currentTarget.select()} />
+        </form>
+      </Dialog>
+      <Dialog
+        open={dialog === "delete"}
+        title={t("row.delete")}
+        onClose={() => setDialog(null)}
+        footer={
+          <>
+            <Button onClick={() => setDialog(null)}>{t("common.cancel")}</Button>
+            <Button variant="danger" onClick={() => (setDialog(null), void app.deleteSession(id).catch(fail))}>
+              {t("common.delete")}
+            </Button>
+          </>
+        }
+      >
+        {t("row.deleteConfirm", { title: info?.title || t("sidebar.untitled") })}
+      </Dialog>
 
       <div className="chat__banners">
         {info?.incognito && (
@@ -553,10 +614,12 @@ function SessionView({ id }: { id: string }) {
             }}
           />
         ))}
+        {!asks.length && !elsewhere && !m.leaseLost && <LastReplyQuestions store={store} />}
         <ContextBanner store={store} readOnly={!!elsewhere || m.leaseLost} />
         <Composer store={store} seed={seed} readOnly={!!elsewhere || m.leaseLost} placeholder={code ? t("code.placeholder") : t("composer.placeholderReply")} />
         <div className="composer-foot">
           <AgentsChip store={store} />
+          {code && info?.workspace_id && <WorktreeFooter sessionId={id} />}
           {!code && <span className="composer-foot__item composer-foot__note">{t("chat.disclaimer")}</span>}
           <span className="grow" />
           <ModelPicker store={store} />
@@ -571,7 +634,6 @@ function SessionView({ id }: { id: string }) {
           )}
           <SessionUsage store={store} code={code} />
         </div>
-        {code && info?.workspace_id && <WorktreeFooter sessionId={id} />}
       </div>
       {rewind && <RewindDialog sessionId={id} message={rewind} onClose={() => setRewind(null)} onDone={() => void store.reload()} />}
     </div>

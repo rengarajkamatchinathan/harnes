@@ -122,8 +122,10 @@ export function Root() {
             setTimeout(() => copy.classList.remove("is-copied"), 1200);
             return;
           }
-          copy.textContent = t("chat.copied");
-          setTimeout(() => (copy.textContent = t("chat.copy")), 1200);
+          // Only the label changes, so a button with an icon keeps it.
+          const label = copy.querySelector("span") ?? copy;
+          label.textContent = t("chat.copied");
+          setTimeout(() => (label.textContent = t("chat.copy")), 1200);
         });
       }
     };

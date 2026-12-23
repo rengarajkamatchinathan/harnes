@@ -47,7 +47,7 @@ export function EnvironmentsSection() {
   return (
     <>
       <SettingsGroup title={t("env.settings.local")}>
-        <SettingRow label={<EnvLabel env={app.environments[0]!} />} description={app.ui.codeEnvironment === LOCAL_ENV ? t("code.environment") : undefined}>
+        <SettingRow label={<EnvLabel env={app.environments[0]!} />} description={app.ui.codeEnvironment === LOCAL_ENV ? t("env.settings.isDefault") : undefined}>
           <Badge tone="success">{t("env.status.ready")}</Badge>
         </SettingRow>
       </SettingsGroup>

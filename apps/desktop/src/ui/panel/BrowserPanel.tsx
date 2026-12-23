@@ -708,7 +708,7 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
               </span>
             </div>
           )}
-          <IconButton icon="plus" size="sm" label={t("browser.newTabButton")} onClick={newTab} />
+          {!noBrowser && <IconButton icon="plus" size="sm" label={t("browser.newTabButton")} onClick={newTab} />}
         </div>
         <span className="grow" />
         <Menu
@@ -827,6 +827,8 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
           {control?.reason ? t("browser.handoffReason", { reason: control.reason }) : t("browser.handoff")}
         </Banner>
       )}
+      {/* No address bar until there is a browser to drive. */}
+      {!noBrowser && (
       <form
         className="browser__nav"
         onSubmit={(e) => {
@@ -875,6 +877,7 @@ export function BrowserPanel({ sessionId, pane }: { sessionId: string; /** In th
           onClick={() => app.setSelectingElement(!app.selectingElement)}
         />
       </form>
+      )}
       {finding && (
         <div className="browser__find" role="search">
           <Input

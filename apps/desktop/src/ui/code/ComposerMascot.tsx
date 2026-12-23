@@ -724,7 +724,7 @@ export function ComposerMascot({ store }: { store: SessionStore }) {
   const showBalloon = balloon && balloonsOn && !hidden && !dragging;
   const balloonBody =
     balloon?.kind === "greet"
-      ? { text: t("code.mascot.balloon.greet"), actions: [{ label: t("code.mascot.balloon.gotIt"), primary: true, onClick: closeBalloon }], autoMs: 15_000 }
+      ? { text: t("code.mascot.balloon.greet"), actions: [{ label: t("code.mascot.balloon.gotIt"), primary: true, onClick: closeBalloon }], autoMs: 6_000 }
       : balloon?.kind === "menu"
         ? { text: t("code.mascot.balloon.menu"), actions: menuActions, autoMs: 10_000 }
         : balloon?.kind === "bye"

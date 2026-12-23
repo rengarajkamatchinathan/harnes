@@ -5,7 +5,8 @@ import { Icon } from "@genie/ui";
 
 /** The one way a card says "loading", "nothing here" or "couldn't load". */
 export function CardNote({ children }: { children: ReactNode }) {
-  return <p className="muted settings-note">{children}</p>;
+  // A div, not a p: some notes hold a loading row (itself a div).
+  return <div className="muted settings-note">{children}</div>;
 }
 
 /** A collapsed block at the foot of a card (details, raw data); its content continues the card. */

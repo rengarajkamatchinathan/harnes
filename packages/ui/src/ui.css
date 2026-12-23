@@ -84,6 +84,16 @@ body {
   background: var(--danger);
   color: oklch(1 0 0);
 }
+.g-btn--danger:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--danger) 88%, black);
+}
+/* Dark theme's --danger is a light red for text; as a fill it needs a darker shade so the white label stays readable. */
+[data-theme="dark"] .g-btn--danger {
+  background: oklch(0.540 0.180 27);
+}
+[data-theme="dark"] .g-btn--danger:hover:not(:disabled) {
+  background: oklch(0.500 0.180 27);
+}
 .g-btn--sm {
   height: calc(var(--control-h) - 4px);
   padding: 0 var(--space-2);
@@ -696,7 +706,7 @@ body {
   color: var(--text);
 }
 .g-segmented button[aria-pressed="true"] {
-  background: color-mix(in oklch, var(--accent) 18%, var(--surface-raised));
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface-raised));
   color: var(--accent);
   box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--accent) 45%, transparent);
 }
@@ -728,7 +738,7 @@ body {
   top: 2px;
   bottom: 2px;
   border-radius: calc(var(--radius-md) - 2px);
-  background: color-mix(in oklch, var(--accent) 18%, var(--surface-raised));
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface-raised));
   box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--accent) 45%, transparent);
 }
 .g-segmented.g-slider[data-slide] button[aria-pressed="true"] {
@@ -867,7 +877,7 @@ body {
 }
 
 /* Search picker (SearchMenu): roomier card, search field + filter, rows, then the actions. */
-.g-search-menu { width: 336px; max-width: calc(100vw - 16px); padding: 6px 8px 8px; border-radius: 14px; font-size: var(--text-md, 15px); }
+.g-search-menu { width: 336px; max-width: calc(100vw - 16px); padding: 6px 8px 8px; border-radius: 14px; font-size: var(--text-sm); }
 .g-search-menu__search { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 6px 0 10px; color: var(--text-muted); }
 .g-search-menu__input { flex: 1; min-width: 0; height: 100%; border: none; outline: none; background: none; color: var(--text); font: inherit; }
 .g-search-menu__input::placeholder { color: var(--text-muted); }
@@ -875,7 +885,7 @@ body {
 .g-search-menu__filter[data-highlighted], .g-search-menu__filter[data-state="open"] { background: var(--surface-hover); color: var(--text); }
 .g-search-menu__sep { margin: 2px 10px 6px; }
 .g-search-menu__empty { padding: 8px 10px; color: var(--text-muted); }
-.g-search-menu .g-menu__item { min-height: 36px; font-size: inherit; }
+.g-search-menu .g-menu__item { min-height: 32px; font-size: inherit; }
 .g-search-menu .g-menu__item > .g-icon { color: var(--text); }
 .g-search-menu__rows { display: grid; max-height: 260px; overflow: auto; }
 

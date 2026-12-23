@@ -4,7 +4,7 @@
 import { useState } from "react";
 import type { DeleteAllBeginResult, PermissionRule, TrustedFolder } from "@genie/protocol";
 import { Badge, Banner, Button, Dialog, Icon, Input, Select, SettingRow, SettingsGroup } from "@genie/ui";
-import { t } from "../../i18n";
+import { t, type MsgKey } from "../../i18n";
 import { errorKind } from "../../platform";
 import { formatBytes } from "../../state/attachments";
 import { useApp, useAsync } from "../context";
@@ -52,9 +52,8 @@ export function PermissionsSection() {
                 <td>
                   <code>{r.rule}</code>
                 </td>
-                <td className="muted">
-                  {r.scope}
-                  {r.source ? ` · ${r.source}` : ""}
+                <td className="muted" title={r.source ?? undefined}>
+                  {t(`permissions.scope.${r.scope}` as MsgKey)}
                 </td>
                 <td className="num">
                   {r.locked ? (
@@ -62,7 +61,7 @@ export function PermissionsSection() {
                       <Icon name="lock" /> {t("permissions.managed")}
                     </span>
                   ) : (
-                    <Button size="sm" variant="ghost" onClick={() => void remove(r)}>
+                    <Button size="sm" onClick={() => void remove(r)}>
                       {t("common.delete")}
                     </Button>
                   )}

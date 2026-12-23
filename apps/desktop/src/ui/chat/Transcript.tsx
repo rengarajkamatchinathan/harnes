@@ -14,8 +14,6 @@ import { useEmitter } from "../../state/emitter";
 import { useAppStatic } from "../context";
 import { GenieMark } from "../GenieMark";
 import { TextPart } from "./Markdown";
-import { QuestionStepper } from "./QuestionStepper";
-import { parseQuestions } from "./questions";
 import { UsageChip } from "./Usage";
 import { AttachmentCard, sentAttachment } from "./AttachmentPreview";
 import { turnStats } from "./usageStats";
@@ -29,16 +27,6 @@ import { editsByTurn, type TurnEdits } from "../code/turnEdits";
 export { UsageChip };
 import { type GeneratedImage, headTail, resultText, summarizeTool, toolActivity, toolGroupSummary } from "./toolInfo";
 import { copyText } from "../copy";
-
-/** The question stepper under the latest reply when that reply asks the user several questions. */
-function LastReplyQuestions({ msg, store }: { msg: MessageView; store: SessionStore }) {
-  const text = msg.parts
-    .filter((p) => p.kind === "text")
-    .map((p) => p.text)
-    .join("\n\n");
-  const questions = useMemo(() => parseQuestions(text), [text]);
-  return questions ? <QuestionStepper key={msg.id} messageId={msg.id} questions={questions} store={store} /> : null;
-}
 
 /** How far above the end (px) the view must be before "Scroll to bottom" shows. */
 const JUMP_GAP = 120;
@@ -186,7 +174,6 @@ export function Transcript({ store, compact, onRewind, lead }: { store: SessionS
                 <>
                   <MessageRow msg={row.msg} rev={row.msg.rev} store={store} model={model} tools={model.tools} busy={busy} compact={!!compact} onRewind={onRewind} turnUsage={row.msg.turnId ? model.turnUsage.get(row.msg.turnId) : undefined} />
                   {turnEdits.has(row.msg.id) && !(busy && vi.index === items.length - 1) && <TurnChanges store={store} edits={turnEdits.get(row.msg.id)!} busy={busy} />}
-                  {vi.index === lastAssistant && vi.index === items.length - 1 && !busy && <LastReplyQuestions msg={row.msg} store={store} />}
                 </>
               ) : (
                 <div className="msg msg--assistant msg--tools">
@@ -483,7 +470,7 @@ function Compaction({ summary, native }: { summary: string | null; native: boole
     <div className="divider" role="separator">
       <span>
         {t("chat.compacted")}
-        {native ? " · Summarised by the provider" : ""}
+        {native ? " · Summarized by the provider" : ""}
         {summary && (
           <>
             {" · "}

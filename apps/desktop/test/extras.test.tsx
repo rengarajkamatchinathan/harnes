@@ -91,7 +91,7 @@ describe("settings extras", () => {
       </AppContext.Provider>,
     );
     expect(html).toContain('Install &quot;genie&quot; command in PATH');
-    expect(html).toContain("Third-party licences");
+    expect(html).toContain("Third-party licenses");
   });
 
   it("per-message usage chip", () => {

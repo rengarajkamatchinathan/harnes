@@ -10,6 +10,10 @@ export interface Question {
   options: string[];
   /** Several options may be picked. */
   multi?: boolean;
+  /** Short tab label ("Dates"), when the asker gave one. */
+  header?: string;
+  /** A one-line explanation per option, same order as `options` ("" when none). */
+  details?: string[];
 }
 
 const FENCE = /```questions[^\n]*\n([\s\S]*?)```/;
@@ -31,8 +35,13 @@ function fromFence(md: string): Question[] | null {
       const o = it as Record<string, unknown>;
       const text = String(o.q ?? o.question ?? o.text ?? "").trim();
       if (!text) continue;
-      const options = Array.isArray(o.options) ? o.options.map((x) => String(x).trim()).filter(Boolean) : [];
-      out.push({ text, options, multi: o.multi === true });
+      // Options are strings, or { label, description } objects.
+      const raw = Array.isArray(o.options) ? (o.options as unknown[]) : [];
+      const opts = raw
+        .map((x) => (x && typeof x === "object" ? { label: String((x as Record<string, unknown>).label ?? "").trim(), detail: String((x as Record<string, unknown>).description ?? "").trim() } : { label: String(x).trim(), detail: "" }))
+        .filter((x) => x.label);
+      const header = String(o.header ?? "").trim();
+      out.push({ text, options: opts.map((x) => x.label), multi: o.multi === true, header: header || undefined, details: opts.some((x) => x.detail) ? opts.map((x) => x.detail) : undefined });
     }
     return out.length ? out : null;
   } catch {
@@ -117,8 +126,17 @@ export function questionsFromForm(form: unknown): FormQuestion[] {
       text: String(p.title ?? key),
       options: Array.isArray(p.enum) ? (p.enum as unknown[]).map(String) : [],
       multi: p["x-multi"] === true,
+      header: typeof p["x-header"] === "string" ? (p["x-header"] as string) : undefined,
+      details: Array.isArray(p["x-descriptions"]) ? (p["x-descriptions"] as unknown[]).map((x) => String(x ?? "")) : undefined,
     };
   });
+}
+
+const REC = /\s*[(\[]recommended[)\]]\s*/i;
+
+/** An option label for display: "(Recommended)" taken out and reported as a flag. */
+export function optionView(label: string): { text: string; recommended: boolean } {
+  return REC.test(label) ? { text: label.replace(REC, " ").trim(), recommended: true } : { text: label, recommended: false };
 }
 
 /** The answer of one question: the picked choices, then anything typed. */

@@ -340,7 +340,7 @@ function ChatList({ items, app, onNewProject }: { items: SessionSummary[]; app: 
                 <button className="sidebar__link" onClick={() => app.setUi({ view: "project", activeProject: p.project_id })}>
                   <Icon name="folder" />
                   <span className="sidebar__title">{p.name}</span>
-                  {p.starred && <span className="muted" aria-label="Starred">★</span>}
+                  {p.starred && <span className="muted" title={t("project.starred")} aria-label={t("project.starred")}>★</span>}
                 </button>
               </div>
             ))}
@@ -470,7 +470,10 @@ function CodeList({ items, app }: { items: SessionSummary[]; app: App }) {
         {projects.length ? (
           projects.map((w) => <ProjectRow key={w} w={w} app={app} missing={missing(w)} count={sorted.filter((s) => sameWorkspace(s.workspace_id, w)).length} />)
         ) : (
-          <div className="sidebar__empty">{t("code.noProjectsYet")}</div>
+          <button type="button" className="sidebar__empty sidebar__empty--action" onClick={addFolder}>
+            <Icon name="plus" size={14} />
+            {t("code.noProjectsYet")}
+          </button>
         )}
       </Section>
       <Section id="code:sessions" title={t("code.sessions")}>
@@ -683,7 +686,7 @@ const SessionRow = memo(function SessionRow({ s, app, active, wsKind, code, fres
 });
 
 /** "Move to project": one click on a project moves the chat; or create a project and move into it. */
-function MoveToProject({ s, onClose }: { s: SessionSummary; onClose: () => void }) {
+export function MoveToProject({ s, onClose }: { s: SessionSummary; onClose: () => void }) {
   const app = useApp();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
