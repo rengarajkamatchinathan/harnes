@@ -1235,7 +1235,11 @@ async fn editing_the_first_message_branches_from_the_root() {
     let ev = h.settle().await;
     assert_eq!(settled(&ev).status, TurnStatus::Completed);
     let path = h.conv.path(h.s.id()).unwrap();
-    assert_eq!(path.len(), 2, "the edit replaces the first exchange, not appends");
+    assert_eq!(
+        path.len(),
+        2,
+        "the edit replaces the first exchange, not appends"
+    );
     assert_ne!(path[0].id(), first, "a sibling of the edited message");
     assert_eq!(path[0].parent_id, None);
     assert_eq!(path[1].parent_id.as_deref(), Some(path[0].id()));
@@ -1260,8 +1264,11 @@ async fn editing_a_later_message_keeps_the_earlier_exchange() {
     h.settle().await;
     let path = h.conv.path(h.s.id()).unwrap();
     let (keep, edited) = (path[1].id().to_string(), path[2].id().to_string());
-    h.s.prompt_edit(vec![InputPart::text("b2")], BranchFrom::SiblingOf(edited.clone()))
-        .unwrap();
+    h.s.prompt_edit(
+        vec![InputPart::text("b2")],
+        BranchFrom::SiblingOf(edited.clone()),
+    )
+    .unwrap();
     h.settle().await;
     let path = h.conv.path(h.s.id()).unwrap();
     assert_eq!(path.len(), 4);
@@ -1281,7 +1288,16 @@ async fn title_after_the_first_reply() {
         None,
     );
     h.s.prompt("capital of france?", Delivery::Steer).unwrap();
-    let ev = h.settle().await;
+    // The turn settles without waiting for the title; it follows as `session.updated`.
+    let settled = h.settle().await;
+    assert!(
+        !settled
+            .iter()
+            .any(|e| matches!(e, SessionEvent::SessionUpdated(u) if u.title.is_some()))
+    );
+    let ev = h
+        .until(|e| matches!(e, SessionEvent::SessionUpdated(u) if u.title.is_some()))
+        .await;
     let title = ev.iter().find_map(|e| match e {
         SessionEvent::SessionUpdated(u) => u.title.clone(),
         _ => None,
@@ -2001,7 +2017,8 @@ mod wiring {
                     )))
             },
         );
-        t.s.prompt("make me an email skill", Delivery::Steer).unwrap();
+        t.s.prompt("make me an email skill", Delivery::Steer)
+            .unwrap();
         let (ev, asks) = settle_answering(&mut t).await;
         assert_eq!(asks, 1, "installing a skill asks first");
         let asked = ev
@@ -2570,7 +2587,10 @@ async fn ask_user_answers_continue_the_same_turn() {
     assert_eq!(a.ask.kind, genie_protocol::ask::AskKind::Question);
     let form = a.ask.form.as_ref().unwrap();
     assert_eq!(form["properties"]["q1"]["title"], "Start the week on?");
-    assert_eq!(form["properties"]["q1"]["enum"], json!(["Monday", "Sunday"]));
+    assert_eq!(
+        form["properties"]["q1"]["enum"],
+        json!(["Monday", "Sunday"])
+    );
     let mut ans = AskAnswer::decision(Decision::Submit);
     ans.data = Some(json!({"q1": "Monday"}));
     h.s.answer_ask(&a.ask.id, serde_json::to_value(ans).unwrap())

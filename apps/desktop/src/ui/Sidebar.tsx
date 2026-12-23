@@ -262,7 +262,7 @@ export function Sidebar({ hidden = false }: { hidden?: boolean }) {
         {ui.mode === "chat" && <NavRow icon="projects" label={t("sidebar.projects")} onClick={() => app.setUi({ view: "project", activeProject: null, activeSession: null })} active={ui.view === "project" && !ui.activeProject} />}
         <NavRow icon="artifacts" label={t("sidebar.artifacts")} onClick={() => app.setUi({ view: "artifacts", activeSession: null })} active={ui.view === "artifacts"} />
         <NavRow icon="plug" label={t("sidebar.connectors")} onClick={() => app.setUi({ view: "connectors", activeSession: null })} active={ui.view === "connectors"} />
-        <NavRow icon="customize" label={t("sidebar.customize")} onClick={() => app.openDeepLink("genie://settings/general")} />
+        <NavRow icon="customize" label={t("sidebar.customize")} onClick={() => app.openDeepLink("genie://settings/genie")} />
         <Menu
           label={t("sidebar.more")}
           className="nav-more__list"

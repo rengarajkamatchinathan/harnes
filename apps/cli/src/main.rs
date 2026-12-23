@@ -439,7 +439,7 @@ fn print_status(st: &DaemonStatus, json: bool) -> Result<()> {
     if json {
         println!("{}", serde_json::to_string_pretty(st)?);
     } else {
-        println!("engine   {} ({})", st.version, st.channel);
+        println!("engine   {} ({} channel)", st.version, st.channel);
         println!("pid      {}", st.pid);
         println!("endpoint {}", st.socket);
         println!("uptime   {}s", st.uptime_s);

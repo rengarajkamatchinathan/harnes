@@ -50,6 +50,9 @@ export default defineConfig(({ command, mode }) => {
     clearScreen: false,
     define: { __GENIE_AZURE__: JSON.stringify(azure.client) },
     server: { port: 5173, strictPort: true, proxy: azure.proxy },
+    // One KaTeX: mermaid asks for ^0.18 and the app ships 0.19, which bundled both (~260 kB
+    // twice). Mermaid uses the same `renderToString` API, so it shares the app's copy.
+    resolve: { dedupe: ["katex"] },
     build: { target: "es2022", chunkSizeWarningLimit: 4000 },
     test: {
       include: ["test/**/*.test.{ts,tsx}"],

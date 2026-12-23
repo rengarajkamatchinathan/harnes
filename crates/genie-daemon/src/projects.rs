@@ -7,14 +7,14 @@ use std::sync::Arc;
 use genie_core::TaskScope;
 use genie_core::config::ConfigHub;
 use genie_core::runtime::artifacts::{ArtifactHub, SaveError};
-use genie_protocol::event::{ArtifactVersioned, SessionEvent};
 use genie_core::runtime::attachments::Attachments;
 use genie_core::runtime::memory_ctl::MemoryControl;
 use genie_core::runtime::projects::{ProjectError, ProjectsConfig, ProjectsHub, embedder_from_env};
 use genie_core::runtime::{ModelResolver, RuntimeBuilder};
 use genie_protocol::api::project::{
-    ArtifactCard, ArtifactGetResult, ArtifactListResult, ArtifactRecentResult, ArtifactSavedResult, ArtifactSummary, FileIdResult, MemoryItem,
-    MemoryListResult, MemoryPreviewResult, MemoryPreviewScope, MemoryState, ProjectFileInfo, ProjectFileListResult, ProjectIdResult,
+    ArtifactCard, ArtifactGetResult, ArtifactListResult, ArtifactRecentResult, ArtifactSavedResult,
+    ArtifactSummary, FileIdResult, MemoryItem, MemoryListResult, MemoryPreviewResult,
+    MemoryPreviewScope, MemoryState, ProjectFileInfo, ProjectFileListResult, ProjectIdResult,
     ProjectInfo, ProjectListResult,
 };
 use genie_protocol::api::session::{
@@ -22,6 +22,7 @@ use genie_protocol::api::session::{
 };
 use genie_protocol::common::Empty;
 use genie_protocol::event::MemoryChanged;
+use genie_protocol::event::{ArtifactVersioned, SessionEvent};
 use genie_protocol::methods::{self as m, Method};
 use genie_protocol::{ErrorKind, Request, RpcError};
 use serde::Serialize;
@@ -166,15 +167,25 @@ fn save_rpc(e: SaveError, missing: &str) -> RpcError {
 
 /// After `artifact.create` / `artifact.save`: publish `artifact.versioned` (author
 /// `user`) on the session, so every open view of it refreshes.
-pub(crate) fn artifact_saved(state: &crate::server::DaemonState, svc: &Services, r: &Request, res: &Value) {
+pub(crate) fn artifact_saved(
+    state: &crate::server::DaemonState,
+    svc: &Services,
+    r: &Request,
+    res: &Value,
+) {
     let name = r.method.as_str();
     if name != m::ArtifactCreate::NAME && name != m::ArtifactSave::NAME {
         return;
     }
-    let (Some(id), Some(n)) = (res.get("artifact_id").and_then(Value::as_str), res.get("n").and_then(Value::as_u64)) else {
+    let (Some(id), Some(n)) = (
+        res.get("artifact_id").and_then(Value::as_str),
+        res.get("n").and_then(Value::as_u64),
+    ) else {
         return;
     };
-    let Some(hub) = svc.artifacts.as_ref() else { return };
+    let Some(hub) = svc.artifacts.as_ref() else {
+        return;
+    };
     let Ok(Some((meta, v))) = hub.get(id, u32::try_from(n).unwrap_or(0)) else {
         return;
     };
@@ -460,18 +471,28 @@ pub(crate) fn dispatch(svc: &Services, r: &Request) -> Option<Result<Value, RpcE
         }),
         n if n == m::ArtifactCreate::NAME => params::<m::ArtifactCreate>(r).and_then(|p| {
             let hub = svc.artifacts.clone().ok_or_else(|| not_implemented(name))?;
-            let title = if p.title.trim().is_empty() { "Untitled" } else { p.title.trim() };
+            let title = if p.title.trim().is_empty() {
+                "Untitled"
+            } else {
+                p.title.trim()
+            };
             let (meta, n) = hub
                 .create_by_user(&p.session_id, &p.artifact_type, title, p.content.as_deref())
                 .map_err(|e| save_rpc(e, "session"))?;
-            to_result(&ArtifactSavedResult { artifact_id: meta.id, n })
+            to_result(&ArtifactSavedResult {
+                artifact_id: meta.id,
+                n,
+            })
         }),
         n if n == m::ArtifactSave::NAME => params::<m::ArtifactSave>(r).and_then(|p| {
             let hub = svc.artifacts.clone().ok_or_else(|| not_implemented(name))?;
             let (meta, n) = hub
                 .save_user(&p.artifact_id, p.base_n, &p.content)
                 .map_err(|e| save_rpc(e, "artifact"))?;
-            to_result(&ArtifactSavedResult { artifact_id: meta.id, n })
+            to_result(&ArtifactSavedResult {
+                artifact_id: meta.id,
+                n,
+            })
         }),
         n if n == m::ArtifactRecent::NAME => params::<m::ArtifactRecent>(r).and_then(|p| {
             let limit = p.limit.unwrap_or(60).clamp(1, 200);
@@ -510,12 +531,13 @@ pub(crate) fn dispatch(svc: &Services, r: &Request) -> Option<Result<Value, RpcE
             if p.text.trim().is_empty() {
                 return Err(RpcError::invalid_params("text is empty"));
             }
-            if p
-                .title
+            if p.title
                 .as_deref()
                 .is_some_and(|t| t.trim().chars().count() > genie_store::memory::TITLE_MAX)
             {
-                return Err(RpcError::invalid_params("title is longer than 120 characters"));
+                return Err(RpcError::invalid_params(
+                    "title is longer than 120 characters",
+                ));
             }
             if p.text.trim().len() > genie_store::memory::TEXT_MAX_BYTES {
                 return Err(RpcError::invalid_params("text is longer than 2048 bytes"));

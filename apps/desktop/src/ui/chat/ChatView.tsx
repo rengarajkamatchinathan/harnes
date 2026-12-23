@@ -499,7 +499,11 @@ function SessionView({ id }: { id: string }) {
           </Banner>
         )}
         {m.error && (
-          <Banner tone="danger" icon="warning">
+          <Banner
+            tone="danger"
+            icon="warning"
+            actions={m.error.link?.startsWith("genie://settings") ? <Button size="sm" onClick={() => app.openDeepLink(m.error!.link!)}>{t("chat.errorFix")}</Button> : undefined}
+          >
             {t("chat.error", { message: m.error.message })}
           </Banner>
         )}

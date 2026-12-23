@@ -73,6 +73,7 @@ impl TurnRunner for Runner {
             match ctx.input.text.as_str() {
                 "noprovider" => Err(TurnError::Provider {
                     class: "no_provider_configured".into(),
+                    detail: None,
                     fix_link: None,
                 }),
                 "block" => {
@@ -92,6 +93,7 @@ impl TurnRunner for Runner {
                     if ans.decision == Decision::Reject && p == "ask-strict" {
                         return Err(TurnError::Provider {
                             class: "declined".into(),
+                            detail: None,
                             fix_link: None,
                         });
                     }

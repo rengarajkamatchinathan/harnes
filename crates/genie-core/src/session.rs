@@ -856,6 +856,12 @@ impl TurnCtx {
         &self.scope
     }
 
+    /// The session's scope, for work that outlives this turn (the first-reply title):
+    /// cancelled when the session closes, not when the turn ends.
+    pub fn session_scope(&self) -> &TaskScope {
+        &self.sh.scope
+    }
+
     /// Call between steps (after the step's tool calls are joined). Returns the steer
     /// items to inject as user messages, in inbox order (01 §5.2).
     pub fn step_boundary(&self) -> Vec<InboxItem> {
@@ -1079,6 +1085,7 @@ impl TurnRunner for UnconfiguredRunner {
         Box::pin(async {
             Err(TurnError::Provider {
                 class: "no_provider_configured".into(),
+                detail: None,
                 fix_link: Some("genie://settings/providers".into()),
             })
         })

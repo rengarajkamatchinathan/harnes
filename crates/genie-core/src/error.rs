@@ -116,9 +116,12 @@ pub enum TurnError {
     #[error("compaction failed twice")]
     CompactionFailed,
     /// Provider failure; `class` per 03 §7 (`rate_limited`, `context_overflow`, …).
-    #[error("provider error: {class}")]
+    #[error("provider error: {class}{}", detail.as_deref().map(|d| format!(" ({d})")).unwrap_or_default())]
     Provider {
         class: String,
+        /// What went wrong, for people (`local-llm lists no models: …`). Not part of the
+        /// class, which clients match on.
+        detail: Option<String>,
         fix_link: Option<String>,
     },
     /// The turn's token was cancelled.
