@@ -1022,6 +1022,52 @@ export function Field({
 }
 
 /** Centred placeholder for a panel or list with nothing in it yet: icon, title, hint, action. */
+/** The one search box: 32 px, icon left, optional clear button. `label` names it for screen
+ *  readers (defaults to the placeholder). Width comes from the container (100% by default). */
+export function SearchField({
+  value,
+  onChange,
+  placeholder,
+  label,
+  onClear,
+  clearLabel = "Clear search",
+  className,
+  autoFocus,
+  onKeyDown,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  label?: string;
+  /** Shows an × while there is text. */
+  onClear?: () => void;
+  clearLabel?: string;
+  className?: string;
+  autoFocus?: boolean;
+  onKeyDown?: (e: ReactKeyboardEvent<HTMLInputElement>) => void;
+}) {
+  return (
+    <label className={cx("g-search", className)}>
+      <Icon name="search" size={15} />
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={label ?? placeholder} autoFocus={autoFocus} onKeyDown={onKeyDown} />
+      {onClear && value && <IconButton icon="x" size="sm" label={clearLabel} onClick={onClear} />}
+    </label>
+  );
+}
+
+/** Top of a full page (Projects, Artifacts, Connectors): title, optional one-line description, actions on the right. */
+export function PageHeader({ title, description, actions, className }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; className?: string }) {
+  return (
+    <div className={cx("g-pagehead", className)}>
+      <div className="g-pagehead__text">
+        <h1 className="g-pagehead__title">{title}</h1>
+        {description && <p className="g-pagehead__desc">{description}</p>}
+      </div>
+      {actions && <div className="g-pagehead__actions">{actions}</div>}
+    </div>
+  );
+}
+
 export function EmptyState({ icon, title, hint, action }: { icon?: IconName; title: ReactNode; hint?: ReactNode; action?: ReactNode }) {
   return (
     <div className="g-empty">

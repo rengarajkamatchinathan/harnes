@@ -2,7 +2,7 @@
 // in or out of the model pickers (`hiddenModels`, user scope). Defaults (model, small model,
 // effort) are the schema card above this one. The catalog refresh lives in Providers.
 import { useEffect, useState } from "react";
-import { Button, Icon, SettingRow, SettingsGroup, Switch } from "@genie/ui";
+import { Button, Icon, SearchField, SettingRow, SettingsGroup, Switch } from "@genie/ui";
 import { t } from "../../i18n";
 import { errorKind } from "../../platform";
 import { useApp } from "../context";
@@ -65,11 +65,7 @@ export function ModelsSection() {
       }
     >
       <div className="models-search">
-        <label className="search">
-          <Icon name="search" size={14} />
-          <span className="g-sr-only">{t("models.search")}</span>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("models.search")} />
-        </label>
+        <SearchField value={q} onChange={setQ} placeholder={t("models.search")} onClear={() => setQ("")} clearLabel={t("artifacts.clearSearch")} />
       </div>
       {locked && (
         <p className="muted">

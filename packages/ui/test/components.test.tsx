@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Banner, Button, Dialog, Field, ICON_NAMES, Icon, IconButton, Ring, Select, Switch, Tabs, searchMenuRows } from "../src";
+import { Banner, Button, Dialog, Field, ICON_NAMES, Icon, IconButton, PageHeader, Ring, SearchField, Select, Switch, Tabs, searchMenuRows } from "../src";
 
 describe("searchMenuRows", () => {
   const items = [
@@ -20,6 +20,25 @@ describe("searchMenuRows", () => {
 });
 
 describe("components", () => {
+  it("renders one search field style, labelled, with a clear button only while there is text", () => {
+    const empty = renderToStaticMarkup(<SearchField value="" onChange={() => {}} placeholder="Search projects" onClear={() => {}} />);
+    expect(empty).toContain('class="g-search"');
+    expect(empty).toContain('aria-label="Search projects"');
+    expect(empty).not.toContain('aria-label="Clear search"');
+    const typed = renderToStaticMarkup(<SearchField value="gen" onChange={() => {}} placeholder="Search" label="Search chats" onClear={() => {}} className="x" />);
+    expect(typed).toContain('class="g-search x"');
+    expect(typed).toContain('aria-label="Search chats"');
+    expect(typed).toContain('aria-label="Clear search"');
+  });
+
+  it("renders a page header with title, description and actions", () => {
+    const html = renderToStaticMarkup(<PageHeader title="Projects" description="Group chats" actions={<Button>New</Button>} />);
+    expect(html).toContain('<h1 class="g-pagehead__title">Projects</h1>');
+    expect(html).toContain('<p class="g-pagehead__desc">Group chats</p>');
+    expect(html).toContain('class="g-pagehead__actions"');
+    expect(renderToStaticMarkup(<PageHeader title="Artifacts" />)).not.toContain("g-pagehead__desc");
+  });
+
   it("renders accessible controls", () => {
     expect(renderToStaticMarkup(<Button variant="primary">Send</Button>)).toContain('class="g-btn g-btn--primary"');
     expect(renderToStaticMarkup(<IconButton icon="copy" label="Copy" />)).toContain('aria-label="Copy"');

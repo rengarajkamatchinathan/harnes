@@ -2,7 +2,7 @@
 // list. Clicking one opens its chat with that artifact in the Artifact panel.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ArtifactCard } from "@genie/protocol";
-import { Icon, IconButton, useSlider } from "@genie/ui";
+import { Icon, IconButton, PageHeader, SearchField, useSlider } from "@genie/ui";
 import { t, type MsgKey } from "../i18n";
 import type { App } from "../state/app";
 import { useApp } from "./context";
@@ -87,7 +87,7 @@ export function ArtifactsPage() {
       </header>
       <div className="page">
         <div className="page__inner artifacts m-view--fade">
-          <h1 className="projects__title">{t("sidebar.artifacts")}</h1>
+          <PageHeader title={t("sidebar.artifacts")} description={t("artifacts.lede")} />
 
           <MakeNew app={app} />
 
@@ -99,11 +99,7 @@ export function ArtifactsPage() {
                 </button>
               ))}
             </div>
-            <label className="artifacts__search">
-              <Icon name="search" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("artifacts.search")} aria-label={t("artifacts.search")} />
-              {q && <IconButton icon="x" size="sm" label={t("artifacts.clearSearch")} onClick={() => setQ("")} />}
-            </label>
+            <SearchField className="artifacts__search" value={q} onChange={setQ} placeholder={t("artifacts.search")} onClear={() => setQ("")} clearLabel={t("artifacts.clearSearch")} />
             <div className="artifacts__layout" role="group" aria-label={t("artifacts.layout")}>
               <IconButton icon="grid" label={t("artifacts.grid")} aria-pressed={layout === "grid"} onClick={() => app.setUi({ artifactsLayout: "grid" })} />
               <IconButton icon="list" label={t("artifacts.list")} aria-pressed={layout === "list"} onClick={() => app.setUi({ artifactsLayout: "list" })} />

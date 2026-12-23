@@ -127,8 +127,6 @@ code { font-size: 0.92em; }
 .nav-row:hover { background: var(--surface-hover); }
 .nav-row.is-active { background: var(--surface-active); }
 .sidebar__asks { padding: var(--space-1) 10px; }
-.search { display: flex; align-items: center; gap: var(--space-2); height: var(--control-h); padding: 0 var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-hover); color: var(--text-muted); }
-.search input { flex: 1; border: none; background: none; outline: none; font: inherit; font-size: var(--text-sm); color: var(--text); min-width: 0; }
 /* One scroll column for nav rows + chat list (Claude Desktop). Smooth, contained scrolling with
    a slim overlay-style thumb that only shows while the sidebar is hovered or scrolled. The
    gutter is reserved so rows never shift when the thumb appears. */
@@ -1093,7 +1091,7 @@ button.agent-card { width: 100%; padding: 9px 12px; gap: 10px; color: inherit; f
 .settings__drag--body { position: sticky; top: 0; z-index: 1; height: var(--titlebar-h); margin-bottom: calc(-1 * var(--titlebar-h)); }
 .settings__back { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; margin: 0 0 var(--space-2); border: none; border-radius: var(--radius-md); background: none; color: var(--text-muted); font: inherit; font-size: var(--text-sm); cursor: pointer; text-align: left; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
 .settings__back:hover { background: var(--surface-hover); color: var(--text); }
-.settings__search { height: 30px; margin: 0 0 var(--space-3); background: var(--surface); }
+.settings__search { margin: 0 0 var(--space-3); width: auto; }
 .settings__nav { display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 0; overflow: auto; }
 .settings__navgroup { display: contents; }
 .settings__navitem { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 8px; border: none; border-radius: var(--radius-md); background: none; color: var(--text); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
@@ -1130,7 +1128,7 @@ button.agent-card { width: 100%; padding: 9px 12px; gap: 10px; color: inherit; f
 .g-sgroup--bare > .g-sgroup__card { background: none; border: none; border-radius: 0; overflow: visible; }
 .g-sgroup--bare > .g-sgroup__card > * { padding: 0; }
 .models-search { display: flex; align-items: center; gap: var(--space-2); }
-.models-search .search { flex: 1; height: 30px; }
+.models-search .g-search { flex: 1; }
 .models-empty { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .models-empty p { margin: 0; }
 
@@ -1155,7 +1153,7 @@ button.agent-card { width: 100%; padding: 9px 12px; gap: 10px; color: inherit; f
 .mlog-crumbs button:hover { color: var(--text); }
 .mlog-crumbs [aria-current] { color: var(--text); }
 .mlog-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
-.mlog-toolbar .search { flex: 1; min-width: 200px; height: 30px; }
+.mlog-toolbar .g-search { flex: 1; min-width: 200px; }
 .mlog-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); }
 .mlog-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--space-2); }
 .mlog-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
@@ -1364,12 +1362,9 @@ button.agent-card { width: 100%; padding: 9px 12px; gap: 10px; color: inherit; f
 /* Every full page (Projects, a project, Artifacts, Connectors) shares one column width. */
 :root { --page-max: 960px; }
 .projects { max-width: var(--page-max); padding-top: var(--space-6); }
-.projects__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.projects__title { margin: 0; font-family: var(--font-display); font-size: var(--text-2xl); font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
 .projects__new { display: inline-flex; align-items: center; gap: var(--space-2); }
-.projects__search { display: flex; align-items: center; gap: var(--space-2); height: 44px; margin: var(--space-5) 0 var(--space-4); padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--text-muted); transition: border-color var(--dur-fast) var(--ease); animation: m-rise 320ms var(--ease-out) both; }
-.projects__search:focus-within { border-color: var(--gray-8); }
-.projects__search input { flex: 1; min-width: 0; border: none; outline: none; background: none; color: var(--text); font: inherit; }
+/* The look comes from SearchField (.g-search); pages only place and size it. */
+.projects__search { max-width: 320px; margin: var(--space-5) 0 var(--space-4); animation: m-rise 320ms var(--ease-out) both; }
 .projects__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-3); }
 .projects__card { display: grid; align-content: start; gap: var(--space-2); min-height: 120px; padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .projects__card:hover { border-color: var(--border); background: var(--surface-hover); }
@@ -1397,9 +1392,8 @@ button.agent-card { width: 100%; padding: 9px 12px; gap: 10px; color: inherit; f
 /* With useSlider: one underline glides between tabs instead of each tab drawing its own. */
 .artifacts__tabs.g-slider[data-slide]::before { bottom: 0; height: 2px; border-radius: 2px; background: var(--text); }
 .artifacts__tabs.g-slider[data-slide] .artifacts__tab::after { display: none; }
-.artifacts__search { display: flex; align-items: center; gap: var(--space-2); width: 240px; height: 34px; padding: 0 4px 0 var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text-muted); transition: border-color var(--dur-fast) var(--ease), width var(--dur-base) var(--ease-out); }
-.artifacts__search:focus-within { border-color: var(--gray-8); width: 300px; }
-.artifacts__search input { flex: 1; min-width: 0; border: none; outline: none; background: none; color: var(--text); font: inherit; font-size: var(--text-sm); }
+.artifacts__search { width: 240px; transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), width var(--dur-base) var(--ease-out); }
+.artifacts__search:focus-within { width: 300px; }
 .artifacts__layout { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
 .artifacts__layout .g-btn[aria-pressed="true"] { background: var(--surface-hover); color: var(--text); }
 .artifacts__layout .g-btn[aria-pressed="false"] { color: var(--text-muted); }
@@ -2465,7 +2459,7 @@ a.preview-path { color: var(--accent-text); }
 .sidebar__kind { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 2px; color: var(--text-muted); }
 
 /* Gallery: "Make something new". */
-.makenew { margin: var(--space-2) 0 var(--space-6); }
+.makenew { margin: var(--space-6) 0 var(--space-6); }
 .makenew__title { margin: 0 0 var(--space-3); font-size: var(--text-sm); font-weight: 600; color: var(--text-muted); }
 .makenew__row { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-3); }
 .makenew__tile { position: relative; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--dur-fast) var(--ease), transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
@@ -2655,8 +2649,6 @@ a.preview-path { color: var(--accent-text); }
 .connectors__view--back { animation: m-back 280ms var(--ease-out) both; }
 .connectors__tabview { animation: m-fade 200ms var(--ease-out) both; }
 
-.connectors .projects__head { align-items: flex-end; }
-.connectors__lede { margin: var(--space-2) 0 0; max-width: 60ch; font-size: var(--text-sm); line-height: 1.55; }
 .connectors__add svg:first-child { transition: transform var(--dur-base) var(--ease-out); }
 .connectors__add:hover svg:first-child, .connectors__add[aria-expanded="true"] svg:first-child { transform: rotate(90deg); }
 .connectors__section { margin-bottom: 40px; }

@@ -1,7 +1,7 @@
 // Project page (05 §2.4, D32): name, instructions, knowledge files, starred, chats, capacity.
 import { useEffect, useRef, useState } from "react";
 import type { IndexStatus, ProjectFileInfo } from "@genie/protocol";
-import { Badge, Icon, IconButton, Menu, Progress, Textarea } from "@genie/ui";
+import { Badge, Button, Icon, IconButton, Menu, PageHeader, Progress, SearchField, Textarea } from "@genie/ui";
 import { t } from "../i18n";
 import { formatBytes, uploadBlob } from "../state/attachments";
 import { useApp } from "./context";
@@ -48,20 +48,18 @@ export function ProjectsPage({ motion = "fade" }: { motion?: ViewDirection }) {
       </header>
       <div className="page">
         <div className={`page__inner projects m-view--${motion}`}>
-          <div className="projects__head">
-            <h1 className="projects__title">{t("sidebar.projects")}</h1>
-            <button className="g-btn g-btn--primary projects__new m-plus" onClick={() => setCreating(true)}>
-              <Icon name="plus" />
-              <span>{t("sidebar.newProject")}</span>
-            </button>
-          </div>
+          <PageHeader
+            title={t("sidebar.projects")}
+            description={t("projects.lede")}
+            actions={
+              <Button variant="primary" className="projects__new m-plus" onClick={() => setCreating(true)}>
+                <Icon name="plus" />
+                <span>{t("sidebar.newProject")}</span>
+              </Button>
+            }
+          />
 
-          {app.projects.length > 0 && (
-            <label className="projects__search">
-              <Icon name="search" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("projects.search")} aria-label={t("projects.search")} />
-            </label>
-          )}
+          {app.projects.length > 0 && <SearchField className="projects__search" value={q} onChange={setQ} placeholder={t("projects.search")} onClear={() => setQ("")} clearLabel={t("artifacts.clearSearch")} />}
 
           {app.projects.length === 0 ? (
             <div className="projects__empty m-rise">

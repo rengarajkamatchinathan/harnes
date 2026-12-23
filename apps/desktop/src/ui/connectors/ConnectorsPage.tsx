@@ -2,7 +2,7 @@
 // "Add custom connector". Status follows `mcp.status` live (App.mcpVersion).
 import { useState } from "react";
 import type { McpServerInfo } from "@genie/protocol";
-import { Button, Dialog, Icon, IconButton, Menu, Switch, useSlider } from "@genie/ui";
+import { Button, Dialog, Icon, IconButton, Menu, PageHeader, SearchField, Switch, useSlider } from "@genie/ui";
 import { t, type MsgKey } from "../../i18n";
 import { useApp, useAsync } from "../context";
 import { TitlebarControls } from "../Sidebar";
@@ -104,8 +104,10 @@ export function ConnectorsPage() {
             </div>
           ) : (
             <div key="list" className={`connectors__view connectors__view--${dir === "out" ? "back" : "fade"}`}>
-              <div className="projects__head">
-                <h1 className="projects__title">{t("sidebar.connectors")}</h1>
+              <PageHeader
+                title={t("sidebar.connectors")}
+                description={t("connectors.lede")}
+                actions={
                 <Menu
                   label={t("connectors.addMenu")}
                   align="right"
@@ -138,8 +140,8 @@ export function ConnectorsPage() {
                     </Button>
                   )}
                 />
-              </div>
-              <p className="muted connectors__lede">{t("connectors.lede")}</p>
+                }
+              />
 
               <div className="artifacts__bar">
                 <div ref={tabsRef} className="artifacts__tabs g-slider" role="tablist" aria-label={t("connectors.tabs")}>
@@ -149,11 +151,7 @@ export function ConnectorsPage() {
                     </button>
                   ))}
                 </div>
-                <label className="artifacts__search">
-                  <Icon name="search" />
-                  <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("connectors.search")} aria-label={t("connectors.search")} />
-                  {q && <IconButton icon="x" size="sm" label={t("artifacts.clearSearch")} onClick={() => setQ("")} />}
-                </label>
+                <SearchField className="artifacts__search" value={q} onChange={setQ} placeholder={t("connectors.search")} onClear={() => setQ("")} clearLabel={t("artifacts.clearSearch")} />
               </div>
 
               <div key={tab} className="connectors__tabview">

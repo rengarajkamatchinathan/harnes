@@ -971,3 +971,65 @@ body {
 .g-field__info { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: var(--text-muted); opacity: 0.7; cursor: help; transition: opacity var(--dur-instant) var(--ease), color var(--dur-instant) var(--ease); }
 .g-field__info:hover, .g-field__info:focus-visible { opacity: 1; color: var(--text); outline: none; }
 .g-tooltip__wrap { display: block; max-width: 300px; white-space: normal; line-height: 1.45; text-align: left; }
+
+/* ---------- Search field (one style everywhere) ---------- */
+.g-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--control-h);
+  padding: 0 4px 0 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text-faint);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.g-search:hover { border-color: var(--gray-7); }
+.g-search:focus-within {
+  border-color: color-mix(in oklch, var(--accent) 60%, var(--border));
+  box-shadow: 0 0 0 3px var(--glow);
+}
+.g-search > .g-icon { flex: none; }
+.g-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.g-search input::placeholder { color: var(--text-faint); }
+.g-search .g-btn--sm { flex: none; }
+
+/* ---------- Page header ---------- */
+.g-pagehead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.g-pagehead__text { display: grid; gap: var(--space-1); min-width: 0; }
+.g-pagehead__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: var(--line-tight);
+  color: var(--text);
+}
+.g-pagehead__desc {
+  margin: 0;
+  max-width: 64ch;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+.g-pagehead__actions { display: flex; align-items: center; gap: var(--space-2); flex: none; }

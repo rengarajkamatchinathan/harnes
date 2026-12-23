@@ -7,7 +7,7 @@ import { isTypingTarget } from "../keys";
 import { useEffect, useMemo, useState } from "react";
 import type { ConfigGetResult, ConfigScope } from "@genie/protocol";
 import type { ReactNode } from "react";
-import { Banner, Button, Icon, Input, Segmented, Select, SettingRow, SettingsGroup, Switch, Textarea, type IconName } from "@genie/ui";
+import { Banner, Button, Icon, Input, SearchField, Segmented, Select, SettingRow, SettingsGroup, Switch, Textarea, type IconName } from "@genie/ui";
 import { t, type MsgKey } from "../../i18n";
 import { useApp, useAsync } from "../context";
 import { ProfileFooter } from "../Sidebar";
@@ -247,11 +247,15 @@ export function SettingsPage() {
           {t("settings.back")}
         </button>
         <h2 className="settings__sidetitle">{t("settings.title")}</h2>
-        <label className="search settings__search">
-          <Icon name="search" size={14} />
-          <span className="g-sr-only">{t("settings.search")}</span>
-          <input value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Escape" && typed && (e.preventDefault(), setTyped(""))} placeholder={t("settings.search")} />
-        </label>
+        <SearchField
+          className="settings__search"
+          value={typed}
+          onChange={setTyped}
+          onKeyDown={(e) => e.key === "Escape" && typed && (e.preventDefault(), setTyped(""))}
+          placeholder={t("settings.search")}
+          onClear={() => setTyped("")}
+          clearLabel={t("artifacts.clearSearch")}
+        />
         <nav className="settings__nav" aria-label={t("settings.title")}>
           {groups.map((g) => (
             <div key={g.label} className="settings__navgroup" role="group" aria-labelledby={`settings-nav-${g.label}`}>

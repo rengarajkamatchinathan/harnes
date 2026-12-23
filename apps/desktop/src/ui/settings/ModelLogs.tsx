@@ -4,7 +4,7 @@
 // came back. Records live on this device (`model_logs.*`, `modelLogs.*` settings).
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ModelLogSummary, ModelLogsListResult } from "@genie/protocol";
-import { Badge, Button, Icon, Segmented, Select, SettingRow, SettingsGroup, Switch, type Tone } from "@genie/ui";
+import { Badge, Button, Icon, SearchField, Segmented, Select, SettingRow, SettingsGroup, Switch, type Tone } from "@genie/ui";
 import { plural, t, type MsgKey } from "../../i18n";
 import { formatBytes } from "../../state/attachments";
 import {
@@ -221,11 +221,7 @@ function LogList() {
 
         <section>
           <div className="mlog-toolbar">
-            <label className="search">
-              <Icon name="search" size={14} />
-              <span className="g-sr-only">{t("modelLogs.search")}</span>
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("modelLogs.search")} />
-            </label>
+            <SearchField value={q} onChange={setQ} placeholder={t("modelLogs.search")} onClear={() => setQ("")} clearLabel={t("artifacts.clearSearch")} />
             <Segmented
               label={t("modelLogs.filter")}
               value={issues}

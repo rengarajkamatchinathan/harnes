@@ -3,7 +3,7 @@
 // column (developer, from, safety and access, authorization, category, more info).
 import { useMemo, useState, type CSSProperties } from "react";
 import type { McpServerInfo } from "@genie/protocol";
-import { Button, Dialog, Icon, IconButton, Switch } from "@genie/ui";
+import { Button, Dialog, Icon, IconButton, SearchField, Switch } from "@genie/ui";
 import { t, type MsgKey } from "../../i18n";
 import { useApp, useAsync } from "../context";
 import type { CatalogEntry } from "./catalog";
@@ -235,10 +235,7 @@ function ToolsDialog({ open, name, tools, onClose }: { open: boolean; name: stri
         </Button>
       }
     >
-      <label className="artifacts__search connector-tools__search">
-        <Icon name="search" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("connectors.searchTools")} aria-label={t("connectors.searchTools")} autoFocus />
-      </label>
+      <SearchField className="connector-tools__search" value={q} onChange={setQ} placeholder={t("connectors.searchTools")} onClear={() => setQ("")} clearLabel={t("artifacts.clearSearch")} autoFocus />
       {shown.length === 0 ? (
         <p className="muted">{t("connectors.noMatch")}</p>
       ) : (
