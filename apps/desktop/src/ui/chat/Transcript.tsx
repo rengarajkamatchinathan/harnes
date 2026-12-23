@@ -415,9 +415,9 @@ function Notice({ text }: { text: string }) {
         {rest && (
           <>
             {" · "}
-            <button className="linklike" onClick={() => setOpen((o) => !o)}>
+            <Button variant="link" className="linklike" onClick={() => setOpen((o) => !o)}>
               {open ? t("chat.hideDetails") : t("chat.showDetails")}
-            </button>
+            </Button>
           </>
         )}
       </span>
@@ -474,9 +474,9 @@ function Compaction({ summary, native }: { summary: string | null; native: boole
         {summary && (
           <>
             {" · "}
-            <button className="linklike" onClick={() => setOpen((o) => !o)}>
+            <Button variant="link" className="linklike" onClick={() => setOpen((o) => !o)}>
               {t("chat.viewSummary")}
-            </button>
+            </Button>
           </>
         )}
       </span>
@@ -615,9 +615,9 @@ function ToolRow({ part, model, busy, compact, nested }: { part: PartView; model
         <Badge tone={sum.memoryRead || tool?.outcome === "error" ? "neutral" : "accent"}>
           <Icon name="memory" /> {sum.title}
         </Badge>
-        <button className="linklike" onClick={() => app.openDeepLink("genie://settings/genie/memory")}>
+        <Button variant="link" className="linklike" onClick={() => app.openDeepLink("genie://settings/genie/memory")}>
           View
-        </button>
+        </Button>
       </div>
     );
   if (sum.artifact)
@@ -648,7 +648,7 @@ function ToolRow({ part, model, busy, compact, nested }: { part: PartView; model
       {running && (name === "shell" || name === "task") && call && (
         // A server or watcher never exits: let the user hand it to a background job so the
         // turn continues (ticket 43). The daemon also does this when it sees a listening port.
-        <button
+        <Button variant="link"
           className="linklike tool__bg"
           disabled={moving}
           title={name === "task" ? t("agents.backgroundHint") : t("tool.moveToBackgroundHint")}
@@ -663,7 +663,7 @@ function ToolRow({ part, model, busy, compact, nested }: { part: PartView; model
           }}
         >
           {t("tool.moveToBackground")}
-        </button>
+        </Button>
       )}
       {tool?.error && <div className="tool__error">{tool.error.message}</div>}
       {name === "preview_start" && tool?.outcome === "ok" && (
@@ -679,9 +679,9 @@ function ToolRow({ part, model, busy, compact, nested }: { part: PartView; model
               <div className="tool__label">{t("tool.result")}</div>
               <pre className="code">{content !== undefined ? (full ? resultText(content) : out.text) : tool?.progress?.output_tail}</pre>
               {out.hidden > 0 && !full && (
-                <button className="linklike" onClick={() => setFull(true)}>
+                <Button variant="link" className="linklike" onClick={() => setFull(true)}>
                   Show full ({out.hidden} more lines)
-                </button>
+                </Button>
               )}
             </>
           )}
@@ -895,7 +895,7 @@ function SaveBlob({ blobId, mime }: { blobId: string; mime: string }) {
   const app = useAppStatic();
   const ext = mime.split("/")[1]?.replace("jpeg", "jpg") ?? "png";
   return (
-    <button
+    <Button variant="link"
       className="linklike tool__save"
       onClick={() => {
         readBlob(app.client, blobId, 32 * 1024 * 1024)
@@ -911,7 +911,7 @@ function SaveBlob({ blobId, mime }: { blobId: string; mime: string }) {
       }}
     >
       <Icon name="download" size={12} /> {t("tool.saveImage")}
-    </button>
+    </Button>
   );
 }
 

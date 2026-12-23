@@ -169,9 +169,9 @@ export function CustomConnectorDialog({ open, entry, existing, onClose, onSaved 
                 <Field label={t("connectors.custom.url")} htmlFor="cc-url" error={show("url")} description={t("connectors.custom.urlHint")}>
                   <Input id="cc-url" value={f.url} onChange={(e) => set({ url: e.target.value })} placeholder="https://example.com/mcp" spellCheck={false} />
                 </Field>
-                <button type="button" className="connector-form__more" aria-expanded={advanced} onClick={() => setAdvanced((a) => !a)}>
+                <Button variant="link" className="connector-form__more" aria-expanded={advanced} onClick={() => setAdvanced((a) => !a)}>
                   {advanced ? "▾" : "▸"} {t("connectors.custom.advanced")}
-                </button>
+                </Button>
                 {advanced && (
                   <>
                     <Field label={t("connectors.custom.clientId")} htmlFor="cc-cid" description={t("connectors.custom.clientIdHint")}>

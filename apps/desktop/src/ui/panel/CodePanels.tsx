@@ -3,7 +3,7 @@
 // TerminalPanel.tsx.
 import { useMemo, useState } from "react";
 import type { CheckpointEntry, CommitThen, FileChange, FileNode } from "@genie/protocol";
-import { Badge, Button, EmptyState, Icon, IconButton, Input, Menu, Segmented, Spinner } from "@genie/ui";
+import { Badge, Button, EmptyState, Icon, IconButton, Input, Menu, SearchField, Segmented, Spinner } from "@genie/ui";
 import { usePaneState } from "./paneState";
 import { t } from "../../i18n";
 import { highlight } from "../../markdown/markdown";
@@ -283,10 +283,7 @@ export function FilesPanel({ sessionId }: { sessionId: string }) {
       </div>
       {treeShown && (
         <div className="files-pane__side">
-            <label className="files-pane__filter">
-              <Icon name="search" size={14} />
-              <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("files.filter")} aria-label={t("files.filter")} spellCheck={false} />
-            </label>
+            <SearchField className="files-pane__filter" value={filter} onChange={setFilter} placeholder={t("files.filter")} onClear={() => setFilter("")} clearLabel={t("artifacts.clearSearch")} />
             <div className="files-pane__tree" role="tree" aria-label={t("files.title")}>
               {!rows.length && (tree.loading ? <div className="panel-pad"><Spinner label={t("common.loading")} /></div> : <div className="muted panel-pad">{filter ? t("sidebar.noResults") : t("files.empty")}</div>)}
               {rows.map(({ node: n, depth, change }) => {

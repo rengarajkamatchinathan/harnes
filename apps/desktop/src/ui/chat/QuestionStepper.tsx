@@ -5,7 +5,7 @@
 // into the running turn) and by `LastReplyQuestions`, the fallback for a finished reply that
 // asked questions in its text (answers go out as a new message).
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Icon, IconButton } from "@genie/ui";
+import { Button, Icon, IconButton } from "@genie/ui";
 import { t } from "../../i18n";
 import type { SessionStore } from "../../state/session";
 import { useAppStatic } from "../context";
@@ -232,20 +232,20 @@ export function QuestionSteps({ questions, busy, onSubmit, onDismiss, dismissLab
           <footer className="qcard__foot">
             <span className="qcard__hint">{hint}</span>
             {review ? (
-              <button type="button" className="qcard__ghost" onClick={() => go(n - 1)}>
+              <Button variant="ghost" className="qcard__ghost" onClick={() => go(n - 1)}>
                 {t("qstep.back")}
-              </button>
+              </Button>
             ) : (
               several && (
-                <button type="button" className="qcard__ghost" onClick={() => go(step + 1)}>
+                <Button variant="ghost" className="qcard__ghost" onClick={() => go(step + 1)}>
                   {t("qstep.skip")}
-                </button>
+                </Button>
               )
             )}
-            <button type="button" className="qcard__primary" disabled={busy || (!several && !hasAnswer)} onClick={advance}>
+            <Button variant="primary" className="qcard__primary" disabled={busy || (!several && !hasAnswer)} onClick={advance}>
               {review || !several ? t("qstep.send") : lastQ ? t("qstep.review") : t("qstep.next")}
               <kbd aria-hidden>↵</kbd>
-            </button>
+            </Button>
           </footer>
         </>
       )}

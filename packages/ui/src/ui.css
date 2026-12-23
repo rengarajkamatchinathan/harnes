@@ -90,6 +90,22 @@ body {
 .g-btn--danger:hover:not(:disabled) {
   background: color-mix(in oklch, var(--danger) 88%, black);
 }
+/* Link: an inline text action. No box, so it sits in a sentence or a row's corner. */
+.g-btn.g-btn--link {
+  height: auto;
+  padding: 0;
+  gap: 4px;
+  border: none;
+  background: none;
+  color: var(--accent-text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.g-btn.g-btn--link:hover:not(:disabled) { text-decoration-color: currentColor; }
+.g-btn.g-btn--link:active:not(:disabled) { transform: none; }
 /* Dark theme's --danger is a light red for text; as a fill it needs a darker shade so the white label stays readable. */
 [data-theme="dark"] .g-btn--danger {
   background: oklch(0.540 0.180 27);

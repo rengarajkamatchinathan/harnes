@@ -160,9 +160,9 @@ export function ConnectorDetail({
                             .join(", ")}
                           {toolList.length > PREVIEW_TOOLS && ",…"}
                         </span>
-                        <button className="connector-card__link" onClick={() => setAllTools(true)}>
+                        <Button variant="link" className="connector-card__link" onClick={() => setAllTools(true)}>
                           {t("connectors.showAll", { n: toolList.length })}
-                        </button>
+                        </Button>
                       </>
                     )}
                   </dd>
@@ -193,12 +193,12 @@ export function ConnectorDetail({
           {entry && (
             <Fact label={t("connectors.moreInfo")}>
               <span className="connector-detail__links">
-                <button className="connector-card__link" onClick={() => void app.platform.openExternal(entry.homepage)}>
+                <Button variant="link" className="connector-card__link" onClick={() => void app.platform.openExternal(entry.homepage)}>
                   {t("connectors.developerSite")} <Icon name="arrowUpRight" size={14} />
-                </button>
-                <button className="connector-card__link" onClick={() => void app.platform.openExternal(entry.docs)}>
+                </Button>
+                <Button variant="link" className="connector-card__link" onClick={() => void app.platform.openExternal(entry.docs)}>
                   {t("connectors.docs")} <Icon name="arrowUpRight" size={14} />
-                </button>
+                </Button>
               </span>
             </Fact>
           )}

@@ -1,7 +1,7 @@
 // The project's git history as a graph, like VS Code's Git Graph: coloured lanes, branch/tag
 // badges, "Uncommitted changes" on top; click a commit for its details.
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { Icon, IconButton, Menu } from "@genie/ui";
+import { Button, Icon, IconButton, Menu } from "@genie/ui";
 import { t } from "../../i18n";
 import { useApp } from "../context";
 import { GenieMark } from "../GenieMark";
@@ -253,9 +253,9 @@ export function GitGraph({ path: folder, onCommits, linked }: { path: string; on
         </div>
       )}
       {rows.length > shown && (
-        <button type="button" className="gitgraph__more" onClick={() => setShown((n) => n + 100)}>
+        <Button variant="secondary" className="gitgraph__more" onClick={() => setShown((n) => n + 100)}>
           {t("git.showMore", { n: Math.min(100, rows.length - shown) })}
-        </button>
+        </Button>
       )}
     </section>
   );

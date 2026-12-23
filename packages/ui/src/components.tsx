@@ -26,7 +26,8 @@ import { Icon, type IconName } from "./icons";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+/** `link` is an inline text action (accent text, underline on hover), sized to its text. */
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "link";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;

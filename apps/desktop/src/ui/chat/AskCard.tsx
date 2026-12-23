@@ -380,9 +380,9 @@ function PermissionBody({ ask, busy, answer, ctx }: BodyProps & { ctx: Permissio
       {denying && (
         <div className="perm__reason">
           <textarea ref={reasonRef} rows={1} value={reason} disabled={busy} onChange={(e) => setReason(e.target.value)} placeholder={t("perm.reasonPlaceholder")} aria-label={t("perm.reasonPlaceholder")} />
-          <button type="button" className="perm__send" disabled={busy} onClick={() => void answer({ decision: "reject", message: reason.trim() || null })}>
+          <Button variant="secondary" className="perm__send" disabled={busy} onClick={() => void answer({ decision: "reject", message: reason.trim() || null })}>
             {reason.trim() ? t("perm.sendFeedback") : t("ask.deny")}
-          </button>
+          </Button>
         </div>
       )}
       <div className="perm__foot">{denying ? t("perm.footDeny") : t("perm.foot")}</div>

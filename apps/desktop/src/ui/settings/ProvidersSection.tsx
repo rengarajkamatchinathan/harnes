@@ -852,9 +852,9 @@ function KeyField({ id, meta, value, onChange, autoFocus, optional }: { id: stri
       htmlFor={id}
       extra={
         meta.keyUrl ? (
-          <button type="button" className="prov-link" onClick={() => void app.platform.openExternal(meta.keyUrl!)}>
+          <Button variant="link" className="prov-link" onClick={() => void app.platform.openExternal(meta.keyUrl!)}>
             {t("providers.getKey")} <Icon name="external" size={12} />
-          </button>
+          </Button>
         ) : optional ? (
           <span className="muted">{t("providers.optional")}</span>
         ) : undefined
@@ -941,9 +941,9 @@ function LocalForm({ p, meta, cfg, onDone, onCancel }: FormProps) {
       ) : (
         <p className="prov-note">
           <span className="muted">{t("providers.localAt")}</span> <code>{meta.placeholder}</code>
-          <button type="button" className="prov-link prov-link--inline" onClick={() => setEditing(true)}>
+          <Button variant="link" className="prov-link prov-link--inline" onClick={() => setEditing(true)}>
             {t("providers.change")}
-          </button>
+          </Button>
         </p>
       )}
       {problem && <ProblemBanner problem={problem} />}
@@ -1080,20 +1080,20 @@ function HostedForm({ p, meta, cfg, onDone, onCancel }: FormProps) {
       {meta.microsoft && !ms.login && (
         <div className="prov-alt">
           {method === "key" ? (
-            <button type="button" className="prov-link prov-link--inline" onClick={() => (setMethod("microsoft"), setProblem(null))}>
+            <Button variant="link" className="prov-link prov-link--inline" onClick={() => (setMethod("microsoft"), setProblem(null))}>
               {t("providers.useMicrosoft")}
-            </button>
+            </Button>
           ) : (
             <>
-              <button type="button" className="prov-link prov-link--inline" onClick={() => (setMethod("key"), setProblem(null))}>
+              <Button variant="link" className="prov-link prov-link--inline" onClick={() => (setMethod("key"), setProblem(null))}>
                 {t("providers.useKey")}
-              </button>
+              </Button>
               <span className="muted">·</span>
-              <button type="button" className="prov-link prov-link--inline" disabled={!endpointOk || !depOk} onClick={() => void saveSettings().then((ok) => {
+              <Button variant="link" className="prov-link prov-link--inline" disabled={!endpointOk || !depOk} onClick={() => void saveSettings().then((ok) => {
                   if (ok) void ms.start("device_code");
                 })}>
                 {t("providers.deviceCode")}
-              </button>
+              </Button>
             </>
           )}
         </div>
@@ -1173,15 +1173,15 @@ function AddCredential({ p, meta, withLabel, onDone }: { p: ProviderInfo; meta: 
       )}
       {meta.microsoft && !ms.login && (
         <div className="prov-alt">
-          <button type="button" className="prov-link prov-link--inline" onClick={() => setMethod(method === "key" ? "microsoft" : "key")}>
+          <Button variant="link" className="prov-link prov-link--inline" onClick={() => setMethod(method === "key" ? "microsoft" : "key")}>
             {method === "key" ? t("providers.useMicrosoft") : t("providers.useKey")}
-          </button>
+          </Button>
           {method === "microsoft" && (
             <>
               <span className="muted">·</span>
-              <button type="button" className="prov-link prov-link--inline" onClick={() => void ms.start("device_code")}>
+              <Button variant="link" className="prov-link prov-link--inline" onClick={() => void ms.start("device_code")}>
                 {t("providers.deviceCode")}
-              </button>
+              </Button>
             </>
           )}
         </div>

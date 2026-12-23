@@ -4,7 +4,7 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type React from "react";
 import type { SessionSummary } from "@genie/protocol";
-import { Badge, Button, Dialog, Icon, IconButton, Input, Menu, SearchMenu, Switch, Tooltip, type MenuItem } from "@genie/ui";
+import { Badge, Button, Dialog, Icon, IconButton, Input, Menu, SearchMenu, Switch, Textarea, Tooltip, type MenuItem } from "@genie/ui";
 import { t } from "../i18n";
 import { sameWorkspace, type App } from "../state/app";
 import { useApp } from "./context";
@@ -789,7 +789,7 @@ export function NewProject({ onClose, stay }: { onClose: () => void; stay?: bool
     >
       <div className="stack">
         <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" aria-label="Name" autoFocus />
-        <textarea className="g-textarea" value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="Instructions" aria-label="Instructions" />
+        <Textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="Instructions" aria-label="Instructions" />
         <Switch checked={starred} onChange={setStarred} label="Starred" />
       </div>
     </Dialog>
