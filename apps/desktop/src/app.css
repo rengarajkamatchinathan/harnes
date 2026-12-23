@@ -245,9 +245,13 @@ code { font-size: 0.92em; }
 .chat__empty h1 { font-size: var(--text-2xl); font-weight: 600; margin: 0; }
 
 /* Empty chat: greeting hero (Claude Desktop pattern, Genie mark and type). */
-.hero { flex: 1; overflow: auto; display: grid; place-items: center; padding: var(--space-6) var(--space-4) 4vh; }
+.hero { position: relative; isolation: isolate; flex: 1; overflow: auto; display: grid; place-items: center; padding: var(--space-6) var(--space-4) 4vh; }
+/* Expressive look: a dot grid that fades out from the centre, and a soft violet spotlight. */
+.hero::before, .hero::after { content: ""; position: absolute; z-index: -1; pointer-events: none; }
+.hero::before { inset: 0; background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 22px 22px; -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 42%, #000 30%, transparent 78%); mask-image: radial-gradient(ellipse 70% 60% at 50% 42%, #000 30%, transparent 78%); }
+.hero::after { left: 50%; top: 8%; width: min(820px, 92%); height: 460px; transform: translateX(-50%); background: radial-gradient(closest-side, var(--glow), transparent); }
 .hero__inner { width: min(660px, 100%); display: grid; gap: var(--space-3); }
-.hero__title { margin: 0 0 var(--space-5); font-family: var(--font-ui); font-size: clamp(28px, 2.4vw + 14px, 40px); font-weight: 400; letter-spacing: -0.015em; line-height: 1.15; text-align: center; text-wrap: balance; animation: hero-in var(--dur-slow) var(--ease-out) both; }
+.hero__title { margin: 0 0 var(--space-5); font-family: var(--font-display); font-size: clamp(28px, 2.4vw + 14px, 40px); font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; text-align: center; text-wrap: balance; animation: hero-in var(--dur-slow) var(--ease-out) both; }
 .hero__title .hero__mark { margin-right: 0.3em; vertical-align: -0.12em; }
 .hero__mark { color: var(--accent); display: inline-grid; }
 .hero__inner > :not(.hero__title) { animation: hero-in var(--dur-slow) var(--ease-out) 60ms both; }
@@ -257,15 +261,26 @@ code { font-size: 0.92em; }
 .hero__sub { text-align: center; margin: calc(-1 * var(--space-4)) 0 var(--space-2); }
 /* Hero composer + the picker row under it (project left, model + effort right). */
 .hero__composer { position: relative; z-index: 3; display: grid; gap: 6px; min-width: 0; }
+/* Expressive look: the hero composer's border is a slowly turning violet -> cyan light. */
+@property --glow-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.hero .composer--hero, .hero .composer--hero:hover, .hero .composer--hero:focus-within { border-color: transparent; }
+.hero .composer--hero { background: linear-gradient(var(--surface-raised), var(--surface-raised)) padding-box, conic-gradient(from var(--glow-angle), var(--border) 0 52%, var(--brand-from) 68%, var(--brand-to) 80%, var(--border) 94%) border-box; box-shadow: var(--shadow-composer), 0 8px 40px var(--glow); animation: glow-turn 7s linear infinite; }
+.hero .composer--hero:focus-within { box-shadow: var(--shadow-composer), 0 0 0 3px var(--glow), 0 8px 40px var(--glow); }
+@keyframes glow-turn { to { --glow-angle: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .hero .composer--hero { animation: none; --glow-angle: 200deg; } }
 .hero__foot { padding: 0 var(--space-2); }
 .hero__foot .textbtn { max-width: 260px; }
 .hero__foot .textbtn.is-set > .g-icon:first-child { color: var(--accent); }
 .hero__chips { display: flex; gap: var(--space-3); padding: 0 var(--space-2); }
-.hero__ideas { display: grid; gap: 4px; margin-top: var(--space-6); padding: 0 var(--space-1); }
-.hero__ideas-title { font-size: var(--text-xs); color: var(--text-muted); padding: 0 var(--space-2) var(--space-2); }
-.idea { display: flex; align-items: center; gap: var(--space-3); height: 44px; padding: 0 var(--space-2); border: none; border-radius: var(--radius-md); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--dur-fast) var(--ease); }
-.idea:hover { background: var(--surface-hover); }
-.idea__icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text-muted); }
+.hero__ideas { display: grid; gap: var(--space-2); margin-top: var(--space-6); padding: 0 var(--space-1); }
+/* Ideas are a row of glowing cards (Expressive look); narrow windows stack them. */
+.hero__ideas:has(.idea) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 859px) { .hero__ideas:has(.idea) { grid-template-columns: minmax(0, 1fr); } }
+.hero__ideas-title { grid-column: 1 / -1; font-size: var(--text-xs); color: var(--text-muted); padding: 0 var(--space-1); }
+.idea { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); min-height: 96px; padding: var(--space-3) var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-composer); color: var(--text); font: inherit; font-size: var(--text-sm); font-weight: 500; line-height: var(--line-tight); text-align: left; cursor: pointer; transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-base) var(--ease), transform var(--dur-fast) var(--ease-out); }
+.idea:hover { border-color: color-mix(in oklch, var(--brand-from) 45%, var(--border)); box-shadow: var(--shadow-composer), 0 6px 24px var(--glow); transform: translateY(-1px); }
+.idea:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.idea__icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--radius-md); border: 1px solid var(--border); background: radial-gradient(closest-side, var(--glow), transparent), var(--surface); color: var(--accent-text); }
 
 /* Code, nothing open: folder card in the middle. */
 .hero--code { padding-bottom: 6vh; }
@@ -344,7 +359,7 @@ code { font-size: 0.92em; }
 
 /* Genie brand mark (GenieMark.tsx): Chevron Trine. Pulses softly when idle; tick-rotates in 8 steps while
    thinking (120° is a full turn given the three-fold symmetry). Motion is on the inner <g>, never the <svg>. */
-:root { --genie-accent: #d97757; }
+:root { --genie-accent: oklch(0.606 0.219 293); }
 .genie-mark { display: block; flex: none; overflow: visible; }
 .genie-mark__trine { transform-box: view-box; transform-origin: 60px 60px; }
 .genie-mark__chev { fill: none; stroke: var(--genie-accent); }
@@ -1092,7 +1107,7 @@ button.agent-card { width: 100%; padding: 9px 12px; gap: 10px; color: inherit; f
 .settings__body { position: relative; overflow: auto; min-width: 0; }
 .settings__inner { width: 100%; max-width: 728px; margin: 0 auto; padding: calc(var(--titlebar-h) + var(--space-2)) var(--space-6) var(--space-8); }
 .settings__header { margin: 0 0 var(--space-5); padding: 0 var(--space-1); }
-.settings__title { margin: 0; font-size: var(--text-xl); font-weight: 600; letter-spacing: -0.01em; }
+.settings__title { margin: 0; font-family: var(--font-display); font-size: var(--text-xl); font-weight: 600; letter-spacing: -0.02em; }
 .settings__sidetitle { margin: 0 0 var(--space-2); padding: 0 8px; font-size: var(--text-md); font-weight: 600; color: var(--text); }
 .settings__lede { margin: 4px 0 0; font-size: var(--text-sm); color: var(--text-muted); }
 .settings__inner > .g-banner { margin-bottom: var(--space-4); }
@@ -1205,7 +1220,7 @@ button.agent-card { width: 100%; padding: 9px 12px; gap: 10px; color: inherit; f
 .firstrun h1, .firstrun h2 { margin: 0; display: flex; gap: var(--space-2); align-items: center; }
 .firstrun h2 { font-size: var(--text-lg); font-weight: 600; margin-top: var(--space-2); }
 .firstrun p { margin: 0; line-height: var(--line-normal); }
-.firstrun__title { margin: var(--space-3) 0 var(--space-1) !important; font-family: var(--font-ui); font-size: 32px; font-weight: 400; letter-spacing: -0.01em; gap: var(--space-3) !important; }
+.firstrun__title { margin: var(--space-3) 0 var(--space-1) !important; font-family: var(--font-display); font-size: 32px; font-weight: 600; letter-spacing: -0.025em; gap: var(--space-3) !important; }
 .firstrun__title .hero__mark .g-icon { width: 30px; height: 30px; }
 .firstrun .row.end { margin-top: var(--space-4); }
 .firstrun__steps { display: flex; gap: 6px; }
@@ -1350,7 +1365,7 @@ button.agent-card { width: 100%; padding: 9px 12px; gap: 10px; color: inherit; f
 :root { --page-max: 960px; }
 .projects { max-width: var(--page-max); padding-top: var(--space-6); }
 .projects__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.projects__title { margin: 0; font-family: var(--font-ui); font-size: 28px; font-weight: 400; color: var(--text); }
+.projects__title { margin: 0; font-family: var(--font-display); font-size: var(--text-2xl); font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
 .projects__new { display: inline-flex; align-items: center; gap: var(--space-2); }
 .projects__search { display: flex; align-items: center; gap: var(--space-2); height: 44px; margin: var(--space-5) 0 var(--space-4); padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--text-muted); transition: border-color var(--dur-fast) var(--ease); animation: m-rise 320ms var(--ease-out) both; }
 .projects__search:focus-within { border-color: var(--gray-8); }
@@ -1423,7 +1438,7 @@ button.agent-card { width: 100%; padding: 9px 12px; gap: 10px; color: inherit; f
 .project { max-width: var(--page-max); padding-top: var(--space-6); }
 .project__head { display: flex; align-items: center; gap: var(--space-2); }
 .project__icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-md); background: var(--surface-hover); color: var(--text-muted); flex: none; }
-.project__name { flex: 1; min-width: 0; font: inherit; font-family: var(--font-ui); font-size: 28px; color: var(--text); background: none; border: 1px solid transparent; border-radius: var(--radius-md); padding: 2px 6px; }
+.project__name { flex: 1; min-width: 0; font: inherit; font-family: var(--font-display); font-size: var(--text-2xl); font-weight: 600; letter-spacing: -0.02em; color: var(--text); background: none; border: 1px solid transparent; border-radius: var(--radius-md); padding: 2px 6px; }
 .project__name:hover { border-color: var(--border-subtle); }
 .project__name:focus { outline: none; border-color: var(--border); background: var(--surface-raised); }
 .project__star { display: grid; place-items: center; width: 32px; height: 32px; border: none; border-radius: var(--radius-md); background: none; color: var(--text-muted); font-size: 18px; cursor: pointer; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-base) var(--ease-out); }
@@ -1836,7 +1851,7 @@ a.preview-path { color: var(--accent-text); }
 .handoff-share__note { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0 0; font-size: var(--text-xs); color: var(--text-muted); }
 .handoff__head { display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--border-subtle); }
 .handoff__titlerow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.handoff__title { margin: 0; font-size: 20px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.handoff__title { margin: 0; font-family: var(--font-display); font-size: 20px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
 .handoff__meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--text-sm); color: var(--text-muted); }
 .handoff__actions { margin-top: 6px; }
 .handoff__add { color: var(--success); font-family: var(--font-mono); }

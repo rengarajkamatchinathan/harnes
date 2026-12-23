@@ -58,12 +58,15 @@ body {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* Primary: the Expressive look's violet gradient with a soft glow. */
 .g-btn--primary {
-  background: var(--accent);
-  color: var(--accent-fg);
+  background: var(--primary-gradient);
+  color: var(--primary-fg);
+  box-shadow: 0 0 0 1px oklch(0.6 0.2 293 / 0.35), 0 4px 16px var(--glow);
 }
 .g-btn--primary:hover:not(:disabled) {
-  background: var(--accent-11);
+  filter: brightness(1.08);
+  box-shadow: 0 0 0 1px oklch(0.6 0.2 293 / 0.5), 0 6px 22px var(--glow);
 }
 .g-btn--secondary {
   background: var(--surface-raised);
@@ -425,11 +428,17 @@ body {
   padding: var(--space-8) var(--space-4);
   text-align: center;
 }
+/* Expressive look: the icon sits in a soft violet halo. */
 .g-empty__icon {
   display: grid;
   place-items: center;
+  width: 44px;
+  height: 44px;
   margin-bottom: var(--space-2);
-  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: radial-gradient(closest-side, var(--glow), transparent), var(--surface);
+  color: var(--accent-text);
 }
 .g-empty__title {
   font-size: var(--text-sm);
@@ -601,7 +610,10 @@ body {
 }
 .g-dialog__title {
   margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
   font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.015em;
 }
 .g-dialog__hint {
   margin-top: var(--space-3);

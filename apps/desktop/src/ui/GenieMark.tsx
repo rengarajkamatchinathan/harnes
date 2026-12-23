@@ -1,8 +1,11 @@
-// Genie brand mark ("Chevron Trine"): three terracotta code chevrons pinwheeling around one
+// Genie brand mark ("Chevron Trine"): three code chevrons, stroked with the violet -> cyan
+// brand gradient (--brand-from / --brand-to), pinwheeling around one
 // centre. Its three-fold symmetry means a 120° turn reads as a full turn. `idle` pulses softly,
 // `thinking` tick-rotates in 8 steps like a terminal spinner, `still` holds. Strokes thicken below
-// 28 px so the chevrons stay legible. Colour comes from --genie-accent (app.css).
+// 28 px so the chevrons stay legible.
 // Source SVGs and the app-icon masters live in apps/desktop/brand/.
+
+import { useId } from "react";
 
 export type GenieMarkState = "idle" | "thinking" | "still";
 
@@ -16,6 +19,7 @@ const VIEWBOX = "32 32 56 56";
 
 export function GenieMark({ size = 20, state = "idle", label }: { size?: number; state?: GenieMarkState; label?: string }) {
   const stroke = size < SMALL_PX ? 13 : 10;
+  const grad = `genie-mark-${useId().replace(/:/g, "")}`;
   return (
     <svg
       className={`genie-mark genie-mark--${state}`}
@@ -26,6 +30,12 @@ export function GenieMark({ size = 20, state = "idle", label }: { size?: number;
       aria-label={label}
       aria-hidden={label ? undefined : true}
     >
+      <defs>
+        <linearGradient id={grad} gradientUnits="userSpaceOnUse" x1="32" y1="32" x2="88" y2="88">
+          <stop offset="0" style={{ stopColor: "var(--brand-from)" }} />
+          <stop offset="1" style={{ stopColor: "var(--brand-to)" }} />
+        </linearGradient>
+      </defs>
       <g className="genie-mark__trine">
         {ANGLES.map((a) => (
           <path
@@ -36,6 +46,7 @@ export function GenieMark({ size = 20, state = "idle", label }: { size?: number;
             strokeWidth={stroke}
             strokeLinecap="round"
             strokeLinejoin="round"
+            style={{ stroke: `url(#${grad})` }}
           />
         ))}
       </g>

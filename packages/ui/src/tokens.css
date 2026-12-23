@@ -1,9 +1,9 @@
 /*
  * Genie design tokens (spec 05 §6, D19, t29).
  *
- * Seed colours → 12-step OKLCH scales → semantic variables. Neutral greys are
- * chroma-free, with lightness steps tuned to the Claude Desktop reference (C1: pattern, not palette); the accent is the SA-20 placeholder teal oklch(0.62 0.13 195)
- * (step 9) until brand input arrives. It must not resemble Anthropic's palette (C1).
+ * Seed colours → 12-step OKLCH scales → semantic variables. Neutral greys carry a
+ * faint violet tint (chroma ≤ 0.018), with lightness steps tuned to the Claude Desktop reference (C1: pattern, not palette); the accent is the Expressive look's violet oklch(0.59 0.22 292)
+ * (step 9), paired with a violet -> cyan brand gradient. It must not resemble Anthropic's palette (C1).
  *
  * The theme is chosen by `data-theme="light" | "dark"` on <html>; `applyTheme()` sets it
  * from the system preference or the Appearance setting.
@@ -13,8 +13,9 @@
   /* Type */
   /* The platform's own UI face (SF Pro on macOS, Segoe UI Variable on Windows): crisp at small
      sizes and native-feeling. Poppins stays available as a chat font in Appearance. */
-  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+  --font-ui: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
   --font-poppins: "Poppins", var(--font-ui);
+  --font-display: "Space Grotesk Variable", "Space Grotesk", var(--font-ui);
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, "JetBrains Mono Variable", "JetBrains Mono", Consolas, monospace;
   --text-xs: 12px;
   --text-sm: 13px;
@@ -86,31 +87,31 @@
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --gray-1: oklch(0.995 0 0);
-  --gray-2: oklch(0.982 0 0);
-  --gray-3: oklch(0.965 0 0);
-  --gray-4: oklch(0.945 0 0);
-  --gray-5: oklch(0.925 0 0);
-  --gray-6: oklch(0.900 0 0);
-  --gray-7: oklch(0.860 0 0);
-  --gray-8: oklch(0.790 0 0);
-  --gray-9: oklch(0.650 0 0);
-  --gray-10: oklch(0.580 0 0);
-  --gray-11: oklch(0.460 0 0);
-  --gray-12: oklch(0.320 0 0); /* main text in light theme: dark grey, not near-black */
+  --gray-1: oklch(0.995 0.002 290);
+  --gray-2: oklch(0.982 0.004 290);
+  --gray-3: oklch(0.966 0.006 290);
+  --gray-4: oklch(0.946 0.008 290);
+  --gray-5: oklch(0.926 0.010 290);
+  --gray-6: oklch(0.900 0.011 290);
+  --gray-7: oklch(0.860 0.012 290);
+  --gray-8: oklch(0.790 0.012 290);
+  --gray-9: oklch(0.650 0.012 290);
+  --gray-10: oklch(0.575 0.012 290);
+  --gray-11: oklch(0.455 0.014 290);
+  --gray-12: oklch(0.240 0.018 290); /* main text in light theme: near-black with a violet tint */
 
-  --accent-1: oklch(0.990 0.008 195);
-  --accent-2: oklch(0.975 0.018 195);
-  --accent-3: oklch(0.950 0.035 195);
-  --accent-4: oklch(0.920 0.050 195);
-  --accent-5: oklch(0.885 0.065 195);
-  --accent-6: oklch(0.840 0.080 195);
-  --accent-7: oklch(0.780 0.095 195);
-  --accent-8: oklch(0.710 0.115 195);
-  --accent-9: oklch(0.620 0.130 195);
-  --accent-10: oklch(0.520 0.110 195);
-  --accent-11: oklch(0.450 0.090 195);
-  --accent-12: oklch(0.270 0.050 195);
+  --accent-1: oklch(0.992 0.008 292);
+  --accent-2: oklch(0.978 0.018 292);
+  --accent-3: oklch(0.955 0.035 292);
+  --accent-4: oklch(0.925 0.055 292);
+  --accent-5: oklch(0.890 0.075 292);
+  --accent-6: oklch(0.845 0.095 292);
+  --accent-7: oklch(0.785 0.125 292);
+  --accent-8: oklch(0.700 0.165 292);
+  --accent-9: oklch(0.590 0.220 292);
+  --accent-10: oklch(0.520 0.230 292);
+  --accent-11: oklch(0.460 0.200 292);
+  --accent-12: oklch(0.290 0.110 292);
 
   --bg: var(--gray-1);
   --bg-subtle: var(--gray-2);
@@ -145,36 +146,43 @@
   --shadow-pop: 0 0 0 1px oklch(0 0 0 / 0.04), 0 4px 12px oklch(0 0 0 / 0.08), 0 16px 40px oklch(0 0 0 / 0.08);
   --shadow-composer: 0 1px 2px oklch(0 0 0 / 0.04), 0 4px 20px oklch(0 0 0 / 0.05);
   --overlay: oklch(0.2 0 0 / 0.35);
+  /* Expressive look: brand gradient (violet -> cyan), primary gradient, glow and dot grid. */
+  --brand-from: oklch(0.541 0.247 293);
+  --brand-to: oklch(0.715 0.126 215);
+  --primary-gradient: linear-gradient(135deg, oklch(0.541 0.247 293), oklch(0.511 0.230 277));
+  --primary-fg: oklch(1 0 0);
+  --glow: oklch(0.541 0.247 293 / 0.16);
+  --dot: oklch(0.2 0.02 290 / 0.08);
 }
 
 /* ---------- Dark ---------- */
 [data-theme="dark"] {
   color-scheme: dark;
-  --gray-1: oklch(0.209 0 0);
-  --gray-2: oklch(0.231 0 0);
-  --gray-3: oklch(0.260 0 0);
-  --gray-4: oklch(0.285 0 0);
-  --gray-5: oklch(0.309 0 0);
-  --gray-6: oklch(0.349 0 0);
-  --gray-7: oklch(0.390 0 0);
-  --gray-8: oklch(0.450 0 0);
-  --gray-9: oklch(0.560 0 0);
-  --gray-10: oklch(0.660 0 0);
-  --gray-11: oklch(0.780 0 0);
-  --gray-12: oklch(0.940 0 0);
+  --gray-1: oklch(0.150 0.010 290);
+  --gray-2: oklch(0.172 0.011 290);
+  --gray-3: oklch(0.200 0.012 290);
+  --gray-4: oklch(0.222 0.013 290);
+  --gray-5: oklch(0.248 0.014 290);
+  --gray-6: oklch(0.285 0.015 290);
+  --gray-7: oklch(0.330 0.016 290);
+  --gray-8: oklch(0.400 0.016 290);
+  --gray-9: oklch(0.520 0.016 290);
+  --gray-10: oklch(0.640 0.015 290);
+  --gray-11: oklch(0.770 0.012 290);
+  --gray-12: oklch(0.960 0.006 290);
 
-  --accent-1: oklch(0.180 0.020 195);
-  --accent-2: oklch(0.210 0.030 195);
-  --accent-3: oklch(0.260 0.045 195);
-  --accent-4: oklch(0.300 0.060 195);
-  --accent-5: oklch(0.350 0.070 195);
-  --accent-6: oklch(0.410 0.080 195);
-  --accent-7: oklch(0.480 0.095 195);
-  --accent-8: oklch(0.560 0.115 195);
-  --accent-9: oklch(0.620 0.130 195);
-  --accent-10: oklch(0.680 0.125 195);
-  --accent-11: oklch(0.800 0.100 195);
-  --accent-12: oklch(0.930 0.040 195);
+  --accent-1: oklch(0.170 0.030 292);
+  --accent-2: oklch(0.200 0.045 292);
+  --accent-3: oklch(0.245 0.070 292);
+  --accent-4: oklch(0.285 0.095 292);
+  --accent-5: oklch(0.330 0.120 292);
+  --accent-6: oklch(0.390 0.140 292);
+  --accent-7: oklch(0.460 0.165 292);
+  --accent-8: oklch(0.540 0.190 292);
+  --accent-9: oklch(0.600 0.210 292);
+  --accent-10: oklch(0.700 0.160 292);
+  --accent-11: oklch(0.810 0.110 292);
+  --accent-12: oklch(0.940 0.040 292);
 
   --bg: var(--gray-1);
   --bg-subtle: var(--gray-2);
@@ -182,15 +190,15 @@
   --surface-raised: var(--gray-4);
   --surface-hover: var(--gray-5);
   --surface-active: var(--gray-6);
-  --border: oklch(0.335 0 0);
-  --border-subtle: oklch(0.290 0 0);
+  --border: oklch(0.300 0.016 290);
+  --border-subtle: oklch(0.250 0.014 290);
   --sidebar-bg: var(--gray-2);
   --bubble: var(--gray-3);
   --text: var(--gray-12);
-  --text-muted: oklch(0.760 0 0);
-  --text-faint: oklch(0.600 0 0);
+  --text-muted: oklch(0.760 0.012 290);
+  --text-faint: oklch(0.620 0.014 290);
   --accent: var(--accent-10);
-  --accent-fg: oklch(0.170 0.020 195);
+  --accent-fg: oklch(0.170 0.030 292);
   --accent-subtle: var(--accent-3);
   --accent-text: var(--accent-11);
   --focus-ring: var(--accent-9);
@@ -204,9 +212,16 @@
   --info-subtle: oklch(0.270 0.050 250);
   --diff-add: oklch(0.300 0.060 150);
   --diff-del: oklch(0.300 0.060 27);
-  --code-bg: oklch(0.245 0 0);
+  --code-bg: oklch(0.185 0.012 290);
   --shadow: 0 1px 2px oklch(0 0 0 / 0.4), 0 6px 20px oklch(0 0 0 / 0.35);
   --shadow-pop: 0 0 0 1px oklch(1 0 0 / 0.04), 0 4px 12px oklch(0 0 0 / 0.35), 0 16px 40px oklch(0 0 0 / 0.4);
   --shadow-composer: 0 1px 2px oklch(0 0 0 / 0.25), 0 6px 24px oklch(0 0 0 / 0.2);
   --overlay: oklch(0 0 0 / 0.5);
+  /* Expressive look: brand gradient (violet -> cyan), primary gradient, glow and dot grid. */
+  --brand-from: oklch(0.606 0.219 293);
+  --brand-to: oklch(0.715 0.126 215);
+  --primary-gradient: linear-gradient(135deg, oklch(0.560 0.230 293), oklch(0.530 0.210 277));
+  --primary-fg: oklch(1 0 0);
+  --glow: oklch(0.606 0.219 293 / 0.26);
+  --dot: oklch(1 0 0 / 0.06);
 }

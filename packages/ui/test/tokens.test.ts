@@ -40,13 +40,13 @@ describe("tokens (05 §6)", () => {
     expect(base.get("--dur-fast")).toBe("120ms");
   });
 
-  it("has 12-step grey and accent scales with the SA-20 placeholder accent", () => {
+  it("has 12-step grey and accent scales with the Expressive violet accent", () => {
     for (const vars of [light, dark])
       for (let i = 1; i <= 12; i++) {
         expect(vars.has(`--gray-${i}`)).toBe(true);
         expect(vars.has(`--accent-${i}`)).toBe(true);
       }
-    expect(light.get("--accent-9")).toBe("oklch(0.620 0.130 195)");
+    expect(light.get("--accent-9")).toBe("oklch(0.590 0.220 292)");
   });
 
   it.each([
