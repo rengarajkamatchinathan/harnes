@@ -159,6 +159,7 @@ impl Client {
                 parts: vec![InputPart::text(text)],
                 delivery: Delivery::Queue,
                 parent_id: None,
+                edit_of: None,
                 client_msg_id: msg_id.into(),
             })
             .await
@@ -284,6 +285,7 @@ async fn prompt_is_idempotent_by_client_msg_id() {
         parts: vec![InputPart::text("block")],
         delivery: Delivery::Queue,
         parent_id: None,
+        edit_of: None,
         client_msg_id: "same".into(),
     };
     let r1 = a.conn.call::<m::SessionPrompt>(p.clone()).await.unwrap();

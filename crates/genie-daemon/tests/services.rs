@@ -343,6 +343,7 @@ async fn ask_the_attached_client_cannot_render_raises_a_notification() {
             parts: vec![InputPart::text("go")],
             delivery: Delivery::Steer,
             parent_id: None,
+            edit_of: None,
             client_msg_id: "c1".into(),
         })
         .await
@@ -551,6 +552,7 @@ async fn command_list_routes_guard_and_changes() {
                 parts,
                 delivery: Delivery::Steer,
                 parent_id: None,
+                edit_of: None,
                 client_msg_id: "g".into(),
             })
             .await
@@ -570,6 +572,7 @@ async fn command_list_routes_guard_and_changes() {
             }],
             delivery: Delivery::Steer,
             parent_id: None,
+            edit_of: None,
             client_msg_id: "ok".into(),
         })
         .await

@@ -7,7 +7,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { GenieMark } from "../GenieMark";
 import { useApp } from "../context";
 import { ANCHORS, isPet, NO_MASCOT, PALETTE, PENGUIN, PENGUIN_BOX, placeProp, PROPS, type PropId } from "./mascots";
-import { BOX, canUseWebGL, CANVAS_OFFSET, CANVAS_SCALE, mountPenguin, type Penguin3D } from "./penguin3d";
+import { BOX, canUseWebGL, CANVAS_OFFSET, CANVAS_SCALE, loadPenguin3d } from "./pet3dCommon";
+import type { Penguin3D } from "./penguin3d";
 import type { RestPose } from "./restPoses";
 import { DEFAULT_LOOK, lookFor, type PetLook } from "./wardrobe";
 
@@ -388,24 +389,40 @@ function Penguin3DView({ size = 72, asleep = false, eyeShift = 0, eyes = "open",
   const reduced = typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const pose = action && action !== "sit" ? action : vibe ? "vibe" : "";
 
+  // The latest props, for the engine that mounts once three.js has loaded.
+  const latest = useRef({ size, pose, asleep, eyes, eyeShift, still: still || reduced, look, pet, rest });
+  latest.current = { size, pose, asleep, eyes, eyeShift, still: still || reduced, look, pet, rest };
+
   useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    let e: Penguin3D;
-    try {
-      e = mountPenguin(host);
-    } catch {
-      onFail();
-      return;
-    }
-    // Overlays (props) ride the hover with the penguin.
-    e.onFrame = (rigY) => {
-      const el = overlayRef.current;
-      if (el) el.style.transform = `translateY(${(-rigY * size) / BOX}px)`;
-    };
-    engine.current = e;
+    let e: Penguin3D | null = null;
+    let gone = false;
+    loadPenguin3d().then(
+      (m) => {
+        if (gone) return;
+        try {
+          e = m.mountPenguin(host);
+        } catch {
+          onFail();
+          return;
+        }
+        // Overlays (props) ride the hover with the penguin.
+        e.onFrame = (rigY) => {
+          const el = overlayRef.current;
+          if (el) el.style.transform = `translateY(${(-rigY * latest.current.size) / BOX}px)`;
+        };
+        const l = latest.current;
+        e.setSize(l.size);
+        e.setState({ action: l.pose, asleep: l.asleep, eyes: l.eyes, eyeShift: l.eyeShift, still: l.still, rest: l.rest });
+        e.setLook(l.look, l.pet);
+        engine.current = e;
+      },
+      () => !gone && onFail(),
+    );
     return () => {
-      e.dispose();
+      gone = true;
+      e?.dispose();
       engine.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

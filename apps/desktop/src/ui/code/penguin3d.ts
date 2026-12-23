@@ -14,6 +14,9 @@ import { petById } from "./mascots";
 import { beakGeometry, bodyGeometry, featherBump, flipperGeometry, footGeometry, NECK, shadowMesh, surfaceAt, tailGeometry } from "./penguinBody";
 import { REST_POSES, type RestPose } from "./restPoses";
 import { DEFAULT_LOOK, sameLook, type PetLook } from "./wardrobe";
+import { BOX, CANVAS_OFFSET, CANVAS_SCALE, type Framing } from "./pet3dCommon";
+
+export { BOX, CANVAS_OFFSET, CANVAS_SCALE, canUseWebGL, type Framing } from "./pet3dCommon";
 
 export interface Penguin3DState {
   action?: string;
@@ -27,19 +30,12 @@ export interface Penguin3DState {
   rest?: RestPose;
 }
 
-/** The sprite box is BOX world units wide; the canvas shows CANVAS_SCALE times that. */
-export const BOX = 3;
-export const CANVAS_SCALE = 1.5;
-/** Where the canvas sits over the sprite box, as fractions of the box size. */
-export const CANVAS_OFFSET = { left: -0.25, top: -0.3 };
 /** World y of the top of the sprite box (the board's underside sits near its bottom). */
 const BOX_TOP = 2.64;
 /** Without a board the pet stands on the ground (the sprite box's bottom edge, where a dozing
  *  board settles): the rig drops by this much so its feet land there instead of on a deck. */
 const GROUND_DROP = -0.42;
 
-/** What the camera frames: the whole pet in its sprite box, or a close-up for wardrobe thumbnails. */
-export type Framing = "full" | "hat" | "glasses" | "neck" | "ears" | "board";
 /** Close-ups: centre height, height shown, and how far above the camera looks down (radians). */
 const CLOSE_UPS: Record<Exclude<Framing, "full">, { y: number; h: number; tilt: number }> = {
   hat: { y: 1.82, h: 1.35, tilt: 0.12 },
@@ -1088,20 +1084,4 @@ export function mountPenguin(host: HTMLElement): Penguin3D {
     canvas.remove();
     throw err;
   }
-}
-
-let glOk: boolean | null = null;
-/** Whether this page can draw WebGL (false under jsdom and on blocked GPUs). */
-export function canUseWebGL(): boolean {
-  if (glOk != null) return glOk;
-  try {
-    if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) return (glOk = false);
-    const c = document.createElement("canvas");
-    const ctx = c.getContext("webgl2") ?? c.getContext("webgl");
-    glOk = !!ctx;
-    (ctx as WebGLRenderingContext | null)?.getExtension("WEBGL_lose_context")?.loseContext();
-  } catch {
-    glOk = false;
-  }
-  return glOk;
 }

@@ -234,7 +234,8 @@ fn host_open_path(path: String) -> Result<(), String> {
 }
 
 /// Raw `git log` / `git status` of a project folder for the Code project page's git graph.
-/// Read-only git commands on an existing absolute path; no shell, no user-supplied arguments.
+/// Read-only git commands on an existing absolute path; no shell. The one user-chosen argument,
+/// `branch`, must name an existing local or remote branch (checked against `for-each-ref`).
 #[derive(serde::Serialize)]
 struct GitGraph {
     /// One record per commit, `\x1e`-terminated, fields `\x1f`-separated:
@@ -244,10 +245,14 @@ struct GitGraph {
     status: String,
     /// Current branch (`HEAD` when detached).
     branch: String,
+    /// Local branches, most recently committed first, for the branch picker.
+    branches: Vec<String>,
+    /// Remote-tracking branches (`origin/main`, …), without `origin/HEAD`.
+    remotes: Vec<String>,
 }
 
 #[tauri::command]
-async fn host_git_graph(path: String, limit: Option<u32>) -> Result<GitGraph, String> {
+async fn host_git_graph(path: String, limit: Option<u32>, branch: Option<String>) -> Result<GitGraph, String> {
     let p = std::path::PathBuf::from(&path);
     if !p.is_absolute() || !p.is_dir() {
         return Err("not an existing absolute folder".into());
@@ -268,15 +273,35 @@ async fn host_git_graph(path: String, limit: Option<u32>) -> Result<GitGraph, St
             }
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
         };
-        let log = git(&[
-            "log",
-            "--all",
-            "--date-order",
-            "-n",
-            &limit,
-            // Body last, so readers of the older 6-field records still parse these.
-            "--format=%H%x1f%P%x1f%an%x1f%aI%x1f%D%x1f%s%x1f%b%x1e",
-        ])?;
+        let refs = git(&[
+            "for-each-ref",
+            "--sort=-committerdate",
+            "--format=%(refname)",
+            "refs/heads",
+            "refs/remotes",
+        ])
+        .unwrap_or_default();
+        let mut branches = Vec::new();
+        let mut remotes = Vec::new();
+        for r in refs.lines().map(str::trim) {
+            if let Some(b) = r.strip_prefix("refs/heads/") {
+                branches.push(b.to_string());
+            } else if let Some(b) = r.strip_prefix("refs/remotes/") {
+                // `origin/HEAD` is an alias of the default branch, not a branch.
+                if !b.ends_with("/HEAD") {
+                    remotes.push(b.to_string());
+                }
+            }
+        }
+        // One branch's history, or every branch's. Only a listed name is passed to git, after
+        // `--end-of-options`, so it can't be read as an option.
+        let rev = branch.filter(|b| branches.iter().chain(&remotes).any(|x| x == b));
+        let mut args = vec!["log", "--date-order", "-n", &limit, "--format=%H%x1f%P%x1f%an%x1f%aI%x1f%D%x1f%s%x1f%b%x1e"];
+        match rev.as_deref() {
+            Some(b) => args.extend(["--end-of-options", b]),
+            None => args.push("--all"),
+        }
+        let log = git(&args)?;
         let status = git(&["status", "--porcelain"]).unwrap_or_default();
         let branch = git(&["rev-parse", "--abbrev-ref", "HEAD"])
             .unwrap_or_default()
@@ -286,6 +311,8 @@ async fn host_git_graph(path: String, limit: Option<u32>) -> Result<GitGraph, St
             log,
             status,
             branch,
+            branches,
+            remotes,
         })
     })
     .await

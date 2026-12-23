@@ -5,6 +5,12 @@ import {
   ArrowLeft,
   Undo2,
   Redo2,
+  Cloud,
+  Gem,
+  Cpu,
+  FlaskConical,
+  Asterisk,
+  Bot,
   ArrowRight,
   MousePointer2,
   Minimize2,
@@ -98,6 +104,7 @@ import {
   Ban,
   type LucideIcon,
 } from "lucide-react";
+import { AzureMark, ClaudeMark, GeminiMark, ModelDefaultMark } from "./brandIcons";
 
 const ICONS = {
   plus: Plus,
@@ -125,6 +132,13 @@ const ICONS = {
   trash: Trash2,
   edit: Pencil,
   refresh: RefreshCw,
+  undo: Undo2,
+  cloud: Cloud,
+  gem: Gem,
+  cpu: Cpu,
+  flask: FlaskConical,
+  asterisk: Asterisk,
+  bot: Bot,
   lock: Lock,
   globe: Globe,
   pointer: MousePointer2,
@@ -169,7 +183,6 @@ const ICONS = {
   artifacts: SquareStack,
   customize: SlidersHorizontal,
   clock: Clock,
-  undo: Undo2,
   redo: Redo2,
   palette: Palette,
   shield: Shield,
@@ -200,6 +213,11 @@ const ICONS = {
   disc: Disc3,
   headphones: Headphones,
   ban: Ban,
+  // Model providers in the model picker.
+  modelClaude: ClaudeMark,
+  modelGemini: GeminiMark,
+  modelAzure: AzureMark,
+  modelDefault: ModelDefaultMark,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

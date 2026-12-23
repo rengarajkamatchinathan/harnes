@@ -728,14 +728,20 @@ impl Tool for SkillSaveTool {
             .join(&name)
             .display()
             .to_string();
-        let mut text = format!("Install skill `{name}` to {dest}
+        let mut text = format!(
+            "Install skill `{name}` to {dest}
 
-{}", i.skill_md);
+{}",
+            i.skill_md
+        );
         for f in &i.files {
-            text.push_str(&format!("
+            text.push_str(&format!(
+                "
 
 --- {} ---
-{}", f.path, f.content));
+{}",
+                f.path, f.content
+            ));
         }
         ctx.authorize(PermissionRequest {
             resource: Some(name),

@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use genie_client::framing::{self, BoxStream, FrameError};
 use genie_core::bus::SubItem;
-use genie_core::session::AttachGuard;
+use genie_core::session::{AttachGuard, BranchFrom};
 use genie_core::{Engine, SessionHandle, TaskScope};
 use genie_protocol::api::session::{self as sp, PromptResult};
 use genie_protocol::ask::{Ask, AskAnswer, ResolvedBy};
@@ -1329,6 +1329,22 @@ fn create_with_setup(
     Some(None)
 }
 
+/// The model id clients send to mean "the configured default".
+const DEFAULT_MODEL: &str = "default";
+
+/// The `model` setting for a session in `workspace` (user, project and local layers).
+fn configured_model(state: &Arc<DaemonState>, workspace: Option<&str>) -> Option<String> {
+    let hub = state.services()?.hub.as_ref()?;
+    let root = workspace
+        .filter(|w| !w.trim().is_empty())
+        .map(|w| std::path::PathBuf::from(crate::services::canonical(w)));
+    hub.value(root.as_deref(), "model")?
+        .as_str()
+        .map(str::trim)
+        .filter(|m| !m.is_empty() && *m != DEFAULT_MODEL)
+        .map(str::to_string)
+}
+
 /// Create the session record. A `setup_script` in `p` must already have run (see
 /// [`create_with_setup`]); here it is only recorded.
 pub(crate) fn session_create(
@@ -1353,6 +1369,13 @@ pub(crate) fn session_create(
     let mut p = p.clone();
     if p.mode.is_none() {
         p.mode = overlay.as_ref().and_then(|o| o.default_mode);
+    }
+    // `default` (what the CLI sends without `--model`) means the `model` setting, read with
+    // the session's folder so a project's own default wins (D27).
+    if p.model.trim() == DEFAULT_MODEL
+        && let Some(m) = configured_model(state, p.workspace_path.as_deref())
+    {
+        p.model = m;
     }
     let p = &p;
     let extra = Extra {
@@ -1587,13 +1610,17 @@ fn session_prompt(
         return to_result(prev);
     }
     let h = leased_handle(state, conn, &p.session_id)?;
-    // `parent_id` (edit → sibling branch, D24) needs the store's message tree.
-    if p.parent_id.is_some() {
-        return Err(not_implemented("session.prompt with parent_id"));
+    // Edit (D24): `edit_of` / `parent_id` start a sibling branch instead of appending.
+    let branch = match (p.edit_of, p.parent_id) {
+        (Some(id), _) => Some(BranchFrom::SiblingOf(id)),
+        (None, Some(parent)) => Some(BranchFrom::Parent(Some(parent))),
+        (None, None) => None,
+    };
+    let (inbox_id, message_id) = match branch {
+        Some(from) => h.prompt_edit(p.parts, from),
+        None => h.prompt_parts(p.parts, p.delivery),
     }
-    let (inbox_id, message_id) = h
-        .prompt_parts(p.parts, p.delivery)
-        .map_err(|e| e.to_rpc())?;
+    .map_err(|e| e.to_rpc())?;
     let res = PromptResult {
         message_id,
         inbox_id,

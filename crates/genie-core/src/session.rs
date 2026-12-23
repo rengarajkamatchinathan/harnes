@@ -68,6 +68,17 @@ pub struct InboxItem {
     /// Plain text of the prompt (all text parts joined).
     pub text: String,
     pub parts: Vec<InputPart>,
+    /// Edit (D24): where to branch before admitting. `None` continues at the current leaf.
+    pub branch_from: Option<BranchFrom>,
+}
+
+/// Where an edited prompt starts its branch (D24).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BranchFrom {
+    /// After this message; `None` = at the conversation root.
+    Parent(Option<String>),
+    /// As a sibling of this (edited) message: from its parent.
+    SiblingOf(String),
 }
 
 impl InboxItem {
@@ -274,6 +285,17 @@ impl SessionHandle {
         self.push(InboxKind::User, parts, delivery)
     }
 
+    /// An edited prompt (D24): admitted on a new branch, so it and its reply replace the
+    /// edited message in the active path. Always queued: a steer would merge it into a
+    /// running turn on the old branch.
+    pub fn prompt_edit(
+        &self,
+        parts: Vec<InputPart>,
+        from: BranchFrom,
+    ) -> Result<(InboxItemId, String), CoreError> {
+        self.push_with(InboxKind::User, parts, Delivery::Queue, Some(from))
+    }
+
     /// Synthetic items share the inbox (01 §5.2).
     pub fn push_synthetic(
         &self,
@@ -297,6 +319,16 @@ impl SessionHandle {
         parts: Vec<InputPart>,
         delivery: Delivery,
     ) -> Result<(InboxItemId, String), CoreError> {
+        self.push_with(kind, parts, delivery, None)
+    }
+
+    fn push_with(
+        &self,
+        kind: InboxKind,
+        parts: Vec<InputPart>,
+        delivery: Delivery,
+        branch_from: Option<BranchFrom>,
+    ) -> Result<(InboxItemId, String), CoreError> {
         if self.sh.scope.is_cancelled() {
             return Err(CoreError::InvalidState("session is closed".into()));
         }
@@ -307,6 +339,7 @@ impl SessionHandle {
             delivery,
             text: parts_text(&parts),
             parts,
+            branch_from,
         };
         let id = item.id.clone();
         let message_id = item.message_id.clone();
@@ -428,6 +461,7 @@ impl SessionHandle {
                 delivery: Delivery::Queue,
                 text: String::new(),
                 parts: Vec::new(),
+                branch_from: None,
             };
             st.inbox.push_front(item);
             turn_id
@@ -822,6 +856,12 @@ impl TurnCtx {
         &self.scope
     }
 
+    /// The session's scope, for work that outlives this turn (the first-reply title):
+    /// cancelled when the session closes, not when the turn ends.
+    pub fn session_scope(&self) -> &TaskScope {
+        &self.sh.scope
+    }
+
     /// Call between steps (after the step's tool calls are joined). Returns the steer
     /// items to inject as user messages, in inbox order (01 §5.2).
     pub fn step_boundary(&self) -> Vec<InboxItem> {
@@ -1045,6 +1085,7 @@ impl TurnRunner for UnconfiguredRunner {
         Box::pin(async {
             Err(TurnError::Provider {
                 class: "no_provider_configured".into(),
+                detail: None,
                 fix_link: Some("genie://settings/providers".into()),
             })
         })

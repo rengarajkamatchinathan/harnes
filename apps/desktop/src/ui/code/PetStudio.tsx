@@ -10,7 +10,8 @@ import { t } from "../../i18n";
 import { useApp } from "../context";
 import { PenguinSvg, usePetLook } from "./CodeMascot";
 import { MASCOT_KEY, NO_MASCOT, petById, PETS } from "./mascots";
-import { canUseWebGL, CANVAS_OFFSET, CANVAS_SCALE, mountPenguin, type Framing, type Penguin3D } from "./penguin3d";
+import { canUseWebGL, CANVAS_OFFSET, CANVAS_SCALE, loadPenguin3d, type Framing } from "./pet3dCommon";
+import type { Penguin3D } from "./penguin3d";
 import { usePetThumb } from "./petThumbs";
 import { cleanName, DEFAULT_LOOK, itemLabel, NAME_MAX, randomLook, sameLook, WARDROBE, type PetLook, type Slot } from "./wardrobe";
 
@@ -142,23 +143,37 @@ function Stage({ pet, look, ref }: { pet: string; look: PetLook; ref: React.Ref<
   const name = app.ui.codePetNames[pet] || t(petById(pet).name);
   const [failed, setFailed] = useState(false);
 
+  // The latest look, for the engine that mounts once three.js has loaded.
+  const latest = useRef({ look, pet });
+  latest.current = { look, pet };
+
   useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    let e: Penguin3D;
-    try {
-      e = mountPenguin(host);
-    } catch {
-      setFailed(true);
-      return;
-    }
-    e.setSize(STAGE);
-    e.setState({ still: reducedMotion() });
-    engine.current = e;
+    let e: Penguin3D | null = null;
+    let gone = false;
     const tr = turn.current;
+    loadPenguin3d().then(
+      (m) => {
+        if (gone) return;
+        try {
+          e = m.mountPenguin(host);
+        } catch {
+          setFailed(true);
+          return;
+        }
+        e.setSize(STAGE);
+        e.setState({ still: reducedMotion() });
+        e.setLook(latest.current.look, latest.current.pet);
+        e.setTurn(tr.now);
+        engine.current = e;
+      },
+      () => !gone && setFailed(true),
+    );
     return () => {
+      gone = true;
       cancelAnimationFrame(tr.raf);
-      e.dispose();
+      e?.dispose();
       engine.current = null;
     };
   }, []);

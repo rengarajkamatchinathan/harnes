@@ -223,6 +223,52 @@ impl CatalogResolver {
             .cloned()
     }
 
+    /// Why `model` is missing. A provider that is set up but lists no models at all
+    /// (a local server that is not running, discovery that failed) is reported as
+    /// `provider_unavailable`, not as an unknown model.
+    fn not_found(&self, model: &str) -> ResolveError {
+        // `default` reaches the resolver only when no `model` setting was found to replace it.
+        if model == "default" {
+            return ResolveError {
+                class: "no_model_selected",
+                message:
+                    "no default model is set; pick one with --model or set `model` in settings"
+                        .into(),
+                fix_link: Some("genie://settings/models".into()),
+            };
+        }
+        if let Some((provider, _)) = model.split_once('/') {
+            let configured = self.binder.as_ref().and_then(|b| b.bind(provider));
+            let listed = self
+                .catalog
+                .read()
+                .unwrap_or_else(|p| p.into_inner())
+                .entries()
+                .any(|e| e.provider == provider);
+            if let Some(cfg) = configured
+                && !listed
+            {
+                let at = cfg
+                    .ok()
+                    .and_then(|c| c.base_url)
+                    .map(|u| format!(" at {u}"))
+                    .unwrap_or_default();
+                return ResolveError {
+                    class: "provider_unavailable",
+                    message: format!(
+                        "{provider} lists no models; is its server{at} running? Start it, or pick another model"
+                    ),
+                    fix_link: Some("genie://settings/providers".into()),
+                };
+            }
+        }
+        ResolveError {
+            class: "model_not_found",
+            message: format!("{model} is not in the model catalog"),
+            fix_link: Some("genie://settings/models".into()),
+        }
+    }
+
     fn bind(&self, e: &Entry) -> Result<ResolvedModel, ResolveError> {
         let spec = model_spec(e).ok_or_else(|| ResolveError {
             class: "invalid_request",
@@ -308,11 +354,7 @@ impl CatalogResolver {
 
 impl ModelResolver for CatalogResolver {
     fn resolve(&self, model: &str) -> Result<ResolvedModel, ResolveError> {
-        let e = self.entry(model).ok_or_else(|| ResolveError {
-            class: "model_not_found",
-            message: format!("{model} is not in the model catalog"),
-            fix_link: Some("genie://settings/models".into()),
-        })?;
+        let e = self.entry(model).ok_or_else(|| self.not_found(model))?;
         self.bind(&e)
     }
 

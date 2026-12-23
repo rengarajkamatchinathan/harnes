@@ -109,13 +109,15 @@ describe("chat helpers", () => {
     ]);
   });
 
-  it("labels chat rows with a compact last-activity time", () => {
-    const now = Date.parse("2026-11-17T12:00:00Z");
-    expect(shortAgo("2026-11-17T11:59:40Z", now)).toBe("now");
-    expect(shortAgo("2026-11-17T11:48:00Z", now)).toBe("12m");
-    expect(shortAgo("2026-11-17T09:00:00Z", now)).toBe("3h");
-    expect(shortAgo("2026-11-15T12:00:00Z", now)).toBe("2d");
-    expect(shortAgo("2026-11-01T12:00:00Z", now)).toMatch(/Nov/);
+  it("labels chat rows with the time today, Yesterday, else the date", () => {
+    // Local times, so the calendar-day comparison holds in any time zone.
+    const at = (mo: number, d: number, h = 12, mi = 0, y = 2026) => new Date(y, mo - 1, d, h, mi).toISOString();
+    const now = Date.parse(at(12, 9, 17, 30));
+    expect(shortAgo(new Date(now - 20_000).toISOString(), now)).toBe("now");
+    expect(shortAgo(at(12, 9, 9, 5), now)).toBe(new Date(Date.parse(at(12, 9, 9, 5))).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }));
+    expect(shortAgo(at(12, 8, 23, 50), now)).toBe("Yesterday");
+    expect(shortAgo(at(11, 28), now)).toBe("28 Nov");
+    expect(shortAgo(at(11, 28, 12, 0, 2025), now)).toBe("28 Nov 2025");
     expect(shortAgo("not a date", now)).toBe("");
   });
 

@@ -255,7 +255,10 @@ mod tests {
 
     #[test]
     fn form_has_one_property_per_question_in_order() {
-        let f = question_form(&[q("Which week start?", &["Mon", "Sun"], false), q("Notes?", &[], false)]);
+        let f = question_form(&[
+            q("Which week start?", &["Mon", "Sun"], false),
+            q("Notes?", &[], false),
+        ]);
         assert_eq!(f["x-order"], json!(["q1", "q2"]));
         assert_eq!(f["properties"]["q1"]["title"], "Which week start?");
         assert_eq!(f["properties"]["q1"]["enum"], json!(["Mon", "Sun"]));

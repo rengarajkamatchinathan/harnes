@@ -1,4 +1,4 @@
-﻿//! Artifacts, projects (full and retrieval mode), memory state, chat search and
+//! Artifacts, projects (full and retrieval mode), memory state, chat search and
 //! attachments end to end: real engine, store, `Executor` and Anthropic adapter; only the
 //! transport is a [`CassetteTransport`] and embeddings come from the offline
 //! [`HashEmbedder`]. No network.
@@ -515,7 +515,11 @@ async fn structured_artifacts_and_user_edits_reach_the_model() {
         .await;
     settled_ok(&ev);
     assert!(versioned(&ev).is_empty(), "invalid sheet not stored");
-    assert!(last_tool_result(&h.models.bodies()[1]).contains("\\\"a1\\\" is not a cell reference"), "{}", h.models.bodies()[1]);
+    assert!(
+        last_tool_result(&h.models.bodies()[1]).contains("\\\"a1\\\" is not a cell reference"),
+        "{}",
+        h.models.bodies()[1]
+    );
 
     let ev = h
         .say(
@@ -530,10 +534,16 @@ async fn structured_artifacts_and_user_edits_reach_the_model() {
     let id = versioned(&ev)[0].artifact_id.clone();
     let (_, v1) = h.artifacts.get(&id, 1).unwrap().unwrap();
     let canonical = v1.content.unwrap();
-    assert!(canonical.contains("        \"B1\": {\"v\":1200}\n"), "{canonical}");
+    assert!(
+        canonical.contains("        \"B1\": {\"v\":1200}\n"),
+        "{canonical}"
+    );
 
     // The user changes the rent in the app.
-    let (_, n) = h.artifacts.save_user(&id, 1, &canonical.replace("1200", "1350")).unwrap();
+    let (_, n) = h
+        .artifacts
+        .save_user(&id, 1, &canonical.replace("1200", "1350"))
+        .unwrap();
     assert_eq!(n, 2);
     let ev = h
         .say(
@@ -546,15 +556,28 @@ async fn structured_artifacts_and_user_edits_reach_the_model() {
         .await;
     settled_ok(&ev);
     let req = h.models.bodies()[0].to_string();
-    assert!(req.contains("The user edited these artifacts") && req.contains("1350"), "the note quotes the current text: {req}");
+    assert!(
+        req.contains("The user edited these artifacts") && req.contains("1350"),
+        "the note quotes the current text: {req}"
+    );
     let v = versioned(&ev);
     assert_eq!(v[0].n, 3);
     let (_, v3) = h.artifacts.get(&id, 3).unwrap().unwrap();
-    assert!(v3.content.unwrap().contains("{\"v\":1350,\"fmt\":\"currency\"}"));
+    assert!(
+        v3.content
+            .unwrap()
+            .contains("{\"v\":1350,\"fmt\":\"currency\"}")
+    );
 
     // Told once: the next turn adds no new note (the earlier one stays in the history).
     settled_ok(&h.say(vec![text("ok")], "thanks").await);
-    assert_eq!(h.models.bodies()[0].to_string().matches("The user edited these artifacts").count(), 1);
+    assert_eq!(
+        h.models.bodies()[0]
+            .to_string()
+            .matches("The user edited these artifacts")
+            .count(),
+        1
+    );
 }
 
 // ------------------------------------------------------------------ projects
@@ -788,12 +811,22 @@ async fn memory_index_shows_titles_and_memory_get_counts_a_use() {
     settled_ok(&ev);
     let bodies = h.models.bodies();
     let sys = bodies[0]["system"].to_string();
-    assert!(sys.contains(&format!("Prefers Rust (id: {}, more)", long.id)), "{sys}");
+    assert!(
+        sys.contains(&format!("Prefers Rust (id: {}, more)", long.id)),
+        "{sys}"
+    );
     assert!(sys.contains(&format!("Likes tea (id: {})", short.id)));
     assert!(sys.contains("memory_get"));
-    assert!(!sys.contains("runs it in production"), "detail stays out of the index");
+    assert!(
+        !sys.contains("runs it in production"),
+        "detail stays out of the index"
+    );
     assert!(tool_names(&bodies[0]).contains(&"memory_get".to_string()));
-    assert!(bodies[1]["messages"].to_string().contains("runs it in production"));
+    assert!(
+        bodies[1]["messages"]
+            .to_string()
+            .contains("runs it in production")
+    );
     let m = h
         .store
         .read(|c| genie_store::memory::get(c, &long.id))
@@ -822,7 +855,11 @@ async fn memory_save_refuses_a_near_duplicate() {
     let ev = h
         .say(
             vec![
-                tool("toolu_s", "memory_save", json!({"text": "prefers metric units."})),
+                tool(
+                    "toolu_s",
+                    "memory_save",
+                    json!({"text": "prefers metric units."}),
+                ),
                 text("ok"),
             ],
             "remember metric",
@@ -830,7 +867,10 @@ async fn memory_save_refuses_a_near_duplicate() {
         .await;
     settled_ok(&ev);
     let result = h.models.bodies()[1]["messages"].to_string();
-    assert!(result.contains(&existing.id) && result.contains("memory_update"), "{result}");
+    assert!(
+        result.contains(&existing.id) && result.contains("memory_update"),
+        "{result}"
+    );
     assert_eq!(h.store.read(genie_store::memory::all).unwrap().len(), 1);
 }
 

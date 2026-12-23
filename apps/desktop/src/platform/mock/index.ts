@@ -349,6 +349,7 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
   /** Fake uncommitted changes per Code session (path → unified diff), for git.status / git.diff. */
   const dirty = new Map<string, Map<string, { change: "added" | "modified"; diff: string }>>();
   const dirtyOf = (id: string) => dirty.get(id) ?? dirty.set(id, new Map()).get(id)!;
+  const restoredMock = new Map<string, Map<string, { change: "added" | "modified"; diff: string }>>();
 
   const emit = (m: HostMessage) => listener?.(m);
   const notify = (method: string, params: unknown) => emit({ kind: "batch", messages: [{ method, params }] });
@@ -844,7 +845,10 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
       const builtin = typed ? MOCK_BUILTINS.find((b) => b.name === typed || b.aliases?.includes(typed)) : undefined;
       if (builtin && builtin.route === "client") throw err("command_not_prompt", `/${builtin.name} is a client command; run it in the client`, -32014);
       const text = parts.map((x) => (x.type === "text" ? x.text : x.type === "command" ? `/${x.name} ${x.args}`.trim() : "")).join("");
-      s.messages.push({ id, role: "user", parts: [{ type: "text", id: uid("prt"), text }], created_at: now(), parent_id: p.parent_id ?? s.leaf ?? null });
+      // Edit (D24): branch from the edited message's parent, like the engine.
+      const edited = p.edit_of ? s.messages.find((m) => m.id === p.edit_of) : undefined;
+      const parent = edited ? (edited.parent_id ?? null) : (p.parent_id ?? s.leaf ?? null);
+      s.messages.push({ id, role: "user", parts: [{ type: "text", id: uid("prt"), text }], created_at: now(), parent_id: parent });
       s.leaf = id;
       publish(s, { type: "message.admitted", message_id: id, delivery: p.delivery, parts, role: "user", source: "user", parent_id: p.parent_id ?? null });
       if (!s.running) runTurn(s, text, id);
@@ -918,6 +922,23 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
       return { branch: "main", files: [...dirtyOf(p.session_id).entries()].map(([path, f]) => ({ path, change: f.change })) };
     },
     "git.diff": (p) => ({ text: [...dirtyOf(p.session_id).entries()].filter(([path]) => !p.path || path === p.path).map(([, f]) => f.diff).join("") }),
+    // Checkpoints (D49), simplified: a file restore puts back the session's uncommitted
+    // changes; undo brings them back.
+    "checkpoint.list": (p) => ({ checkpoints: dirtyOf(p.session_id).size ? [{ message_id: "msg_mock", files_changed: dirtyOf(p.session_id).size }] : [] }),
+    "checkpoint.preview": (p) => ({ files: [...dirtyOf(p.session_id).entries()].map(([path, f]) => ({ path, change: f.change })), external_changes: [], skipped: [] }),
+    "checkpoint.rewind": (p) => {
+      const files = dirtyOf(p.session_id);
+      restoredMock.set(String(p.session_id), new Map(files));
+      files.clear();
+      return {};
+    },
+    "checkpoint.undo": (p) => {
+      const kept = restoredMock.get(String(p.session_id));
+      if (!kept) throw err("not_found", "nothing to undo");
+      for (const [k, v] of kept) dirtyOf(p.session_id).set(k, v);
+      restoredMock.delete(String(p.session_id));
+      return {};
+    },
     "git.commit": (p) => {
       const files = dirtyOf(p.session_id);
       if (!files.size) throw err("nothing_to_commit", "nothing to commit");
@@ -1421,7 +1442,7 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
     async saveFile(name) {
       return `~/Downloads/${name}`;
     },
-    async gitGraph() {
+    async gitGraph(_path, _limit, branch) {
       // A small history with a feature branch merged back, for the browser preview.
       const h = (n: number) => n.toString(16).padStart(40, "a");
       const at = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString();
@@ -1439,9 +1460,14 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
           c(3, [2], "Sam Rivera", 6, "tag: v1.0", "First release"),
           c(2, [1], "Alex Kim", 9, "", "Add README"),
           c(1, [], "Sam Rivera", 12, "", "Initial commit"),
-        ].join(""),
+        ]
+          // One branch: only commits reachable from its tip (feature/login stops before main's).
+          .filter((_, i, all) => branch !== "feature/login" || !all[i].includes("Merge branch") && !all[i].includes("Fix header") && !all[i].includes("Release 1.1"))
+          .join(""),
         status: " M src/App.tsx\n?? src/new.ts\n",
         branch: "main",
+        branches: ["main", "feature/login"],
+        remotes: ["origin/main"],
       };
     },
     async pickFolder() {

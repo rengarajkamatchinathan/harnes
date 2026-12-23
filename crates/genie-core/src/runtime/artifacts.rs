@@ -36,7 +36,9 @@ lucide-react, Recharts, d3, lodash, papaparse, mathjs, three.js, Mermaid, KaTeX"
 
 /// Artifact types: ticket 39's six, plus the structured `slides` and `sheet`
 /// (see [`super::artifact_formats`]).
-pub const TYPES: &[&str] = &["document", "code", "svg", "mermaid", "html", "react", "slides", "sheet"];
+pub const TYPES: &[&str] = &[
+    "document", "code", "svg", "mermaid", "html", "react", "slides", "sheet",
+];
 
 /// Types the user can create and edit in the app (Docs, Slides, Sheets).
 pub const USER_EDITABLE: &[&str] = &["document", "slides", "sheet"];
@@ -552,7 +554,11 @@ impl ArtifactHub {
         };
         match self.for_session(session) {
             Backend::Store(st) => {
-                if st.read(|c| genie_store::sessions::get(c, session)).map_err(sd)?.is_none() {
+                if st
+                    .read(|c| genie_store::sessions::get(c, session))
+                    .map_err(sd)?
+                    .is_none()
+                {
                     return Err(SaveError::NotFound);
                 }
                 let a = genie_store::artifacts::Artifact {
@@ -562,8 +568,11 @@ impl ArtifactHub {
                     title: Some(meta.title.clone()),
                     created: meta.created,
                 };
-                st.write(|tx| genie_store::artifacts::insert(tx, &a)).map_err(sd)?;
-                let v = st.save_user_artifact_version(&meta.id, 0, &text).map_err(save_err)?;
+                st.write(|tx| genie_store::artifacts::insert(tx, &a))
+                    .map_err(sd)?;
+                let v = st
+                    .save_user_artifact_version(&meta.id, 0, &text)
+                    .map_err(save_err)?;
                 Ok((meta, u32::try_from(v.n).unwrap_or(0)))
             }
             Backend::Memory(mem) => {
@@ -571,7 +580,17 @@ impl ArtifactHub {
                 let mut g = mem.lock().unwrap_or_else(|e| e.into_inner());
                 g.items.insert(
                     meta.id.clone(),
-                    (meta.clone(), vec![Version { n: 1, message_id: leaf, content: Some(text), blob_id: None, user: true, created: now_ms() }]),
+                    (
+                        meta.clone(),
+                        vec![Version {
+                            n: 1,
+                            message_id: leaf,
+                            content: Some(text),
+                            blob_id: None,
+                            user: true,
+                            created: now_ms(),
+                        }],
+                    ),
                 );
                 Ok((meta, 1))
             }
@@ -581,21 +600,41 @@ impl ArtifactHub {
     /// `artifact.save`: the user's edit on top of version `base_n`. Autosaves merge into
     /// the user's own newest version. Refused while a model turn is writing this artifact,
     /// or when `base_n` is not the newest version.
-    pub fn save_user(&self, id: &str, base_n: u32, content: &str) -> Result<(ArtifactMeta, u32), SaveError> {
+    pub fn save_user(
+        &self,
+        id: &str,
+        base_n: u32,
+        content: &str,
+    ) -> Result<(ArtifactMeta, u32), SaveError> {
         let meta = self.stored_meta(id)?.ok_or(SaveError::NotFound)?;
         if !USER_EDITABLE.contains(&meta.ty.as_str()) {
-            return Err(SaveError::Invalid(format!("`{}` artifacts can't be edited in the app", meta.ty)));
+            return Err(SaveError::Invalid(format!(
+                "`{}` artifacts can't be edited in the app",
+                meta.ty
+            )));
         }
-        if self.lock_staged().values().flatten().any(|s| s.meta.id == id) {
-            return Err(SaveError::Conflict("Genie is editing this artifact right now".into()));
+        if self
+            .lock_staged()
+            .values()
+            .flatten()
+            .any(|s| s.meta.id == id)
+        {
+            return Err(SaveError::Conflict(
+                "Genie is editing this artifact right now".into(),
+            ));
         }
         if content.len() > MAX_CONTENT {
-            return Err(SaveError::Invalid(format!("artifacts are limited to {MAX_CONTENT} bytes")));
+            return Err(SaveError::Invalid(format!(
+                "artifacts are limited to {MAX_CONTENT} bytes"
+            )));
         }
-        let text = super::artifact_formats::validate(&meta.ty, content).map_err(SaveError::Invalid)?;
+        let text =
+            super::artifact_formats::validate(&meta.ty, content).map_err(SaveError::Invalid)?;
         let n = match self.for_session(&meta.session_id) {
             Backend::Store(st) => {
-                let v = st.save_user_artifact_version(id, i64::from(base_n), &text).map_err(save_err)?;
+                let v = st
+                    .save_user_artifact_version(id, i64::from(base_n), &text)
+                    .map_err(save_err)?;
                 u32::try_from(v.n).unwrap_or(0)
             }
             Backend::Memory(mem) => {
@@ -604,7 +643,9 @@ impl ArtifactHub {
                 let (_, versions) = g.items.get_mut(id).ok_or(SaveError::NotFound)?;
                 let newest = versions.iter().map(|v| v.n).max().unwrap_or(0);
                 if newest != base_n {
-                    return Err(SaveError::Conflict(format!("artifact changed: version {newest} is newer than {base_n}")));
+                    return Err(SaveError::Conflict(format!(
+                        "artifact changed: version {newest} is newer than {base_n}"
+                    )));
                 }
                 match versions.iter_mut().find(|v| v.n == newest && v.user) {
                     Some(v) => {
@@ -614,7 +655,14 @@ impl ArtifactHub {
                         newest
                     }
                     None => {
-                        versions.push(Version { n: newest + 1, message_id: leaf, content: Some(text), blob_id: None, user: true, created: now_ms() });
+                        versions.push(Version {
+                            n: newest + 1,
+                            message_id: leaf,
+                            content: Some(text),
+                            blob_id: None,
+                            user: true,
+                            created: now_ms(),
+                        });
                         newest + 1
                     }
                 }
@@ -630,7 +678,12 @@ impl ArtifactHub {
         let mut told = self.told.lock().unwrap_or_else(|e| e.into_inner());
         let mut out = vec![];
         for a in self.session_artifacts(session)? {
-            let Some(v) = self.stored_versions(&a.id)?.into_iter().filter(|v| v.on(&path)).max_by_key(|v| v.n) else {
+            let Some(v) = self
+                .stored_versions(&a.id)?
+                .into_iter()
+                .filter(|v| v.on(&path))
+                .max_by_key(|v| v.n)
+            else {
                 continue;
             };
             if !v.user {
@@ -723,7 +776,9 @@ fn check_size(content: &str) -> Result<(), ToolError> {
 /// error goes back to the model, and nothing is stored.
 fn checked(ty: &str, content: &str) -> Result<String, ToolError> {
     super::artifact_formats::validate(ty, content).map_err(|e| {
-        ToolError::invalid_input(vec![format!("{e}. Nothing was saved; fix the JSON and try again.")])
+        ToolError::invalid_input(vec![format!(
+            "{e}. Nothing was saved; fix the JSON and try again."
+        )])
     })
 }
 

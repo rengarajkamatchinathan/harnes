@@ -2,7 +2,8 @@
 // keeps the picture as a data URL, so a grid of tiles costs one WebGL context, not one per tile.
 // Pictures are drawn one per frame so opening the studio never stalls.
 import { useEffect, useState } from "react";
-import { canUseWebGL, Penguin3D, type Framing } from "./penguin3d";
+import { canUseWebGL, loadPenguin3d, type Framing } from "./pet3dCommon";
+import type { Penguin3D } from "./penguin3d";
 import type { PetLook } from "./wardrobe";
 
 /** Thumbnail size in device pixels. */
@@ -11,6 +12,8 @@ const PX = 160;
 const cache = new Map<string, string>();
 const waiting = new Map<string, { look: PetLook; pet: string; framing: Framing; solo: boolean; done: Set<(url: string) => void> }>();
 let engine: Penguin3D | null = null;
+/** The engine class, once three.js has loaded (petThumbs never pulls it into the startup bundle). */
+let Engine: typeof Penguin3D | null = null;
 let failed = false;
 let scheduled = false;
 
@@ -26,7 +29,7 @@ function drawNext() {
   try {
     if (!engine) {
       const canvas = document.createElement("canvas");
-      engine = new Penguin3D(canvas);
+      engine = new Engine!(canvas);
     }
     engine.setFraming(job.framing);
     engine.setSolo(job.solo);
@@ -44,7 +47,22 @@ function drawNext() {
 function schedule() {
   if (scheduled || waiting.size === 0) return;
   scheduled = true;
-  requestAnimationFrame(drawNext);
+  if (Engine) {
+    requestAnimationFrame(drawNext);
+    return;
+  }
+  loadPenguin3d().then(
+    (m) => {
+      Engine = m.Penguin3D;
+      requestAnimationFrame(drawNext);
+    },
+    () => {
+      failed = true;
+      scheduled = false;
+      waiting.forEach((job) => job.done.forEach((f) => f("")));
+      waiting.clear();
+    },
+  );
 }
 
 /** A picture of `pet` wearing `look`, framed on one slot (or "full"); "" until it is drawn or if it can't be.

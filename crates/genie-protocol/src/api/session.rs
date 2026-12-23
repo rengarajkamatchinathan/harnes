@@ -235,6 +235,11 @@ pub struct PromptParams {
     /// Edit = prompt with `parent_id` set to the edited message's parent (D24).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<String>,
+    /// Edit: the id of the user message being replaced. The engine branches from that
+    /// message's parent (none for the first message), so the new prompt and its reply become a
+    /// sibling branch instead of being appended. Takes precedence over `parent_id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit_of: Option<String>,
     /// Idempotency key: a retry with the same id returns the first result.
     pub client_msg_id: String,
 }

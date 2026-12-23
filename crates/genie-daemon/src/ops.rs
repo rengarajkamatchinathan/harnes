@@ -215,8 +215,9 @@ pub(crate) async fn run_checks(svc: &Services, st: &DaemonState) -> Vec<DoctorCh
         "daemon",
         CheckStatus::Ok,
         format!(
-            "engine {} ({}, protocol {}) pid {}, up {} s, {} client(s)",
+            "engine {} ({} channel, {} build, protocol {}) pid {}, up {} s, {} client(s)",
             status.version,
+            status.channel,
             cfg.build,
             genie_protocol::version::PROTOCOL_VERSION,
             status.pid,
@@ -303,8 +304,29 @@ pub(crate) async fn run_checks(svc: &Services, st: &DaemonState) -> Vec<DoctorCh
             .filter(|i| i.status == ProviderStatus::Error)
             .map(|i| i.id.as_str())
             .collect();
+        // Signed in is not the same as usable: a local server that is not running (or a
+        // discovery that failed) leaves the provider with no models to pick.
+        let (ready, empty): (Vec<&str>, Vec<&str>) = {
+            let cat = p.shared_catalog();
+            let cat = cat.read().unwrap_or_else(|e| e.into_inner());
+            ready
+                .into_iter()
+                .partition(|id| cat.entries().any(|e| e.provider == *id))
+        };
         out.push(fix(
-            if !errors.is_empty() {
+            if !empty.is_empty() {
+                let mut msg = format!(
+                    "no models from: {} (is the server running?)",
+                    empty.join(", ")
+                );
+                if !errors.is_empty() {
+                    msg.push_str(&format!("; errors: {}", errors.join(", ")));
+                }
+                if !ready.is_empty() {
+                    msg.push_str(&format!("; ready: {}", ready.join(", ")));
+                }
+                check("providers", CheckStatus::Warn, msg)
+            } else if !errors.is_empty() {
                 check(
                     "providers",
                     CheckStatus::Warn,

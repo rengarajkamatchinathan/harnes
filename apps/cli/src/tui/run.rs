@@ -397,6 +397,7 @@ async fn exec(
                         parts,
                         delivery,
                         parent_id: None,
+                        edit_of: None,
                         client_msg_id: session::client_msg_id(),
                     })
                     .await;

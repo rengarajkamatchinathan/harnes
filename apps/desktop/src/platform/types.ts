@@ -113,7 +113,8 @@ export interface Platform {
   /** Save an export to Downloads; resolves with the saved path. */
   saveFile(name: string, content: { text: string } | { base64: string }): Promise<string>;
   /** Raw git history + status of a project folder (Code project page git graph). */
-  gitGraph(path: string, limit?: number): Promise<{ log: string; status: string; branch: string }>;
+  /** `branch` shows one branch's history (a name from `branches`); omitted, every branch. */
+  gitGraph(path: string, limit?: number, branch?: string): Promise<{ log: string; status: string; branch: string; branches: string[]; remotes: string[] }>;
   /** Native folder picker (Code: new session); null when cancelled. */
   pickFolder(title?: string): Promise<string | null>;
   /** Native file picker (a page's file input during browser take-over); null when cancelled. */

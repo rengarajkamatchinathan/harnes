@@ -48,12 +48,13 @@ use crate::runtime::models::{cost, parse_effort};
 use crate::runtime::ports::{ResolveError, ResolvedModel, SessionSettings};
 use crate::runtime::prompts::{self, BasePromptInput, PromptFeatures, fragments};
 use crate::runtime::wire::{self, part_id};
-use crate::session::{InboxKind, TurnCtx};
+use crate::session::{BranchFrom, InboxKind, TurnCtx};
 
 fn resolve_err(e: ResolveError) -> TurnError {
     tracing::warn!(class = e.class, message = %e.message, "model not resolved");
     TurnError::Provider {
         class: e.class.to_string(),
+        detail: Some(e.message),
         fix_link: e.fix_link,
     }
 }
@@ -96,6 +97,7 @@ fn provider_err(e: &ProviderError) -> TurnError {
     }
     TurnError::Provider {
         class: error_class(&e.kind),
+        detail: Some(e.message.trim().to_string()).filter(|m| !m.is_empty()),
         fix_link: match e.kind {
             ErrorKind::Authentication | ErrorKind::QuotaExceeded => {
                 Some("genie://settings/providers".into())
@@ -112,6 +114,7 @@ pub(crate) async fn run(rt: Arc<AgentRuntime>, turn: Arc<TurnCtx>) -> Result<(),
         .settings(&sid)
         .ok_or_else(|| TurnError::Provider {
             class: "no_model_selected".into(),
+            detail: None,
             fix_link: None,
         })?;
     // The session's agent (06 §11): model, effort and a narrowed mode.
@@ -166,7 +169,18 @@ pub(crate) async fn run(rt: Arc<AgentRuntime>, turn: Arc<TurnCtx>) -> Result<(),
     }
     res?;
     if first_reply && r.settings.title.is_none() && r.rt.cfg.titles {
-        r.title().await;
+        // Off the turn's critical path: the turn settles now (the UI stops showing it as
+        // running) and the title arrives as a later `session.updated` (D27). It runs on the
+        // session scope, so closing the session or stopping the daemon cancels it.
+        let scope = r.turn.session_scope().child("title");
+        let token = scope.token().clone();
+        let job = TitleJob {
+            rt: r.rt.clone(),
+            turn: r.turn.clone(),
+            sid: r.sid.clone(),
+            settings: r.settings.clone(),
+        };
+        scope.spawn_cancellable(async move { job.run(token).await });
     }
     Ok(())
 }
@@ -309,6 +323,9 @@ impl Run {
             }
             InboxKind::User | InboxKind::Synthetic { .. } => {
                 let first = self.leaf.is_none();
+                if let Some(from) = self.turn.input.branch_from.clone() {
+                    self.branch_for_edit(from)?;
+                }
                 self.baseline_delta()?;
                 // `prompt.submit` / `session.start` hooks (06 §12).
                 let extra = match self.prompt_hooks(first).await {
@@ -408,6 +425,26 @@ impl Run {
                 }
             }
         }
+        Ok(())
+    }
+
+    /// Edit (D24): move the active leaf so the edited prompt is appended as a sibling of the
+    /// message it replaces, not after the current leaf.
+    fn branch_for_edit(&mut self, from: BranchFrom) -> Result<(), TurnError> {
+        let parent = match from {
+            BranchFrom::Parent(p) => p,
+            BranchFrom::SiblingOf(id) => {
+                let edited = self.rt.conversation.get(&self.sid, &id)?.ok_or_else(|| {
+                    TurnError::Internal(Defect::new(format!("edit: no message {id}")))
+                })?;
+                edited.parent_id
+            }
+        };
+        self.rt
+            .conversation
+            .set_leaf(&self.sid, parent.as_deref())?;
+        self.leaf = parent;
+        self.meta.measured = None;
         Ok(())
     }
 
@@ -520,6 +557,7 @@ impl Run {
                     let Some(scale) = self.rt.cfg.overflow_tail.get(overflow).copied() else {
                         return Err(TurnError::Provider {
                             class: "context_overflow".into(),
+                            detail: None,
                             fix_link: None,
                         });
                     };
@@ -1756,9 +1794,19 @@ impl Run {
         self.save_meta()?;
         Ok(())
     }
+}
 
+/// The first-reply title (D27), generated after the turn has settled.
+struct TitleJob {
+    rt: Arc<AgentRuntime>,
+    turn: Arc<TurnCtx>,
+    sid: String,
+    settings: SessionSettings,
+}
+
+impl TitleJob {
     /// A 3–6 word title from the small model after the first reply (D27).
-    async fn title(&mut self) {
+    async fn run(self, token: tokio_util::sync::CancellationToken) {
         let Ok(model) = self.rt.models.small_model(&self.settings.model) else {
             return;
         };
@@ -1794,11 +1842,17 @@ impl Run {
         );
         req.max_output_tokens = Some(64);
         req.tool_choice = ToolChoice::None;
-        req.log = Some(self.call_tag("title"));
-        let (text, usage) = match self.one_shot(&model, req).await {
+        req.log = Some(genie_providers::CallTag {
+            session_id: Some(self.sid.clone()),
+            turn_id: Some(self.turn.turn_id.clone()),
+            step: None,
+            purpose: "title".into(),
+            sections: vec![],
+        });
+        let (text, usage) = match title_one_shot(&model, req, token).await {
             Ok(r) => r,
             Err(e) => {
-                tracing::debug!(error = %e, "title generation failed");
+                tracing::warn!(error = %e, session = %self.sid, "title generation failed");
                 return;
             }
         };
@@ -1831,11 +1885,42 @@ impl Run {
             tracing::error!(incident_id = %e.incident_id, "title usage not recorded");
         }
         self.rt.settings.set_title(&self.sid, &title);
-        if let Err(e) = self.publish(SessionEvent::SessionUpdated(SessionUpdated {
-            title: Some(title),
-            ..SessionUpdated::default()
-        })) {
+        if let Err(e) = self
+            .turn
+            .publish(SessionEvent::SessionUpdated(SessionUpdated {
+                title: Some(title),
+                ..SessionUpdated::default()
+            }))
+        {
             tracing::error!(error = %e, "publish title failed");
         }
     }
+}
+
+/// One non-streaming-to-the-UI model call for the title, cancelled by `token`.
+async fn title_one_shot(
+    model: &ResolvedModel,
+    req: LlmRequest,
+    token: tokio_util::sync::CancellationToken,
+) -> Result<(String, Usage), ProviderError> {
+    let mut s = model.client.stream(&model.route, req, token.clone());
+    let mut text = String::new();
+    let mut usage = Usage::default();
+    loop {
+        let next = tokio::select! {
+            n = s.next() => n,
+            () = token.cancelled() => return Err(ProviderError::cancelled()),
+        };
+        match next {
+            None => break,
+            Some(Err(e)) => return Err(e),
+            Some(Ok(StreamEvent::TextDelta { delta, .. })) => text.push_str(&delta),
+            Some(Ok(StreamEvent::StepFinish { usage: u, .. })) => usage = u,
+            Some(Ok(StreamEvent::Finish { usage: u, .. })) if usage == Usage::default() => {
+                usage = u;
+            }
+            Some(Ok(_)) => {}
+        }
+    }
+    Ok((text, usage))
 }

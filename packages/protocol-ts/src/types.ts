@@ -1683,6 +1683,12 @@ export interface PromptParams {
   /** Idempotency key: a retry with the same id returns the first result. */
   client_msg_id: string;
   delivery: Delivery;
+  /**
+   * Edit: the id of the user message being replaced. The engine branches from that
+   * message's parent (none for the first message), so the new prompt and its reply become a
+   * sibling branch instead of being appended. Takes precedence over `parent_id`.
+   */
+  edit_of?: string | null;
   /** Edit = prompt with `parent_id` set to the edited message's parent (D24). */
   parent_id?: string | null;
   parts: InputPart[];

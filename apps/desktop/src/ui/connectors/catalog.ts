@@ -62,7 +62,7 @@ export const CATALOG: CatalogEntry[] = [
     developer: "Linear",
     homepage: "https://linear.app",
     category: "Project management",
-    about: "Connect Linear so Claude can find issues, summarize project status, create and update issues, and add comments for you.",
+    about: "Connect Linear so Genie can find issues, summarize project status, create and update issues, and add comments for you.",
   },
   {
     id: "notion",
@@ -76,7 +76,7 @@ export const CATALOG: CatalogEntry[] = [
     developer: "Notion",
     homepage: "https://www.notion.so",
     category: "Docs & knowledge",
-    about: "Connect Notion so Claude can search your workspace, read pages and databases for context, and create or update pages.",
+    about: "Connect Notion so Genie can search your workspace, read pages and databases for context, and create or update pages.",
   },
   {
     id: "atlassian",
@@ -90,7 +90,7 @@ export const CATALOG: CatalogEntry[] = [
     developer: "Atlassian",
     homepage: "https://www.atlassian.com",
     category: "Project management",
-    about: "Connect Jira and Confluence through Atlassian Rovo so Claude can search issues and pages, summarize work, and create or update tickets.",
+    about: "Connect Jira and Confluence through Atlassian Rovo so Genie can search issues and pages, summarize work, and create or update tickets.",
   },
   {
     id: "asana",
@@ -119,7 +119,7 @@ export const CATALOG: CatalogEntry[] = [
     homepage: "https://asana.com",
     category: "Project management",
     about:
-      "Connect Asana so Claude can find tasks and projects, report on goals and progress, and create or update tasks. Asana's server needs an MCP app registered in your Asana developer console: enter its client ID when you add it.",
+      "Connect Asana so Genie can find tasks and projects, report on goals and progress, and create or update tasks. Asana's server needs an MCP app registered in your Asana developer console: enter its client ID when you add it.",
   },
   {
     id: "sentry",
@@ -133,7 +133,7 @@ export const CATALOG: CatalogEntry[] = [
     developer: "Sentry",
     homepage: "https://sentry.io",
     category: "Developer tools",
-    about: "Connect Sentry so Claude can look up errors and issues, read stack traces and release health, and help you find the cause.",
+    about: "Connect Sentry so Genie can look up errors and issues, read stack traces and release health, and help you find the cause.",
   },
   {
     id: "supabase",
@@ -147,7 +147,7 @@ export const CATALOG: CatalogEntry[] = [
     developer: "Supabase",
     homepage: "https://supabase.com",
     category: "Developer tools",
-    about: "Connect Supabase so Claude can inspect your projects, query and change databases, and manage authentication and storage.",
+    about: "Connect Supabase so Genie can inspect your projects, query and change databases, and manage authentication and storage.",
   },
   {
     id: "vercel",
@@ -161,7 +161,7 @@ export const CATALOG: CatalogEntry[] = [
     developer: "Vercel",
     homepage: "https://vercel.com",
     category: "Developer tools",
-    about: "Connect Vercel so Claude can look at projects and deployments, read build logs, and help debug failed deploys.",
+    about: "Connect Vercel so Genie can look at projects and deployments, read build logs, and help debug failed deploys.",
   },
   {
     id: "stripe",
@@ -175,7 +175,7 @@ export const CATALOG: CatalogEntry[] = [
     developer: "Stripe",
     homepage: "https://stripe.com",
     category: "Finance",
-    about: "Connect Stripe so Claude can look up customers, payments and invoices, and search the Stripe documentation.",
+    about: "Connect Stripe so Genie can look up customers, payments and invoices, and search the Stripe documentation.",
   },
   {
     id: "huggingface",
@@ -189,7 +189,7 @@ export const CATALOG: CatalogEntry[] = [
     developer: "Hugging Face",
     homepage: "https://huggingface.co",
     category: "AI & data",
-    about: "Connect Hugging Face so Claude can search models, datasets, Spaces and papers on the Hub.",
+    about: "Connect Hugging Face so Genie can search models, datasets, Spaces and papers on the Hub.",
   },
   {
     id: "github",
@@ -216,7 +216,7 @@ export const CATALOG: CatalogEntry[] = [
     developer: "GitHub",
     homepage: "https://github.com",
     category: "Developer tools",
-    about: "Connect GitHub so Claude can read repositories and code, work with issues and pull requests, and check Actions runs. Uses a personal access token you create in GitHub settings.",
+    about: "Connect GitHub so Genie can read repositories and code, work with issues and pull requests, and check Actions runs. Uses a personal access token you create in GitHub settings.",
   },
   {
     id: "filesystem",
@@ -240,7 +240,7 @@ export const CATALOG: CatalogEntry[] = [
     developer: "Model Context Protocol",
     homepage: "https://modelcontextprotocol.io",
     category: "Files",
-    about: "Runs on this computer and lets Claude read, search and write files, but only inside the folders you list.",
+    about: "Runs on this computer and lets Genie read, search and write files, but only inside the folders you list.",
   },
   {
     id: "playwright",
@@ -256,7 +256,7 @@ export const CATALOG: CatalogEntry[] = [
     developer: "Microsoft",
     homepage: "https://playwright.dev",
     category: "Browser",
-    about: "Runs on this computer and lets Claude drive a real browser: open pages, click, type, fill forms and read what's on screen.",
+    about: "Runs on this computer and lets Genie drive a real browser: open pages, click, type, fill forms and read what's on screen.",
   },
   {
     id: "fetch",
@@ -272,7 +272,7 @@ export const CATALOG: CatalogEntry[] = [
     developer: "Model Context Protocol",
     homepage: "https://modelcontextprotocol.io",
     category: "Web",
-    about: "Runs on this computer and lets Claude fetch web pages and read them as Markdown. Needs uv (uvx) installed.",
+    about: "Runs on this computer and lets Genie fetch web pages and read them as Markdown. Needs uv (uvx) installed.",
   },
   {
     id: "memory",
@@ -288,6 +288,6 @@ export const CATALOG: CatalogEntry[] = [
     developer: "Model Context Protocol",
     homepage: "https://modelcontextprotocol.io",
     category: "Memory",
-    about: "Runs on this computer and keeps a small knowledge graph Claude can read and add to across chats.",
+    about: "Runs on this computer and keeps a small knowledge graph Genie can read and add to across chats.",
   },
 ];

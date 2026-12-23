@@ -83,14 +83,54 @@ fn store_kind(k: genie_protocol::common::SessionKind) -> genie_store::sessions::
     }
 }
 
-/// A title for a recovered chat: the first line of its first prompt, shortened.
+/// A title for a recovered chat: the first line of its first prompt, shortened. Markup
+/// the app wraps around a prompt (`<skill name="…">`, attachment tags) is dropped, so a
+/// skill run is titled by its text, or by the skill's name when it has none.
 fn title_from(text: &str) -> Option<String> {
-    let line = text.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let plain = strip_tags(text);
+    let line = plain
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .map(str::to_string)
+        .or_else(|| tag_attr(text, "name").map(|n| format!("/{n}")))?;
     let mut t: String = line.chars().take(60).collect();
     if line.chars().count() > 60 {
         t.push('…');
     }
     Some(t)
+}
+
+/// `text` without `<tag …>` / `</tag>` tokens (a `<` not followed by a tag name stays).
+fn strip_tags(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find('<') {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 1..];
+        let tagish = after
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '/');
+        match after.find('>') {
+            Some(j) if tagish && !after[..j].contains('\n') => rest = &after[j + 1..],
+            _ => {
+                out.push('<');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The value of `attr="…"` in the first tag of `text`.
+fn tag_attr(text: &str, attr: &str) -> Option<String> {
+    let start = text.find('<')?;
+    let tag = &text[start..start + text[start..].find('>')?];
+    let key = format!("{attr}=\"");
+    let v = &tag[tag.find(&key)? + key.len()..];
+    Some(v[..v.find('"')?].to_string()).filter(|v| !v.is_empty())
 }
 
 impl Registry {
@@ -325,13 +365,10 @@ impl Registry {
                 workspace_id: folder,
                 updated_at: now.clone(),
                 // A Docs/Slides/Sheets workspace: Chat only, known kinds only.
-                artifact_kind: p
-                    .artifact_kind
-                    .clone()
-                    .filter(|k| {
-                        p.kind == genie_protocol::common::SessionKind::Chat
-                            && genie_core::runtime::artifacts::USER_EDITABLE.contains(&k.as_str())
-                    }),
+                artifact_kind: p.artifact_kind.clone().filter(|k| {
+                    p.kind == genie_protocol::common::SessionKind::Chat
+                        && genie_core::runtime::artifacts::USER_EDITABLE.contains(&k.as_str())
+                }),
             },
             model: p.model.clone(),
             effort: p.effort.clone(),
@@ -609,5 +646,21 @@ mod tests {
         let long = "x".repeat(80);
         assert_eq!(title_from(&long).unwrap().chars().count(), 61);
         assert_eq!(title_from("   "), None);
+    }
+
+    #[test]
+    fn titles_drop_prompt_markup() {
+        assert_eq!(
+            title_from(
+                "<skill name=\"create-skill\" base_path=\"b\">\nmake a skill for PRs\n</skill>"
+            )
+            .as_deref(),
+            Some("make a skill for PRs")
+        );
+        assert_eq!(
+            title_from("<skill name=\"create-skill\" base_path=\"b\"></skill>").as_deref(),
+            Some("/create-skill")
+        );
+        assert_eq!(title_from("is 2 < 3?").as_deref(), Some("is 2 < 3?"));
     }
 }

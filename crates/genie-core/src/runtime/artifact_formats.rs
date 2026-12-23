@@ -34,17 +34,28 @@ pub fn validate(ty: &str, content: &str) -> Result<String, String> {
 /// An empty artifact of a type the app creates from the gallery.
 pub fn empty(ty: &str) -> String {
     match ty {
-        "slides" => canonical_deck(&Deck { v: 1, theme: None, slides: vec![] }),
+        "slides" => canonical_deck(&Deck {
+            v: 1,
+            theme: None,
+            slides: vec![],
+        }),
         "sheet" => canonical_workbook(&Workbook {
             v: 1,
-            sheets: vec![Sheet { name: "Sheet1".into(), ..Sheet::default() }],
+            sheets: vec![Sheet {
+                name: "Sheet1".into(),
+                ..Sheet::default()
+            }],
         }),
         _ => String::new(),
     }
 }
 
 fn json_err(e: &serde_json::Error, what: &str) -> String {
-    format!("{what} is not valid: {e} (line {}, column {})", e.line(), e.column())
+    format!(
+        "{what} is not valid: {e} (line {}, column {})",
+        e.line(),
+        e.column()
+    )
 }
 
 // ------------------------------------------------------------------ slides
@@ -107,7 +118,11 @@ pub struct Slide {
 #[serde(untagged)]
 pub enum Bullet {
     Text(String),
-    Item { text: String, #[serde(default)] level: u8 },
+    Item {
+        text: String,
+        #[serde(default)]
+        level: u8,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -149,9 +164,17 @@ pub fn parse_deck(content: &str) -> Result<Deck, String> {
             && !img.is_empty()
             && !img.starts_with("data:image/")
         {
-            return Err(format!("{}: \"image\" must be a data:image/… URI (no network)", at()));
+            return Err(format!(
+                "{}: \"image\" must be a data:image/… URI (no network)",
+                at()
+            ));
         }
-        for b in s.bullets.iter().chain(s.left.iter().flat_map(|c| &c.bullets)).chain(s.right.iter().flat_map(|c| &c.bullets)) {
+        for b in s
+            .bullets
+            .iter()
+            .chain(s.left.iter().flat_map(|c| &c.bullets))
+            .chain(s.right.iter().flat_map(|c| &c.bullets))
+        {
             if let Bullet::Item { level, .. } = b
                 && *level > 3
             {
@@ -161,7 +184,10 @@ pub fn parse_deck(content: &str) -> Result<Deck, String> {
         if let Some(t) = &s.table
             && t.rows.iter().any(|r| r.len() != t.rows[0].len())
         {
-            return Err(format!("{}: every table row needs the same number of cells", at()));
+            return Err(format!(
+                "{}: every table row needs the same number of cells",
+                at()
+            ));
         }
         if s.id.trim().is_empty() || seen.contains(&s.id) {
             // Missing or duplicate ids are filled in (the app keys slides by id). A later
@@ -270,7 +296,9 @@ pub fn parse_ref(r: &str) -> Option<(u32, u32)> {
     if digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) || digits.len() > 7 {
         return None;
     }
-    let col = letters.bytes().fold(0u32, |n, b| n * 26 + u32::from(b - b'A' + 1));
+    let col = letters
+        .bytes()
+        .fold(0u32, |n, b| n * 26 + u32::from(b - b'A' + 1));
     let row: u32 = digits.parse().ok()?;
     (col <= 16_384 && row <= 1_048_576).then_some((row, col))
 }
@@ -298,16 +326,22 @@ pub fn parse_workbook(content: &str) -> Result<Workbook, String> {
             return Err(format!("two sheets are named \"{name}\""));
         }
         if let Some(c) = s.cols.keys().find(|c| !col_letters(c)) {
-            return Err(format!("sheet \"{name}\": \"cols\" keys are column letters like \"A\", not \"{c}\""));
+            return Err(format!(
+                "sheet \"{name}\": \"cols\" keys are column letters like \"A\", not \"{c}\""
+            ));
         }
         for (r, c) in &s.cells {
             if parse_ref(r).is_none() {
-                return Err(format!("sheet \"{name}\": \"{r}\" is not a cell reference like \"B12\""));
+                return Err(format!(
+                    "sheet \"{name}\": \"{r}\" is not a cell reference like \"B12\""
+                ));
             }
             if let Some(v) = &c.v
                 && !(v.is_string() || v.is_number() || v.is_boolean())
             {
-                return Err(format!("sheet \"{name}\" {r}: \"v\" is a string, number or boolean"));
+                return Err(format!(
+                    "sheet \"{name}\" {r}: \"v\" is a string, number or boolean"
+                ));
             }
             if let Some(f) = &c.f
                 && !f.starts_with('=')
@@ -336,10 +370,17 @@ pub fn canonical_workbook(w: &Workbook) -> String {
         if !sh.cols.is_empty() {
             let mut cols: Vec<_> = sh.cols.iter().collect();
             cols.sort_by_key(|(k, _)| (k.len(), (*k).clone()));
-            let body: Vec<String> = cols.iter().map(|(k, c)| format!("{}: {}", s(k), s(*c))).collect();
+            let body: Vec<String> = cols
+                .iter()
+                .map(|(k, c)| format!("{}: {}", s(k), s(*c)))
+                .collect();
             out.push_str(&format!(",\n      \"cols\": {{ {} }}", body.join(", ")));
         }
-        let mut cells: Vec<_> = sh.cells.iter().filter_map(|(k, c)| parse_ref(k).map(|rc| (rc, k, c))).collect();
+        let mut cells: Vec<_> = sh
+            .cells
+            .iter()
+            .filter_map(|(k, c)| parse_ref(k).map(|rc| (rc, k, c)))
+            .collect();
         cells.sort_by_key(|(rc, _, _)| *rc);
         if cells.is_empty() {
             out.push_str(",\n      \"cells\": {}");
@@ -378,12 +419,27 @@ mod tests {
         let d = r#"{"slides":[{"layout":"title","title":"Q3"},{"layout":"title-bullets","title":"Plan","bullets":["a",{"text":"b","level":1}]}]}"#;
         let out = validate("slides", d).unwrap();
         let back = parse_deck(&out).unwrap();
-        assert_eq!(back.slides.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["s1", "s2"]);
+        assert_eq!(
+            back.slides
+                .iter()
+                .map(|s| s.id.as_str())
+                .collect::<Vec<_>>(),
+            ["s1", "s2"]
+        );
         assert!(out.contains("\n"), "pretty");
-        assert_eq!(validate("slides", &out).unwrap(), out, "canonical is stable");
+        assert_eq!(
+            validate("slides", &out).unwrap(),
+            out,
+            "canonical is stable"
+        );
         // Duplicate ids are renamed.
         let dup = r#"{"slides":[{"id":"x","layout":"blank"},{"id":"x","layout":"blank"}]}"#;
-        let ids: Vec<String> = parse_deck(&validate("slides", dup).unwrap()).unwrap().slides.into_iter().map(|s| s.id).collect();
+        let ids: Vec<String> = parse_deck(&validate("slides", dup).unwrap())
+            .unwrap()
+            .slides
+            .into_iter()
+            .map(|s| s.id)
+            .collect();
         assert_eq!(ids[0], "x");
         assert_ne!(ids[1], "x");
     }
@@ -392,11 +448,23 @@ mod tests {
     fn deck_errors_name_the_problem() {
         let e = validate("slides", r#"{"slides":[{"layout":"hero"}]}"#).unwrap_err();
         assert!(e.contains("unknown variant `hero`"), "{e}");
-        let e = validate("slides", r#"{"slides":[{"layout":"title","colour":"red"}]}"#).unwrap_err();
+        let e = validate(
+            "slides",
+            r#"{"slides":[{"layout":"title","colour":"red"}]}"#,
+        )
+        .unwrap_err();
         assert!(e.contains("unknown field `colour`"), "{e}");
-        let e = validate("slides", r#"{"slides":[{"layout":"image","image":"https://x/y.png"}]}"#).unwrap_err();
+        let e = validate(
+            "slides",
+            r#"{"slides":[{"layout":"image","image":"https://x/y.png"}]}"#,
+        )
+        .unwrap_err();
         assert!(e.contains("slide 1") && e.contains("data:image"), "{e}");
-        let e = validate("slides", r#"{"slides":[{"layout":"table","table":{"rows":[["a","b"],["c"]]}}]}"#).unwrap_err();
+        let e = validate(
+            "slides",
+            r#"{"slides":[{"layout":"table","table":{"rows":[["a","b"],["c"]]}}]}"#,
+        )
+        .unwrap_err();
         assert!(e.contains("same number of cells"), "{e}");
         assert!(validate("slides", "{").unwrap_err().contains("line 1"));
     }
@@ -405,25 +473,67 @@ mod tests {
     fn workbooks_are_one_cell_per_line_in_row_order() {
         let w = r#"{"sheets":[{"name":"Budget","cells":{"A10":{"v":"Total"},"B2":{"v":5,"fmt":"currency"},"A2":{"v":"Rent"},"B10":{"f":"=SUM(B2:B9)","bold":true}},"cols":{"AA":{"w":80},"B":{"w":120}}}]}"#;
         let out = validate("sheet", w).unwrap();
-        let cell_lines: Vec<&str> = out.lines().filter(|l| l.trim_start().starts_with("\"A") || l.trim_start().starts_with("\"B")).collect();
+        let cell_lines: Vec<&str> = out
+            .lines()
+            .filter(|l| l.trim_start().starts_with("\"A") || l.trim_start().starts_with("\"B"))
+            .collect();
         assert_eq!(cell_lines.len(), 4);
-        assert!(cell_lines[0].contains("\"A2\"") && cell_lines[1].contains("\"B2\"") && cell_lines[2].contains("\"A10\""), "{out}");
-        assert!(out.contains(r#""cols": { "B": {"w":120}, "AA": {"w":80} }"#), "{out}");
-        assert_eq!(parse_workbook(&out).unwrap(), parse_workbook(w).unwrap(), "round trip");
+        assert!(
+            cell_lines[0].contains("\"A2\"")
+                && cell_lines[1].contains("\"B2\"")
+                && cell_lines[2].contains("\"A10\""),
+            "{out}"
+        );
+        assert!(
+            out.contains(r#""cols": { "B": {"w":120}, "AA": {"w":80} }"#),
+            "{out}"
+        );
+        assert_eq!(
+            parse_workbook(&out).unwrap(),
+            parse_workbook(w).unwrap(),
+            "round trip"
+        );
         assert_eq!(validate("sheet", &out).unwrap(), out, "canonical is stable");
     }
 
     #[test]
     fn workbook_errors_name_the_problem() {
-        let e = validate("sheet", r#"{"sheets":[{"name":"S","cells":{"b2":{"v":1}}}]}"#).unwrap_err();
+        let e = validate(
+            "sheet",
+            r#"{"sheets":[{"name":"S","cells":{"b2":{"v":1}}}]}"#,
+        )
+        .unwrap_err();
         assert!(e.contains("\"b2\" is not a cell reference"), "{e}");
-        let e = validate("sheet", r#"{"sheets":[{"name":"S","cells":{"B2":{"f":"SUM(A1)"}}}]}"#).unwrap_err();
+        let e = validate(
+            "sheet",
+            r#"{"sheets":[{"name":"S","cells":{"B2":{"f":"SUM(A1)"}}}]}"#,
+        )
+        .unwrap_err();
         assert!(e.contains("starts with \"=\""), "{e}");
-        let e = validate("sheet", r#"{"sheets":[{"name":"S","cells":{"B2":{"v":[1]}}}]}"#).unwrap_err();
+        let e = validate(
+            "sheet",
+            r#"{"sheets":[{"name":"S","cells":{"B2":{"v":[1]}}}]}"#,
+        )
+        .unwrap_err();
         assert!(e.contains("string, number or boolean"), "{e}");
-        assert!(validate("sheet", r#"{"sheets":[]}"#).unwrap_err().contains("at least one sheet"));
-        assert!(validate("sheet", r#"{"sheets":[{"name":"A"},{"name":"a"}]}"#).unwrap_err().contains("two sheets"));
-        assert!(validate("sheet", r#"{"sheets":[{"name":"S","cells":{"A1":{"x":1}}}]}"#).unwrap_err().contains("unknown field `x`"));
+        assert!(
+            validate("sheet", r#"{"sheets":[]}"#)
+                .unwrap_err()
+                .contains("at least one sheet")
+        );
+        assert!(
+            validate("sheet", r#"{"sheets":[{"name":"A"},{"name":"a"}]}"#)
+                .unwrap_err()
+                .contains("two sheets")
+        );
+        assert!(
+            validate(
+                "sheet",
+                r#"{"sheets":[{"name":"S","cells":{"A1":{"x":1}}}]}"#
+            )
+            .unwrap_err()
+            .contains("unknown field `x`")
+        );
     }
 
     #[test]
@@ -435,7 +545,11 @@ mod tests {
             assert_eq!(parse_ref(bad), None, "{bad}");
         }
         assert!(validate("slides", &empty("slides")).is_ok());
-        assert!(validate("sheet", &empty("sheet")).unwrap().contains("Sheet1"));
+        assert!(
+            validate("sheet", &empty("sheet"))
+                .unwrap()
+                .contains("Sheet1")
+        );
         assert_eq!(validate("document", "# x").unwrap(), "# x");
     }
 }

@@ -193,6 +193,7 @@ pub async fn run(
         parts: vec![InputPart::text(opts.prompt.clone())],
         delivery: Delivery::Steer,
         parent_id: None,
+        edit_of: None,
         client_msg_id: session::client_msg_id(),
     };
     // The user picked this session (new, --continue, --resume): take the lease if needed.

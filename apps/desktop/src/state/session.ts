@@ -103,12 +103,34 @@ export class SessionStore extends Emitter {
     return res;
   }
 
-  /** Edit = prompt with `parent_id` set to the edited message's parent (D24). `skills` the
+  /** Edit (D24): the engine branches from the edited message's parent (`edit_of`), so the new
+   *  prompt and its reply replace that message and everything after it — also for the first
+   *  message, which has no parent. The old branch stays in the engine's tree. `skills` the
    *  message had loaded (`/name`) are loaded again ahead of the edited text. */
-  edit(message: MessageView, text: string, skills: string[] = []) {
+  async edit(message: MessageView, text: string, skills: string[] = []) {
     const parts: InputPart[] = skills.map((id) => ({ type: "skill", id }));
     if (text.trim() || !parts.length) parts.push({ type: "text", text });
-    return this.send(parts, "steer", message.parentId);
+    // Drop the edited exchange from view first: the new message can be admitted (and its
+    // event applied) before the call returns.
+    const before = this.model.messages;
+    const at = before.findIndex((m) => m.id === message.id);
+    if (at >= 0) {
+      this.model.messages = before.slice(0, at);
+      this.model.rev++;
+      this.changedNow();
+    }
+    try {
+      const res = await this.app.client.session.prompt({ session_id: this.id, client_msg_id: newClientMsgId(), delivery: "queue", parts, edit_of: message.id });
+      this.model.leaseLost = false;
+      return res;
+    } catch (e) {
+      if (at >= 0) {
+        this.model.messages = before;
+        this.model.rev++;
+        this.changedNow();
+      }
+      throw e;
+    }
   }
 
   regenerate(messageId: string) {
