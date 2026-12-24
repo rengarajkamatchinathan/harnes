@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { layoutFor, ShellContext, useWindowWidth, workspaceLayout, type ShellState } from "./shell";
+import { layoutFor, RAIL_W, ShellContext, useWindowWidth, workspaceLayout, type ShellState } from "./shell";
 import { applyAppearance, Banner, Button, Card, Dialog, Icon, Input } from "@genie/ui";
 import { GenieMark } from "./GenieMark";
 import { t } from "../i18n";
@@ -62,7 +62,7 @@ export function Root() {
   // macOS draws its window buttons over our title-bar strip (Overlay title bar), so CSS
   // leaves room for them there only.
   useEffect(() => {
-    if (app.info?.os) document.documentElement.dataset.os = app.info.os;
+    if (app.info?.os && app.info.os !== "mock") document.documentElement.dataset.os = app.info.os;
   }, [app.info?.os]);
   useEffect(() => preloadOnIdle(document.documentElement.dataset.theme === "dark"), []);
   // The page frame must never scroll: WebKit scrolls overflow:hidden ancestors to reveal a
@@ -177,8 +177,8 @@ function Shell() {
   const detailsShown = dock.detailsShown && !workspace;
   const panelPill = !workspace && ui.view !== "project" && ui.view !== "handoff" && ui.view !== "artifacts" && ui.view !== "connectors" && ui.panelOpen && ui.panelMinimized;
   const pillTab = activeTab(ui);
-  // A collapsed sidebar takes no room, so it must not shrink the panel or force the drawer layout.
-  const { narrow, overlay, panelWidth, panelMax, sidebarMax } = layoutFor(width, { sidebarWidth: ui.sidebarCollapsed ? 0 : ui.sidebarWidth, panelOpen: panelShown, panelWidth: ui.panelWidth, detailsOpen: detailsShown });
+  // A collapsed sidebar is only its icon strip, so it barely shrinks the panel and never forces the drawer.
+  const { narrow, overlay, panelWidth, panelMax, sidebarMax } = layoutFor(width, { sidebarWidth: ui.sidebarCollapsed ? RAIL_W : ui.sidebarWidth, panelOpen: panelShown, panelWidth: ui.panelWidth, detailsOpen: detailsShown });
   const [drawerOpen, setDrawer] = useState(false);
   // The drawer is transient: it closes when the layout widens or the user goes somewhere.
   useEffect(() => {
@@ -221,7 +221,8 @@ function Shell() {
     wasCollapsed.current = ui.sidebarCollapsed;
     const main = mainRef.current;
     if (was === ui.sidebarCollapsed || overlay || !main || typeof main.animate !== "function" || prefersReducedMotion()) return;
-    const by = ui.sidebarCollapsed ? ui.sidebarWidth : -ui.sidebarWidth;
+    // The collapsed sidebar keeps a RAIL_W icon strip, so the main column moves by the difference.
+    const by = (ui.sidebarCollapsed ? 1 : -1) * (ui.sidebarWidth - RAIL_W);
     const anim = main.animate([{ transform: `translateX(${by}px)` }, { transform: "translateX(0)" }], { duration: SIDEBAR_MS, easing: SIDEBAR_EASE });
     if (ui.sidebarCollapsed) return;
     setExpanding(true);
@@ -287,7 +288,7 @@ function Shell() {
     <ShellContext.Provider value={shell}>
     <div className={cls} style={{ ["--sidebar-w" as string]: `${ui.sidebarWidth}px`, ["--panel-w" as string]: `${panelWidth}px`, ["--dock-w" as string]: `calc(${dockW})` }}>
       <div className="sidebar-slot" inert={settingsOpen}>
-        <Sidebar hidden={sidebarHidden} />
+        <Sidebar hidden={sidebarHidden} rail={!overlay && ui.sidebarCollapsed} />
       </div>
       {overlay && <div className="drawer-scrim" aria-hidden onClick={() => setDrawer(false)} />}
       <main className="main" ref={mainRef} inert={settingsOpen}>

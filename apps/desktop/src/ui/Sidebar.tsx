@@ -84,7 +84,6 @@ const DATE_LABEL: Record<DateGroup, Parameters<typeof t>[0]> = { pinned: "sideba
 /** Sidebar toggle, back/forward and the Chat/Code switch, in the window's title-bar strip. */
 export function TitlebarControls() {
   const app = useApp();
-  const { ui } = app;
   const shell = useShell();
   // Inline sidebar: collapse/expand (persisted). Overlay layout: open/close the drawer.
   const toggle = shell.toggleSidebar;
@@ -93,17 +92,36 @@ export function TitlebarControls() {
       <IconButton icon="sidebar" size="sm" label={t("sidebar.toggle")} shortcut={isMac() ? "⌘." : "Ctrl+."} onClick={toggle} />
       <IconButton icon="chevronLeft" size="sm" label={t("sidebar.back")} disabled={!app.canGoBack} onClick={() => app.goBack()} />
       <IconButton icon="chevronRight" size="sm" label={t("sidebar.forward")} disabled={!app.canGoForward} onClick={() => app.goForward()} />
-      {/* Segmented Chat/Code switch; the thumb slides between the two. */}
-      <div className="modeswitch" role="group" aria-label="Mode" data-active={ui.mode}>
-        <span className="modeswitch__thumb" aria-hidden />
-        {(["chat", "code"] as const).map((m) => (
+      <ModeSwitch />
+    </div>
+  );
+}
+
+/**
+ * Segmented Chat/Code switch; the thumb slides between the two. Icon-only in page headers;
+ * `labeled` is the full-width version under the sidebar's title bar.
+ */
+export function ModeSwitch({ labeled = false }: { labeled?: boolean }) {
+  const app = useApp();
+  const { ui } = app;
+  return (
+    <div className={`modeswitch${labeled ? " modeswitch--labeled" : ""}`} role="group" aria-label="Mode" data-active={ui.mode}>
+      <span className="modeswitch__thumb" aria-hidden />
+      {(["chat", "code"] as const).map((m) => {
+        const btn = (
+          <button key={m} className="modeswitch__btn" aria-pressed={ui.mode === m} aria-label={labeled ? undefined : t(`mode.${m}`)} onClick={() => ui.mode !== m && app.setUi({ mode: m, activeSession: null, view: "main", activeProject: null })}>
+            <Icon name={m === "chat" ? "modeChat" : "modeCode"} />
+            {labeled && <span>{t(`mode.${m}`)}</span>}
+          </button>
+        );
+        return labeled ? (
+          btn
+        ) : (
           <Tooltip key={m} content={t(`mode.${m}`)}>
-            <button className="modeswitch__btn" aria-pressed={ui.mode === m} aria-label={t(`mode.${m}`)} onClick={() => ui.mode !== m && app.setUi({ mode: m, activeSession: null, view: "main", activeProject: null })}>
-              <Icon name={m === "chat" ? "modeChat" : "modeCode"} />
-            </button>
+            {btn}
           </Tooltip>
-        ))}
-      </div>
+        );
+      })}
     </div>
   );
 }
@@ -123,7 +141,7 @@ function NavRow({ icon, label, onClick, active, badge }: { icon: Parameters<type
  * folding slides closed rather than snapping. `persistentAction` keeps the heading buttons
  * visible; otherwise they appear on hover.
  */
-function Section({ id, title, children, action, persistentAction, className, titleAddon }: { id: string; title: string; children: React.ReactNode; action?: React.ReactNode; persistentAction?: boolean; className?: string; /** After the title, inside the fold button (e.g. a warning mark). */ titleAddon?: React.ReactNode }) {
+function Section({ id, title, children, action, persistentAction, className, titleAddon, count }: { id: string; title: string; children: React.ReactNode; action?: React.ReactNode; persistentAction?: boolean; className?: string; /** After the title, inside the fold button (e.g. a warning mark). */ titleAddon?: React.ReactNode; /** Rows in the section, shown at the heading's right edge. */ count?: number }) {
   const app = useApp();
   const bodyId = useId();
   const folded = app.ui.foldedSections.includes(id);
@@ -137,6 +155,7 @@ function Section({ id, title, children, action, persistentAction, className, tit
           <Icon name="chevronDown" size={12} />
         </button>
         {action && <div className={`sidebar__heading-actions ${persistentAction ? "is-persistent" : ""}`}>{action}</div>}
+        {count ? <span className="sidebar__heading-count">{count}</span> : null}
       </div>
       <div className="sidebar__section-body" id={bodyId} inert={folded} aria-hidden={folded || undefined}>
         <div className="sidebar__section-inner">{children}</div>
@@ -174,7 +193,7 @@ export function ProfileFooter({ onAccount, onSettings, accountOpen = false }: { 
         </span>
         <span className="profile__name">
           <span className="sidebar__title">{name}</span>
-          {account && account !== name && <span className="profile__org"> · {account}</span>}
+          <span className="profile__sub">{account && account !== name ? account : account ? t("sidebar.signedInShort") : t("sidebar.localProfile")}</span>
         </span>
       </button>
       <IconButton icon="settings" size="sm" label={t("sidebar.settings")} shortcut={isMac() ? "⌘," : "Ctrl+,"} onClick={onSettings} />
@@ -208,7 +227,7 @@ function SidebarResize() {
   );
 }
 
-export function Sidebar({ hidden = false }: { hidden?: boolean }) {
+export function Sidebar({ hidden = false, rail = false }: { hidden?: boolean; /** Collapsed inline: show the icon strip instead. */ rail?: boolean }) {
   const app = useApp();
   const { ui } = app;
   const shell = useShell();
@@ -253,19 +272,32 @@ export function Sidebar({ hidden = false }: { hidden?: boolean }) {
   const startNew = () => app.setUi({ activeSession: null, view: "main", activeProject: null });
   const go = (section: string) => () => app.openDeepLink(`genie://settings/${section}`);
 
+  const newLabel = ui.mode === "code" ? t("sidebar.newSession") : t("sidebar.newChat");
+  const newKey = isMac() ? "⌘N" : "Ctrl+N";
   return (
+    <>
+    {rail && <SidebarRail newLabel={newLabel} newKey={newKey} onNew={startNew} onSearch={() => setSearch(true)} onAccount={go("account")} />}
     <nav className="sidebar" aria-label="Sidebar" inert={hidden} aria-hidden={hidden || undefined}>
+      {/* Title bar: sidebar toggle and history on the left, Search and New on the right. */}
       <div className="titlebar" data-tauri-drag-region>
-        <TitlebarControls />
+        <div className="titlebar__controls">
+          <IconButton icon="sidebar" size="sm" label={t("sidebar.toggle")} shortcut={isMac() ? "⌘." : "Ctrl+."} onClick={shell.toggleSidebar} />
+          <IconButton icon="chevronLeft" size="sm" label={t("sidebar.back")} disabled={!app.canGoBack} onClick={() => app.goBack()} />
+          <IconButton icon="chevronRight" size="sm" label={t("sidebar.forward")} disabled={!app.canGoForward} onClick={() => app.goForward()} />
+          <span className="titlebar__gap" data-tauri-drag-region />
+          <IconButton icon="search" size="sm" label={t("sidebar.search")} shortcut={`${modKey()}K`} onClick={() => setSearch(true)} />
+          <IconButton icon="plus" size="sm" label={newLabel} shortcut={newKey} className={`sidebar__new${isNew ? " is-active" : ""}`} onClick={startNew} />
+        </div>
+      </div>
+      <div className="sidebar__mode">
+        <ModeSwitch labeled />
       </div>
 
       {/* Like Claude Desktop: the nav rows and the chat list scroll together as one column;
           only the title-bar strip and the profile footer stay put. */}
       <div className="sidebar__scroll">
       <div className="sidebar__nav">
-        <NavRow icon="plus" label={ui.mode === "code" ? t("sidebar.newSession") : t("sidebar.newChat")} onClick={startNew} active={isNew} />
-        <NavRow icon="search" label={t("sidebar.search")} onClick={() => setSearch(true)} badge={<kbd className="nav-row__kbd">{modKey()}K</kbd>} />
-        {ui.mode === "chat" && <NavRow icon="projects" label={t("sidebar.projects")} onClick={() => app.setUi({ view: "project", activeProject: null, activeSession: null })} active={ui.view === "project" && !ui.activeProject} />}
+        {ui.mode === "chat" && <NavRow icon="projects" label={t("sidebar.projects")} onClick={() => app.setUi({ view: "project", activeProject: null, activeSession: null })} active={ui.view === "project" && !ui.activeProject} badge={app.projects.length ? <span className="nav-row__count">{app.projects.length}</span> : undefined} />}
         <NavRow icon="artifacts" label={t("sidebar.artifacts")} onClick={() => app.setUi({ view: "artifacts", activeSession: null })} active={ui.view === "artifacts"} />
         <NavRow icon="plug" label={t("sidebar.connectors")} onClick={() => app.setUi({ view: "connectors", activeSession: null })} active={ui.view === "connectors"} />
         <NavRow icon="customize" label={t("sidebar.customize")} onClick={() => app.openDeepLink("genie://settings/genie")} />
@@ -306,6 +338,36 @@ export function Sidebar({ hidden = false }: { hidden?: boolean }) {
       {newCode !== null && <NewCodeSession initialPath={newCode || undefined} onClose={() => setNewCode(null)} />}
       {newProject && <NewProject onClose={() => setNewProject(false)} />}
     </nav>
+    </>
+  );
+}
+
+/**
+ * The collapsed sidebar: a narrow strip of icon buttons (New, Search, the nav pages, Settings).
+ * The page header keeps the toggle and history buttons; the strip's top is window drag space.
+ */
+function SidebarRail({ newLabel, newKey, onNew, onSearch, onAccount }: { newLabel: string; newKey: string; onNew: () => void; onSearch: () => void; onAccount: () => void }) {
+  const app = useApp();
+  const { ui } = app;
+  const page = (view: "project" | "artifacts" | "connectors") => () => app.setUi(view === "project" ? { view, activeProject: null, activeSession: null } : { view, activeSession: null });
+  return (
+    <nav className="sidebar-rail" aria-label="Sidebar">
+      <div className="sidebar-rail__drag" data-tauri-drag-region />
+      <IconButton icon="plus" size="sm" label={newLabel} shortcut={newKey} className="sidebar__new" onClick={onNew} />
+      <IconButton icon="search" size="sm" label={t("sidebar.search")} shortcut={`${modKey()}K`} onClick={onSearch} />
+      <span className="sidebar-rail__rule" aria-hidden />
+      {ui.mode === "chat" && <IconButton icon="projects" size="sm" label={t("sidebar.projects")} className={ui.view === "project" && !ui.activeProject ? "is-active" : undefined} onClick={page("project")} />}
+      <IconButton icon="artifacts" size="sm" label={t("sidebar.artifacts")} className={ui.view === "artifacts" ? "is-active" : undefined} onClick={page("artifacts")} />
+      <IconButton icon="plug" size="sm" label={t("sidebar.connectors")} className={ui.view === "connectors" ? "is-active" : undefined} onClick={page("connectors")} />
+      <IconButton icon="customize" size="sm" label={t("sidebar.customize")} onClick={() => app.openDeepLink("genie://settings/genie")} />
+      <span className="sidebar-rail__gap" />
+      <IconButton icon="settings" size="sm" label={t("sidebar.settings")} shortcut={isMac() ? "⌘," : "Ctrl+,"} onClick={() => app.setUi({ view: "settings" })} />
+      <button type="button" className="sidebar-rail__avatar" aria-label={t("sidebar.account")} onClick={onAccount}>
+        <span className="avatar" aria-hidden>
+          {initials(app.userName)}
+        </span>
+      </button>
+    </nav>
   );
 }
 
@@ -316,15 +378,15 @@ function ChatList({ items, app, onNewProject }: { items: SessionSummary[]; app: 
   const unpinned = sorted.filter((s) => !s.pinned);
   const rest = ui.sidebarShow === "active" ? unpinned.filter((s) => ACTIVE.has(s.status)) : unpinned;
   const fresh = useFreshIds(sorted.map((s) => s.session_id));
-  const filtered = ui.sidebarShow !== "all" || ui.sidebarGroupByDate;
+  const filtered = ui.sidebarShow !== "all" || ui.sidebarDateGroups;
   const row = (s: SessionSummary) => <SessionRow key={s.session_id} s={s} app={app} active={isActiveRow(app, s)} wsKind={app.workspaceKind(s.session_id)} fresh={fresh(s.session_id)} />;
   const filter = (
     <Menu
       label={t("sidebar.filter")}
       align="right"
       items={[
-        { id: "flat", group: t("sidebar.view"), label: t("sidebar.listFlat"), checked: !ui.sidebarGroupByDate, onSelect: () => app.setUi({ sidebarGroupByDate: false }) },
-        { id: "date", group: t("sidebar.view"), label: t("sidebar.listByDate"), checked: ui.sidebarGroupByDate, onSelect: () => app.setUi({ sidebarGroupByDate: true }) },
+        { id: "flat", group: t("sidebar.view"), label: t("sidebar.listFlat"), checked: !ui.sidebarDateGroups, onSelect: () => app.setUi({ sidebarDateGroups: false }) },
+        { id: "date", group: t("sidebar.view"), label: t("sidebar.listByDate"), checked: ui.sidebarDateGroups, onSelect: () => app.setUi({ sidebarDateGroups: true }) },
         { id: "all", group: t("sidebar.show"), label: t("sidebar.showAll"), checked: ui.sidebarShow === "all", onSelect: () => app.setUi({ sidebarShow: "all" }) },
         { id: "active", group: t("sidebar.show"), label: t("sidebar.showActive"), checked: ui.sidebarShow === "active", onSelect: () => app.setUi({ sidebarShow: "active" }) },
       ]}
@@ -334,32 +396,41 @@ function ChatList({ items, app, onNewProject }: { items: SessionSummary[]; app: 
   return (
     <>
       {app.projects.length > 0 && (
-        <Section id="projects" title={t("sidebar.projects")} action={<IconButton icon="plus" size="sm" label={t("sidebar.newProject")} onClick={onNewProject} />}>
+        <Section id="projects" title={t("sidebar.projects")} count={app.projects.length} action={<IconButton icon="plus" size="sm" label={t("sidebar.newProject")} onClick={onNewProject} />}>
           {[...app.projects]
             .sort((a, b) => Number(!!b.starred) - Number(!!a.starred))
             .map((p) => (
               <div key={p.project_id} className={`sidebar__row ${ui.view === "project" && ui.activeProject === p.project_id ? "is-active" : ""}`}>
                 <button className="sidebar__link" onClick={() => app.setUi({ view: "project", activeProject: p.project_id })}>
-                  <Icon name="folder" />
+                  <span className="sidebar__projicon" aria-hidden>
+                    <Icon name="folder" size={15} />
+                  </span>
                   <span className="sidebar__title">{p.name}</span>
-                  {p.starred && <span className="muted" title={t("project.starred")} aria-label={t("project.starred")}>★</span>}
+                  {p.starred && (
+                    <span className="sidebar__star" title={t("project.starred")} aria-label={t("project.starred")}>
+                      ★
+                    </span>
+                  )}
                 </button>
               </div>
             ))}
         </Section>
       )}
       {pinned.length > 0 && (
-        <Section id="pinned" title={t("sidebar.pinned")}>
+        <Section id="pinned" title={t("sidebar.pinned")} count={pinned.length}>
           {pinned.map(row)}
         </Section>
       )}
       {unpinned.length > 0 && (
-        <Section id="recents" title={t("sidebar.chatsAndTasks")} action={filter} persistentAction>
+        <Section id="recents" title={t("sidebar.chatsAndTasks")} count={rest.length} action={filter}>
           {rest.length === 0 && <div className="sidebar__empty muted">{t("sidebar.noActive")}</div>}
-          {ui.sidebarGroupByDate
+          {ui.sidebarDateGroups
             ? groupByDate(rest).map(([g, list]) => (
                 <div key={g} className="sidebar__dategroup">
-                  <div className="sidebar__group">{t(DATE_LABEL[g])}</div>
+                  <div className="sidebar__group">
+                    <span>{t(DATE_LABEL[g])}</span>
+                    <span className="sidebar__group-count">{list.length}</span>
+                  </div>
                   {list.map(row)}
                 </div>
               ))
@@ -450,6 +521,10 @@ function CodeList({ items, app }: { items: SessionSummary[]; app: App }) {
   const projects = app.codeWorkspaces;
   const fresh = useFreshIds(sorted.map((s) => s.session_id));
   const missing = useMissingFolders(app, projects);
+  const sessionRow = (s: SessionSummary) => {
+    const w = s.workspace_id && projects.find((p) => sameWorkspace(s.workspace_id, p));
+    return <SessionRow key={s.session_id} s={s} app={app} active={isActiveRow(app, s)} wsKind={app.workspaceKind(s.session_id)} code fresh={fresh(s.session_id)} tip={w ? folderName(w) : t("code.noProject")} />;
+  };
   const addFolder = () =>
     void app.pickFolderIn(app.ui.codeEnvironment, t("code.folder")).then(
       (p) => {
@@ -474,7 +549,7 @@ function CodeList({ items, app }: { items: SessionSummary[]; app: App }) {
     );
   return (
     <>
-      <Section id="code:projects" title={t("sidebar.projects")} persistentAction action={<IconButton icon="plus" size="sm" label={t("picker.addFolder")} onClick={addFolder} />}>
+      <Section id="code:projects" title={t("sidebar.projects")} count={projects.length} action={<IconButton icon="plus" size="sm" label={t("picker.addFolder")} onClick={addFolder} />}>
         {projects.length ? (
           projects.map((w) => <ProjectRow key={w} w={w} app={app} missing={missing(w)} count={sorted.filter((s) => sameWorkspace(s.workspace_id, w)).length} />)
         ) : (
@@ -484,11 +559,18 @@ function CodeList({ items, app }: { items: SessionSummary[]; app: App }) {
           </button>
         )}
       </Section>
-      <Section id="code:sessions" title={t("code.sessions")}>
-        {sorted.map((s) => {
-          const w = s.workspace_id && projects.find((p) => sameWorkspace(s.workspace_id, p));
-          return <SessionRow key={s.session_id} s={s} app={app} active={isActiveRow(app, s)} wsKind={app.workspaceKind(s.session_id)} code fresh={fresh(s.session_id)} tip={w ? folderName(w) : t("code.noProject")} />;
-        })}
+      <Section id="code:sessions" title={t("code.sessions")} count={sorted.length}>
+        {app.ui.sidebarDateGroups
+          ? groupByDate(sorted).map(([g, list]) => (
+              <div key={g} className="sidebar__dategroup">
+                <div className="sidebar__group">
+                  <span>{t(DATE_LABEL[g])}</span>
+                  <span className="sidebar__group-count">{list.length}</span>
+                </div>
+                {list.map(sessionRow)}
+              </div>
+            ))
+          : sorted.map(sessionRow)}
         {!sorted.length && <div className="sidebar__empty">{t("code.sessionsEmpty")}</div>}
       </Section>
     </>
@@ -632,15 +714,15 @@ const SessionRow = memo(function SessionRow({ s, app, active, wsKind, code, fres
           onKeyDown={(e) => e.key === "F2" && (e.preventDefault(), startRename())}
           aria-current={active ? "page" : undefined}
         >
-          {/* Only sessions that need attention get a mark; idle titles sit flush with the headings. */}
-          {STATUS_TONE[s.status] && (
-            <span className="sidebar__mark">
-              <span className={`dot ${STATUS_TONE[s.status]}`} aria-label={s.status} />
-            </span>
-          )}
-          {wsKind && (
-            <span className="sidebar__kind" aria-label={t(`artifacts.type.${wsKind}`)}>
+          {/* One 15 px slot before every title, so titles line up: the status dot while Genie
+              works or waits; otherwise what a Docs/Slides/Sheets chat makes, or a grey dot. */}
+          {wsKind && !STATUS_TONE[s.status] ? (
+            <span className="sidebar__mark sidebar__kind" aria-label={t(`artifacts.type.${wsKind}`)}>
               <Icon name={wsKind} size={13} />
+            </span>
+          ) : (
+            <span className="sidebar__mark">
+              <span className={`dot ${STATUS_TONE[s.status] ?? "dot--idle"}`} aria-label={STATUS_TONE[s.status] ? s.status : undefined} />
             </span>
           )}
           <span className="sidebar__title">{s.title || untitled}</span>

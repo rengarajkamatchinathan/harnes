@@ -133,7 +133,8 @@ export interface UiState {
   /** Sidebar sections the user folded (e.g. "pinned", "recents", a workspace path). */
   foldedSections: string[];
   /** Chat list in the sidebar: split into Today / Yesterday / Previous 7 days / Older. */
-  sidebarGroupByDate: boolean;
+  /** Chat and session lists grouped by Today / Yesterday / … (was `sidebarGroupByDate`, default off; renamed so the new default reaches everyone). */
+  sidebarDateGroups: boolean;
   /** Chat list filter: everything, or only chats that are working or waiting on you. */
   sidebarShow: "all" | "active";
   /** Slash commands used most recently first (the `/` menu's order, D58). */
@@ -219,7 +220,7 @@ const DEFAULT_UI: UiState = {
   displayName: "",
   sidebarCollapsed: false,
   foldedSections: [],
-  sidebarGroupByDate: false,
+  sidebarDateGroups: true,
   sidebarShow: "all",
   recentCommands: [],
   browserOpenLinks: true,

@@ -3,6 +3,9 @@ import type { Platform } from "./types";
 export * from "./types";
 
 /** Tauri inside the app window; the in-memory mock engine in a plain browser (dev/tests). */
+/** Running inside the desktop (Tauri) window, whichever engine it uses. */
+export const inDesktopWindow = () => !!(globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+
 export async function detectPlatform(): Promise<Platform> {
   const w = globalThis as { __TAURI_INTERNALS__?: unknown; location?: Location };
   // `VITE_GENIE_ENGINE=mock` (the `desktop:mock` script) runs the window on the in-browser

@@ -12,6 +12,8 @@ export const MIN_MAIN = 480;
 export const SIDEBAR_MIN = 220;
 export const SIDEBAR_MAX = 420;
 export const SIDEBAR_DEFAULT = 288;
+/** Width of the collapsed sidebar's icon strip (keep in step with ui/sidebar.css). */
+export const RAIL_W = 52;
 export const PANEL_MIN = 320;
 export const PANEL_DEFAULT = 600;
 

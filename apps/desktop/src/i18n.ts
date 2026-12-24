@@ -315,6 +315,7 @@ const en = {
   "sidebar.account": "Account",
   "sidebar.signedIn": "Signed in as {name}",
   "sidebar.localProfile": "Local profile",
+  "sidebar.signedInShort": "Signed in",
   "row.rename": "Rename",
   "row.actions": "Chat actions",
   "row.pin": "Pin",

@@ -13,8 +13,9 @@ import "katex/dist/katex.min.css";
 import "@genie/ui/tokens.css";
 import "@genie/ui/ui.css";
 import "./app.css";
+import "./ui/sidebar.css";
 import { UiProvider } from "@genie/ui";
-import { detectPlatform } from "./platform";
+import { detectPlatform, inDesktopWindow } from "./platform";
 import { App } from "./state/app";
 import { AppContext } from "./ui/context";
 import { Root } from "./ui/Root";
@@ -22,6 +23,10 @@ import { Root } from "./ui/Root";
 // Host OS from the webview itself (the engine's `os` is "mock" in the browser preview), so
 // CSS can size type for Windows' thinner font rendering from the first paint.
 if (/Windows/i.test(navigator.userAgent)) document.documentElement.dataset.platform = "windows";
+// The desktop window on macOS draws its traffic lights over the title strip (Overlay title bar).
+// Mark it at boot, so the strip leaves room for them before the engine reports its OS, and also
+// when the window runs on the mock engine (whose `os` is "mock").
+if (inDesktopWindow() && /Mac/i.test(navigator.platform)) document.documentElement.dataset.os = "macos";
 
 async function boot() {
   const platform = await detectPlatform();
