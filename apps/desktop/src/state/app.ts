@@ -42,6 +42,10 @@ export const isArtifactKind = (k: unknown): k is ArtifactKind => typeof k === "s
 export type View = "main" | "settings" | "project" | "folder" | "handoff" | "artifacts" | "connectors";
 export type PanelTab = "artifact" | "browser" | "changes" | "files" | "terminal" | "sidechat" | "tasks" | "agent";
 
+/** The chat screens that can carry an animated background, and the backgrounds on offer. */
+export type BgScreen = "chatHome" | "chatSession" | "codeHome" | "codeSession";
+export type BgKind = "matrix" | "stars" | "sparkles" | "beams" | "threads" | "retro" | "none";
+
 export interface UiState {
   mode: SessionKind;
   view: View;
@@ -119,6 +123,8 @@ export interface UiState {
   zoom: number;
   /** Wrap long lines in chat code blocks instead of scrolling sideways. */
   codeWrap: boolean;
+  /** Settings → Appearance → Background: the animated backdrop of each chat screen. */
+  backgrounds: Record<BgScreen, BgKind>;
   /** The D35 notice was shown before code execution was first turned on. */
   codeExecNoticeSeen: boolean;
   /** "What should Genie call you?" — greeting and sidebar footer. */
@@ -208,6 +214,7 @@ const DEFAULT_UI: UiState = {
   showDeveloper: false,
   zoom: 1,
   codeWrap: false,
+  backgrounds: { chatHome: "matrix", chatSession: "matrix", codeHome: "matrix", codeSession: "matrix" },
   codeExecNoticeSeen: false,
   displayName: "",
   sidebarCollapsed: false,
@@ -560,7 +567,7 @@ export class App extends Emitter {
 
   async start() {
     const [state] = await Promise.all([this.platform.loadState().catch(() => ({}))]);
-    this.ui = { ...DEFAULT_UI, ...(state as Partial<UiState>), view: "main", appearance: { ...DEFAULT_APPEARANCE, ...((state as Partial<UiState>).appearance ?? {}) }, budgets: normalizeBudgets((state as Partial<UiState>).budgets) };
+    this.ui = { ...DEFAULT_UI, ...(state as Partial<UiState>), view: "main", appearance: { ...DEFAULT_APPEARANCE, ...((state as Partial<UiState>).appearance ?? {}) }, backgrounds: { ...DEFAULT_UI.backgrounds, ...((state as Partial<UiState>).backgrounds ?? {}) }, budgets: normalizeBudgets((state as Partial<UiState>).budgets) };
     // The right panel's old default (420px) was too tight for diffs; a width the user never changed moves to the new default.
     if (this.ui.panelWidth === 420) this.ui.panelWidth = DEFAULT_UI.panelWidth;
     if ((state as { firstRunDone?: boolean }).firstRunDone) this.ui.firstRunDone = true;

@@ -7,6 +7,8 @@ import { formatCost, formatTokens, t, type MsgKey } from "../../i18n";
 import { PetStudio } from "../code/PetStudio";
 import { errorKind, type CliInstall } from "../../platform";
 import { useApp, useAsync } from "../context";
+import { BG_KINDS, BG_SCREENS } from "../ChatBackground";
+import type { BgKind } from "../../state/app";
 import { DeleteAllData } from "./ManageSections";
 export { DeveloperSection } from "./Developer";
 import { OverallBudget } from "../BudgetGuard";
@@ -154,6 +156,18 @@ export function AppearanceSection() {
         <SettingRow label={t("appearance.wrap")} description={t("appearance.wrapHint")}>
           <Switch checked={app.ui.codeWrap} onChange={(v) => app.setUi({ codeWrap: v })} aria-label={t("appearance.wrap")} />
         </SettingRow>
+      </SettingsGroup>
+      <SettingsGroup title={t("appearance.group.background")}>
+        {BG_SCREENS.map((screen) => (
+          <SettingRow key={screen} label={t(`appearance.bg.${screen}`)} description={t(`appearance.bg.${screen}Hint`)} htmlFor={`set-bg-${screen}`}>
+            <Select
+              id={`set-bg-${screen}`}
+              value={app.ui.backgrounds[screen]}
+              onChange={(v) => app.setUi({ backgrounds: { ...app.ui.backgrounds, [screen]: v as BgKind } })}
+              options={BG_KINDS.map((k) => ({ value: k, label: t(`appearance.bg.kind.${k}`) }))}
+            />
+          </SettingRow>
+        ))}
       </SettingsGroup>
       <SettingsGroup title={t("appearance.group.typography")}>
         <SettingRow label={t("appearance.zoom")} description={t("appearance.zoomHint")}>

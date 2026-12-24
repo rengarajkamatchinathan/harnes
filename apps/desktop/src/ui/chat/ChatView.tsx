@@ -23,6 +23,7 @@ import { ComposerMascot } from "../code/ComposerMascot";
 import { NO_MASCOT } from "../code/mascots";
 import { useShell } from "../shell";
 import { DockToggles } from "../panel/RightPanel";
+import { ChatBackground } from "../ChatBackground";
 import { LOCAL_ENV } from "../../state/environments";
 import { Transcript } from "./Transcript";
 import { RewindDialog, WorktreeFooter } from "../code/CodeExtras";
@@ -93,6 +94,7 @@ function EmptyHero({ noProvider }: { noProvider: boolean }) {
   const ideaIcon: IconName[] = ["file", "clock", "code"];
   return (
     <div className="chat">
+      <ChatBackground screen="chatHome" />
       <Header
         panels={false}
         right={
@@ -260,6 +262,7 @@ function EmptyCode({ noProvider }: { noProvider: boolean }) {
   const [worktree, setWorktree] = useState(false);
   return (
     <div className="chat">
+      <ChatBackground screen="codeHome" />
       {/* Terminal, files, diff and browser need a session; their toggles appear once it exists. */}
       <Header panels={false}>
         <span className="chat__title chat__title--muted">{t("sidebar.newSession")}</span>
@@ -441,6 +444,7 @@ function SessionView({ id }: { id: string }) {
 
   return (
     <div className="chat">
+      <ChatBackground screen={code ? "codeSession" : "chatSession"} />
       <Header
         right={
           statusText && (

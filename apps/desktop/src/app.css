@@ -246,9 +246,10 @@ code { font-size: 0.92em; }
 /* Empty chat: greeting hero (Claude Desktop pattern, Genie mark and type). */
 .hero { position: relative; isolation: isolate; flex: 1; overflow: auto; display: grid; place-items: center; padding: var(--space-6) var(--space-4) 4vh; }
 /* Expressive look: a dot grid that fades out from the centre, and a soft violet spotlight. */
-.hero::before, .hero::after { content: ""; position: absolute; z-index: -1; pointer-events: none; }
-.hero::before { inset: 0; background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 22px 22px; -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 42%, #000 30%, transparent 78%); mask-image: radial-gradient(ellipse 70% 60% at 50% 42%, #000 30%, transparent 78%); }
-.hero::after { left: 50%; top: 8%; width: min(820px, 92%); height: 460px; transform: translateX(-50%); background: radial-gradient(closest-side, var(--glow), transparent); }
+/* The animated background (matrix / shooting stars, Settings → Appearance) behind every chat screen. */
+.chat { position: relative; isolation: isolate; }
+.chat-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; -webkit-mask-image: radial-gradient(ellipse 90% 85% at 50% 45%, #000 50%, transparent 100%); mask-image: radial-gradient(ellipse 90% 85% at 50% 45%, #000 50%, transparent 100%); }
+.chat-bg--quiet { opacity: 0.6; }
 .hero__inner { width: min(660px, 100%); display: grid; gap: var(--space-3); }
 .hero__title { margin: 0 0 var(--space-5); font-family: var(--font-display); font-size: clamp(28px, 2.4vw + 14px, 40px); font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; text-align: center; text-wrap: balance; animation: hero-in var(--dur-slow) var(--ease-out) both; }
 .hero__title .hero__mark { margin-right: 0.3em; vertical-align: -0.12em; }
@@ -263,8 +264,8 @@ code { font-size: 0.92em; }
 /* Expressive look: the hero composer's border is a slowly turning violet -> cyan light. */
 @property --glow-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 .hero .composer--hero, .hero .composer--hero:hover, .hero .composer--hero:focus-within { border-color: transparent; }
-.hero .composer--hero { background: linear-gradient(var(--surface-raised), var(--surface-raised)) padding-box, conic-gradient(from var(--glow-angle), var(--border) 0 52%, var(--brand-from) 68%, var(--brand-to) 80%, var(--border) 94%) border-box; box-shadow: var(--shadow-composer), 0 8px 40px var(--glow); animation: glow-turn 7s linear infinite; }
-.hero .composer--hero:focus-within { box-shadow: var(--shadow-composer), 0 0 0 3px var(--glow), 0 8px 40px var(--glow); }
+.hero .composer--hero { background: linear-gradient(var(--surface-raised), var(--surface-raised)) padding-box, conic-gradient(from var(--glow-angle), var(--border) 0 52%, var(--brand-from) 68%, var(--brand-to) 80%, var(--border) 94%) border-box; box-shadow: var(--shadow-composer); animation: glow-turn 7s linear infinite; }
+.hero .composer--hero:focus-within { box-shadow: var(--shadow-composer), 0 0 0 3px var(--glow); }
 @keyframes glow-turn { to { --glow-angle: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .hero .composer--hero { animation: none; --glow-angle: 200deg; } }
 .hero__foot { padding: 0 var(--space-2); }
