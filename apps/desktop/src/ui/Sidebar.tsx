@@ -76,6 +76,8 @@ const STATUS_TONE: Record<string, string> = { running: "dot--running", awaiting_
 
 /** Working or waiting on the user: what "Active only" keeps in the chat list. */
 const ACTIVE = new Set(["running", "compacting", "interrupting", "awaiting_ask", "paused"]);
+/** Statuses where Genie is busy: the row gets a light running round its edge. */
+const WORKING = new Set(["running", "compacting", "interrupting"]);
 
 const DATE_LABEL: Record<DateGroup, Parameters<typeof t>[0]> = { pinned: "sidebar.pinned", today: "sidebar.today", yesterday: "sidebar.yesterday", week: "sidebar.week", older: "sidebar.older" };
 
@@ -594,7 +596,7 @@ const SessionRow = memo(function SessionRow({ s, app, active, wsKind, code, fres
 
   return (
     <div
-      className={`sidebar__row ${code ? "sidebar__row--code" : ""} ${active ? "is-active" : ""} ${fresh ? "is-new" : ""} ${renaming ? "is-renaming" : ""} ${hint ? "" : "has-time"}`}
+      className={`sidebar__row ${code ? "sidebar__row--code" : ""} ${active ? "is-active" : ""} ${fresh ? "is-new" : ""} ${renaming ? "is-renaming" : ""} ${hint ? "" : "has-time"} ${WORKING.has(s.status) ? "is-working" : ""}`}
       onContextMenu={(e) => {
         // Right-click opens the same actions menu as the ··· button.
         if (renaming) return;

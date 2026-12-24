@@ -1,5 +1,6 @@
 // The virtualised transcript (05 §2.2, §7): only visible messages are mounted; rows are
 // memoised on `rev`; the view sticks to the bottom while streaming unless the user scrolls.
+import { ScrambleText } from "../Effects";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Citation, Part } from "@genie/protocol";
@@ -955,7 +956,11 @@ export function TurnIndicator({ store }: { store: SessionStore }) {
       <span className="turn__mark" aria-hidden>
         <GenieMark size={20} state="thinking" />
       </span>
-      {label && <span className="turn__label">{label}</span>}
+      {label && (
+        <span className="turn__label">
+          <ScrambleText text={label} />
+        </span>
+      )}
       {label && took >= 3000 && <span className="turn__time">{elapsed(took)}</span>}
     </div>
   );

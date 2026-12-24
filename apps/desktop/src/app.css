@@ -268,6 +268,26 @@ code { font-size: 0.92em; }
 .hero .composer--hero:focus-within { box-shadow: var(--shadow-composer), 0 0 0 3px var(--glow); }
 @keyframes glow-turn { to { --glow-angle: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .hero .composer--hero { animation: none; --glow-angle: 200deg; } }
+/* Moving border: while Genie works, a light runs round the reply box and the session's sidebar
+ * row (a 1px conic ring drawn on ::before, masked to the edge, so layout doesn't move). */
+.composer--working::before, .sidebar__row.is-working::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; background: conic-gradient(from var(--glow-angle), transparent 0 55%, var(--brand-from) 74%, var(--brand-to) 86%, transparent 97%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); animation: glow-turn 2.6s linear infinite; }
+.sidebar__row.is-working { position: relative; }
+.sidebar__row.is-working::before { inset: 0; animation-duration: 3.2s; }
+@media (prefers-reduced-motion: reduce) { .composer--working::before, .sidebar__row.is-working::before { animation: none; --glow-angle: 200deg; } }
+/* Home: example prompts take turns in the empty box (Aceternity's Placeholders and Vanish Input). */
+.composer__ph { grid-area: 1 / 1; align-self: start; pointer-events: none; color: var(--text-faint); font-size: var(--chat-font-size); line-height: var(--line-normal); padding: 0 var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity 280ms var(--ease), transform 280ms var(--ease); }
+.composer__ph.is-out { opacity: 0; transform: translateY(-8px); }
+.composer__ph.is-in { opacity: 0; transform: translateY(8px); transition: none; }
+.composer__field.is-vanishing > .composer__input { color: transparent; }
+/* Home greeting: "Ask Genie to <changing words>". */
+.hero__flip { margin: calc(var(--space-2) * -1) 0 0; color: var(--text-muted); font-size: var(--text-lg, 17px); text-align: center; }
+.flip-words__word { display: inline-block; color: var(--accent-text, var(--brand-from)); font-weight: 500; transition: opacity 280ms var(--ease), filter 280ms var(--ease), transform 280ms var(--ease); }
+.flip-words__word.is-out { opacity: 0; filter: blur(6px); transform: translateY(-6px); }
+.flip-words__word.is-in { opacity: 0; filter: blur(6px); transform: translateY(6px); transition: none; }
+/* Streaming replies: words that just arrived fade in from a soft blur. */
+.gen-word { animation: gen-in 420ms var(--ease) both; }
+@keyframes gen-in { from { opacity: 0; filter: blur(4px); } }
+@media (prefers-reduced-motion: reduce) { .gen-word { animation: none; } .composer__ph, .flip-words__word { transition: none; } }
 .hero__foot { padding: 0 var(--space-2); }
 .hero__foot .textbtn { max-width: 260px; }
 .hero__foot .textbtn.is-set > .g-icon:first-child { color: var(--accent); }

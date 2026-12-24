@@ -24,6 +24,7 @@ import { NO_MASCOT } from "../code/mascots";
 import { useShell } from "../shell";
 import { DockToggles } from "../panel/RightPanel";
 import { ChatBackground } from "../ChatBackground";
+import { FlipWords } from "../Effects";
 import { LOCAL_ENV } from "../../state/environments";
 import { Transcript } from "./Transcript";
 import { RewindDialog, WorktreeFooter } from "../code/CodeExtras";
@@ -116,7 +117,13 @@ function EmptyHero({ noProvider }: { noProvider: boolean }) {
             </span>
             {app.ui.incognito ? t("sidebar.incognito") : greeting(app.userName)}
           </h1>
-          {app.ui.incognito && <p className="muted hero__sub">{t("chat.incognitoBanner")}</p>}
+          {app.ui.incognito ? (
+            <p className="muted hero__sub">{t("chat.incognitoBanner")}</p>
+          ) : (
+            <p className="hero__sub hero__flip">
+              <FlipWords prefix={t("hero.flipPrefix")} words={t("hero.flipWords").split("|")} />
+            </p>
+          )}
           <div className="hero__composer">
             <BrowserMiniSlot sessionId={null} />
             <Composer

@@ -16,6 +16,7 @@ import { RewindDialog } from "../code/CodeExtras";
 import { checksFor, sendGate, type BudgetCheck } from "../../state/budget";
 import { BudgetNotice, checkMessage, useBudgetChecks } from "../BudgetGuard";
 import { useDictation } from "./dictation";
+import { useRotating, vanishText } from "../Effects";
 import { McpPromptPicker, McpResourcePicker, type McpResource } from "./McpPickers";
 import { findCommand, hintAfter, needsArgs, parseSlash, pickAction, pushRecent, rankCommands, slashQuery } from "./slash";
 import { ChoiceDialog, CommandPicker, HelpDialog, SlashMenu, runClientCommand, useCommands, type CommandDialog } from "./SlashMenu";
@@ -258,6 +259,9 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
   }, [inject?.n]);
   const [drag, setDrag] = useState(false);
   const [sending, setSending] = useState(false);
+  // Home: example prompts take turns in the empty box, and sent text dissolves.
+  const hero = layout === "hero";
+  const [vanishing, setVanishing] = useState(false);
   const [connectors, setConnectors] = useState(false);
   const [skillPick, setSkillPick] = useState(false);
   const [menuSel, setMenuSel] = useState(0);
@@ -436,6 +440,10 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
       }
     }
     setSending(true);
+    if (hero && body && taRef.current) {
+      vanishText(taRef.current, body);
+      setVanishing(true);
+    }
     try {
       const s = store ?? (await onCreate?.());
       if (!s) return;
@@ -452,6 +460,7 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
       app.toast({ title: msg, tone: "danger" });
     } finally {
       setSending(false);
+      setVanishing(false);
     }
   };
 
@@ -510,8 +519,17 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
   const tooBig = (a: Attachment) => !!modelInfo?.context_window && a.size / 4 > modelInfo.context_window;
 
   const hint = typedCmd && typed ? hintAfter(typedCmd, typed.args) : null;
+  const basePh = drag ? t("composer.dropHere") : busy ? t("composer.placeholderBusy") : (placeholder ?? t("composer.placeholder"));
+  const rotateOn = hero && !text && !drag && !busy;
+  const examples = useMemo(() => [basePh, ...t("composer.examples").split("|")], [basePh]);
+  const rotating = useRotating(examples, 3200, rotateOn);
   const textarea = (
-    <div className="composer__field">
+    <div className={`composer__field ${vanishing ? "is-vanishing" : ""}`}>
+      {rotateOn && (
+        <span className={`composer__ph ${rotating.phase ? `is-${rotating.phase}` : ""}`} aria-hidden>
+          {rotating.value}
+        </span>
+      )}
       {typedCmd && (
         <div ref={mirrorRef} className="composer__input composer__mirror" aria-hidden>
           <span className="slash-token">{text.slice(0, tokenLen)}</span>
@@ -524,7 +542,7 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
         className={`composer__input ${typedCmd ? "composer__input--token" : ""}`}
         rows={1}
         value={text}
-        placeholder={drag ? t("composer.dropHere") : busy ? t("composer.placeholderBusy") : (placeholder ?? t("composer.placeholder"))}
+        placeholder={rotateOn ? "" : basePh}
         aria-label={t("composer.placeholder")}
         role={menuOpen ? "combobox" : undefined}
         aria-expanded={menuOpen || undefined}
@@ -555,7 +573,7 @@ export function Composer({ store, onCreate, readOnly, layout = "reply", placehol
     <>
     <BudgetNotice checks={budgetChecks} projectId={budgetProject} />
     <div
-      className={`composer composer--${layout} ${drag ? "composer--drag" : ""}`}
+      className={`composer composer--${layout} ${drag ? "composer--drag" : ""} ${busy && !hero ? "composer--working" : ""}`}
       onDragOver={(e) => {
         // Only files light the drop zone (not dragged text or links).
         if (!e.dataTransfer.types.includes("Files")) return;

@@ -1,13 +1,21 @@
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useRef } from "react";
 import type { Citation } from "@genie/protocol";
 import { BlockSplitter, renderMermaidIn, renderSettled, renderTail, splitAll, withCitations } from "../../markdown/markdown";
 import type { PartView } from "../../state/sessionModel";
+import { reducedMotion, revealNewWords } from "../Effects";
 
 const Block = memo(function Block({ src, settled }: { src: string; settled: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const html = settled ? renderSettled(src) : renderTail(src);
   useEffect(() => {
     if (settled) renderMermaidIn(ref.current); // Mermaid only once the block has settled
+  }, [html, settled]);
+  // While a block streams, words that just arrived fade in from a blur; the ones already shown
+  // stay put (each render replaces the HTML, so only words past the last count get the effect).
+  const seen = useRef(0);
+  useLayoutEffect(() => {
+    if (settled || !ref.current || reducedMotion()) return;
+    seen.current = revealNewWords(ref.current, seen.current);
   }, [html, settled]);
   // The unstable tail is hidden from screen readers; settled blocks are announced (05 §11).
   return <div ref={ref} className="md" aria-hidden={settled ? undefined : true} dangerouslySetInnerHTML={{ __html: html }} />;
