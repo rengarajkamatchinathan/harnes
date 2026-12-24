@@ -3,6 +3,7 @@ import type { Citation } from "@genie/protocol";
 import { BlockSplitter, renderMermaidIn, renderSettled, renderTail, splitAll, withCitations } from "../../markdown/markdown";
 import type { PartView } from "../../state/sessionModel";
 import { reducedMotion, revealNewWords } from "../Effects";
+import { useCitationCard } from "./CitationCard";
 
 const Block = memo(function Block({ src, settled }: { src: string; settled: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -24,11 +25,13 @@ const Block = memo(function Block({ src, settled }: { src: string; settled: bool
 /** Final Markdown, split into blocks so each is parsed once and cached. */
 export const MarkdownText = memo(function MarkdownText({ text, citations }: { text: string; citations?: Citation[] }) {
   const blocks = splitAll(withCitations(text, citations ?? []));
+  const { handlers, card } = useCitationCard(text, citations);
   return (
-    <div className="markdown">
+    <div className="markdown" {...handlers}>
       {blocks.map((b, i) => (
         <Block key={i} src={b} settled />
       ))}
+      {card}
     </div>
   );
 });
@@ -42,6 +45,8 @@ const splitters = new WeakMap<PartView, { s: BlockSplitter; consumed: number }>(
  * (05 §7). Block keys are positional, so when the tail settles it updates in place.
  */
 export function TextPart({ part, citations }: { part: PartView; citations?: Citation[] }) {
+  // Citations only arrive with the final part, so streaming text never shows cards.
+  const { handlers, card } = useCitationCard(part.text, part.streaming ? undefined : citations);
   let blocks: string[];
   let settledCount: number;
   if (part.streaming) {
@@ -62,10 +67,11 @@ export function TextPart({ part, citations }: { part: PartView; citations?: Cita
     settledCount = blocks.length;
   }
   return (
-    <div className="markdown">
+    <div className="markdown" {...handlers}>
       {blocks.map((b, i) => (
         <Block key={i} src={b} settled={i < settledCount} />
       ))}
+      {card}
     </div>
   );
 }

@@ -745,7 +745,14 @@ impl Run {
                 Role::User,
                 self.rt.user_parts(&self.sid, &expanded),
             );
-            self.append(msg, MsgKind::Normal)?;
+            // A subagent's report steered into a running turn is still synthetic: saved as
+            // a normal message it would come back from the store as the user's prompt.
+            let kind = if matches!(i.kind, InboxKind::Synthetic { .. }) {
+                MsgKind::Synthetic
+            } else {
+                MsgKind::Normal
+            };
+            self.append(msg, kind)?;
         }
         Ok(any)
     }

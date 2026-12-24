@@ -115,6 +115,10 @@ struct Child {
     fg_ctx: Option<ToolCtx>,
     /// Last progress of the current run (snapshot, final usage).
     progress: Option<SubagentProgress>,
+    /// When `progress` was published: a running child's snapshot adds the time since, so
+    /// a client opening the agent map mid-step sees the real elapsed time, not the time at
+    /// the last event.
+    progress_at: Option<Instant>,
     /// When the current run started, for the snapshot's order.
     order: u64,
     /// Follow-ups sent into the current run (`task` with the session_id of a running
@@ -610,7 +614,16 @@ impl SubagentHub {
                         description: c.description.clone(),
                         background: c.background,
                         call_id: c.fg_ctx.as_ref().map(|x| x.call_id.clone()),
-                        progress: c.progress.clone(),
+                        progress: c.progress.clone().map(|mut p| {
+                            if c.running && p.phase != SubagentPhase::Queued {
+                                if let Some(at) = c.progress_at {
+                                    let since =
+                                        u64::try_from(at.elapsed().as_millis()).unwrap_or(u64::MAX);
+                                    p.elapsed_ms = p.elapsed_ms.saturating_add(since);
+                                }
+                            }
+                            p
+                        }),
                     },
                 )
             })
@@ -766,6 +779,7 @@ impl SubagentHub {
                 c.description.clone_from(&input.description);
                 c.background = background;
                 c.progress = None;
+                c.progress_at = None;
                 if background {
                     c.report_tx = None;
                     c.fg_ctx = None;
@@ -821,6 +835,7 @@ impl SubagentHub {
                         report_tx: if background { None } else { report_tx.take() },
                         fg_ctx: (!background).then(|| ctx.clone()),
                         progress: None,
+                        progress_at: None,
                         order: next_order(),
                         steers: HashSet::new(),
                         settling: false,
@@ -895,6 +910,7 @@ impl SubagentHub {
                     // The mode can change mid-run (Ctrl+B): the child's record wins.
                     p.background = c.background;
                     c.progress = Some(p.clone());
+                    c.progress_at = Some(Instant::now());
                     c.fg_ctx.clone()
                 }
                 None => None,

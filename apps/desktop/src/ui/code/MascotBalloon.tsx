@@ -1,8 +1,9 @@
 // The penguin's speech balloon: a short line and optional buttons above the penguin, with a
 // pointer down to it. It extends toward the middle of the input (so it never runs off an edge),
 // closes on Esc or a click elsewhere, and closes by itself after `autoMs` unless the pointer or
-// focus is on it. Placed by ComposerMascot.tsx; styles in app.css (.cm-balloon).
-import { useEffect, useRef } from "react";
+// focus is on it. While open it makes room under the transcript so it never covers the last
+// reply. Placed by ComposerMascot.tsx; styles in app.css (.cm-balloon).
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { Button } from "@genie/ui";
 import { t } from "../../i18n";
 
@@ -33,6 +34,23 @@ export function MascotBalloon({ text, actions = [], side, autoMs, focus = false,
   useEffect(() => {
     if (focus) ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
   }, [focus]);
+
+  // Room under the transcript for the balloon: pad its end by the overlap and, if the reader
+  // was at the bottom, follow it down so the last reply sits above the balloon.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const list = el?.closest(".chat")?.querySelector<HTMLElement>(".transcript");
+    if (!el || !list) return;
+    const overlap = list.getBoundingClientRect().bottom - el.getBoundingClientRect().top;
+    if (overlap <= 0) return;
+    const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 8;
+    const before = list.style.paddingBottom;
+    list.style.paddingBottom = `${Math.ceil(overlap) + 16}px`;
+    if (atEnd) list.scrollTop = list.scrollHeight;
+    return () => {
+      list.style.paddingBottom = before;
+    };
+  }, []);
 
   useEffect(() => {
     if (!autoMs) return;

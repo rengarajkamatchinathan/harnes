@@ -1,0 +1,78 @@
+/* Reply screen, chat and Code (loaded after app.css and sidebar.css).
+   One 720px column: your message, the reply and the reply box share the same edges. Reply text
+   reads at 16px on a 1.7 line with real space above headings; code and tables are quiet panels;
+   the actions under a reply sit on the text's edge and only the time shows until you hover.
+   The prompt box and its footer keep their own look (app.css). */
+
+.chat { --content-max: 720px; }
+:root { --msg-inset: 0px; }
+
+/* ---------- Your message ---------- */
+.msg--user { padding-top: var(--space-6); }
+.bubble { max-width: min(70%, 560px); padding: 10px var(--space-4); border-radius: 20px; line-height: 1.6; }
+
+/* ---------- Reply text ---------- */
+.markdown .md { line-height: 1.7; letter-spacing: 0; }
+.markdown p { margin: 0 0 1em; }
+.markdown h1, .markdown h2, .markdown h3, .markdown h4 { line-height: 1.35; margin: 1.75em 0 0.5em; letter-spacing: -0.01em; }
+.markdown h1 { font-size: 1.5em; }
+.markdown h2 { font-size: 1.375em; }
+.markdown h3 { font-size: 1.1875em; }
+.markdown h4 { font-size: 1em; }
+.markdown ul, .markdown ol { margin: 0 0 1em; padding-left: 1.625em; }
+.markdown li { margin: 0.375em 0; padding-left: 0.25em; }
+.markdown li > p { margin: 0 0 0.375em; }
+.markdown blockquote { margin: 0 0 1em; padding-left: var(--space-4); }
+.markdown hr { margin: 2em 0; }
+
+/* Code: a tinted panel with no border and a quiet label row. */
+.markdown .code-block, .code-block { margin: 0 0 1em; border: none; border-radius: 12px; background: var(--code-bg); }
+.code-block__bar { height: 36px; padding: 0 6px 0 14px; border-bottom: none; background: color-mix(in oklch, var(--text) 4%, transparent); color: var(--text-faint); font-size: var(--text-xs); }
+.code-block__bar .code-copy { height: 26px; padding: 0 8px; border-radius: 7px; color: var(--text-faint); }
+.code-block pre { padding: 14px 16px; font-size: 13.5px; line-height: 1.65; }
+
+/* Tables: framed, header tinted, sized to their content. */
+.markdown table { width: auto; max-width: 100%; margin: 0 0 1em; border: 1px solid var(--border-subtle); border-collapse: separate; border-spacing: 0; border-radius: 12px; overflow: hidden; font-size: 0.875em; line-height: 1.5; }
+.markdown th, .markdown td { padding: 8px 14px; border-bottom: 1px solid var(--border-subtle); }
+.markdown th { background: color-mix(in oklch, var(--text) 4%, transparent); font-size: 0.93em; border-bottom-color: var(--border-subtle); }
+.markdown td + td, .markdown th + th { border-left: 1px solid var(--border-subtle); }
+.markdown tr:last-child td { border-bottom: none; }
+
+/* ---------- Under a reply ---------- */
+/* Icon buttons are 28px around 16px icons: pull the row out by the difference so the first icon
+   starts on the text's edge. */
+.msg__actions { margin-left: -6px; margin-top: 2px; gap: 0; }
+.msg--user .msg__actions { margin-left: 0; margin-right: -6px; }
+.msg__usage { margin-left: var(--space-2); padding-left: 0; color: var(--text-faint); }
+.msg__usage-btn { gap: 10px; }
+.msg__usage-btn > .g-icon:last-child { opacity: 0; }
+.msg__stat-split, .msg__stat--more { display: none; }
+.msg:hover .msg__stat--more, .msg__usage-btn[aria-expanded="true"] .msg__stat--more { display: inline-flex; }
+.msg:hover .msg__usage-btn > .g-icon:last-child { opacity: 0.7; }
+
+/* The files a Code reply changed end the reply, above its actions. */
+.msg__changes { margin-top: var(--space-3); }
+.turn-changes { border-radius: 12px; }
+.turn-changes__head { padding: 8px 8px 8px 14px; }
+
+/* ---------- Code: the steps of a reply as a work log ---------- */
+.toolgroup--steps > .tool__head { font-size: 13px; color: var(--text-faint); }
+.toolgroup--steps > .toolgroup__list { margin: 4px 0 var(--space-2) 7px; padding-left: var(--space-4); gap: 0; }
+.toolgroup--steps .tool--nested > .tool__head { min-height: 32px; padding: 0; gap: 10px; font-size: 14px; color: var(--text-muted); }
+.toolgroup--steps .tool--nested > .tool__head > .g-icon:first-child { display: block; box-sizing: border-box; width: 22px; height: 22px; padding: 4px; border-radius: 6px; background: var(--surface-hover); color: var(--text-faint); }
+.toolgroup--steps .tool--nested > .tool__head .tool__title code { font-size: 0.86em; background: none; padding: 0; color: var(--text); }
+.toolgroup--steps .tool--nested > .tool__head .tool__chev { opacity: 0; }
+.toolgroup--steps .tool--nested > .tool__head:hover .tool__chev, .toolgroup--steps .tool--nested.is-open > .tool__head .tool__chev { opacity: 1; }
+
+/* ---------- The penguin and the background ---------- */
+/* Behind a transcript the effect stays in the margins, clear of the reading column. */
+.chat-bg--quiet {
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(50% - 420px), transparent calc(50% - 360px), transparent calc(50% + 360px), #000 calc(50% + 420px), #000 100%);
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(50% - 420px), transparent calc(50% - 360px), transparent calc(50% + 360px), #000 calc(50% + 420px), #000 100%);
+}
+
+/* An open row already swaps its chevron to "down"; don't also rotate it (it pointed left). */
+.tool.is-open > .tool__head .tool__chev, .toolgroup.is-open > .tool__head .tool__chev { transform: none; }
+
+/* Behind a conversation the background effect is a faint texture, not a show. */
+.chat-bg--quiet { opacity: 0.32; }

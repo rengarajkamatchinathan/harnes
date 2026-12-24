@@ -13,7 +13,7 @@ export interface Appearance {
   fontSize: number;
 }
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: "system", density: "comfortable", chatFont: "default", fontSize: 15 };
+export const DEFAULT_APPEARANCE: Appearance = { theme: "system", density: "comfortable", chatFont: "default", fontSize: 16 };
 
 export function resolveTheme(pref: ThemePref, systemDark: boolean): "light" | "dark" {
   return pref === "system" ? (systemDark ? "dark" : "light") : pref;

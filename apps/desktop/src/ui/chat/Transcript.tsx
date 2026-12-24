@@ -173,8 +173,7 @@ export function Transcript({ store, compact, onRewind, lead }: { store: SessionS
               {vi.index === 0 && lead}
               {row.kind === "msg" ? (
                 <>
-                  <MessageRow msg={row.msg} rev={row.msg.rev} store={store} model={model} tools={model.tools} busy={busy} compact={!!compact} onRewind={onRewind} turnUsage={row.msg.turnId ? model.turnUsage.get(row.msg.turnId) : undefined} />
-                  {turnEdits.has(row.msg.id) && !(busy && vi.index === items.length - 1) && <TurnChanges store={store} edits={turnEdits.get(row.msg.id)!} busy={busy} />}
+                  <MessageRow msg={row.msg} rev={row.msg.rev} store={store} model={model} tools={model.tools} busy={busy} compact={!!compact} onRewind={onRewind} turnUsage={row.msg.turnId ? model.turnUsage.get(row.msg.turnId) : undefined} edits={busy && vi.index === items.length - 1 ? undefined : turnEdits.get(row.msg.id)} />
                 </>
               ) : (
                 <div className="msg msg--assistant msg--tools">
@@ -200,7 +199,7 @@ export function Transcript({ store, compact, onRewind, lead }: { store: SessionS
 }
 
 const MessageRow = memo(
-  function MessageRow({ msg, store, model, busy, compact, onRewind }: { msg: MessageView; rev: number; store: SessionStore; model: SessionModel; tools: SessionModel["tools"]; busy: boolean; compact: boolean; onRewind?: (m: MessageView) => void; turnUsage?: TurnUsage }) {
+  function MessageRow({ msg, store, model, busy, compact, onRewind, edits }: { msg: MessageView; rev: number; store: SessionStore; model: SessionModel; tools: SessionModel["tools"]; busy: boolean; compact: boolean; onRewind?: (m: MessageView) => void; turnUsage?: TurnUsage; /** Files this reply changed: the card ends the reply, above its actions. */ edits?: TurnEdits }) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState("");
     const app = useAppStatic();
@@ -317,6 +316,7 @@ const MessageRow = memo(
             )}
           </div>
         )}
+        {!isUser && edits && <TurnChanges store={store} edits={edits} busy={busy} />}
         {/* While streaming the row keeps its height (empty) so it doesn't push content when it appears. */}
         {!isUser && !text.trim() ? null : streaming ? (
           <div className="msg__actions" aria-hidden />
@@ -352,7 +352,7 @@ const MessageRow = memo(
   },
   // `tools` and `busy` are passed by value: comparing `a.model.tools` with `b.model.tools` read the
   // same mutable model twice, so rows never re-rendered when a tool finished (stuck spinners).
-  (a, b) => a.msg === b.msg && a.rev === b.rev && a.compact === b.compact && a.tools === b.tools && a.busy === b.busy && a.turnUsage === b.turnUsage,
+  (a, b) => a.msg === b.msg && a.rev === b.rev && a.compact === b.compact && a.tools === b.tools && a.busy === b.busy && a.turnUsage === b.turnUsage && a.edits === b.edits,
 );
 
 function PartRow({ part, model, busy, compact }: { part: PartView; model: SessionModel; busy: boolean; compact: boolean }) {
@@ -1039,6 +1039,9 @@ export function rowIndexOf(messages: MessageView[], rows: Row[], messageId: stri
   return -1;
 }
 
+/** Code shows a run of up to this many tool calls as an open step list; longer runs start folded. */
+const STEPS_OPEN_MAX = 8;
+
 /** Within one message: consecutive tool calls fold into a group, everything else as is. */
 function chunkParts(parts: PartView[], _model: SessionModel): Chunk[] {
   const out: Chunk[] = [];
@@ -1053,9 +1056,10 @@ function chunkParts(parts: PartView[], _model: SessionModel): Chunk[] {
   return out;
 }
 
-/** One tool call shows as its own line; several fold into "Read 4 files, ran a command ›". */
+/** One tool call shows as its own line; several fold into "Read 4 files, ran a command ›".
+ *  In Code a short run starts open: one row per step (icon, what, where), like a work log. */
 function ToolGroup({ parts, model, busy, compact }: { parts: PartView[]; model: SessionModel; busy: boolean; compact: boolean }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(compact && parts.length <= STEPS_OPEN_MAX);
   if (parts.length === 1) return <ToolRow part={parts[0]} model={model} busy={busy} compact={compact} />;
   const names = parts.map((p) => (p.final?.type === "tool_call" ? p.final.name : "tool"));
   const inputs = parts.map((p) => (p.final?.type === "tool_call" ? p.final.input : undefined));
@@ -1074,7 +1078,7 @@ function ToolGroup({ parts, model, busy, compact }: { parts: PartView[]; model: 
     return [{ key: p.id, name, url: urlFrom(text) }];
   });
   return (
-    <div className={`toolgroup ${open ? "is-open" : ""}`}>
+    <div className={`toolgroup ${compact ? "toolgroup--steps" : ""} ${open ? "is-open" : ""}`}>
       <button className="tool__head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <Icon name="layers" size={14} />
         <span className={`tool__title ${running ? "is-running" : ""}`}>{toolGroupSummary(names, inputs)}</span>

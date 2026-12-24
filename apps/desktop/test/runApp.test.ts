@@ -22,14 +22,16 @@ describe("folded tool rows", () => {
 });
 
 describe("command blocks and the status timer", () => {
-  it("offers ▶ only for one-line commands", async () => {
-    const { isRunnable } = await import("../src/markdown/markdown");
-    expect(isRunnable("npm run dev", "")).toBe(true);
-    expect(isRunnable("npm run dev", "bash")).toBe(true);
-    expect(isRunnable("Get-ChildItem", "powershell")).toBe(true);
-    expect(isRunnable("npm install\nnpm run dev", "bash")).toBe(false);
-    expect(isRunnable("const x = 1", "")).toBe(false);
-    expect(isRunnable("print('x')", "python")).toBe(false);
+  it("shows commands as plain code blocks, an unlabelled one-liner labelled Shell", async () => {
+    const { isBareCommand, renderSettled } = await import("../src/markdown/markdown");
+    expect(isBareCommand("npm run dev", "")).toBe(true);
+    expect(isBareCommand("npm run dev", "bash")).toBe(false);
+    expect(isBareCommand("npm install\nnpm run dev", "")).toBe(false);
+    expect(isBareCommand("const x = 1", "")).toBe(false);
+    const html = renderSettled("```\nbun run dev\n```");
+    expect(html).toContain("code-block");
+    expect(html).toContain("Shell");
+    expect(html).not.toContain("code-run");
   });
 
   it("formats the time on the current step", async () => {

@@ -711,7 +711,7 @@ export function createMockPlatform(opts: MockOptions = {}): Platform & { session
         publish(s, { type: "part.delta", part_id: partId, text: tokens.slice(i, i + 2).join("") }, false, turn_id);
       }
       const full = cancelled ? text.slice(0, 40) : text;
-      const part: Part = { type: "text", id: partId, text: full };
+      const part: Part = { type: "text", id: partId, text: full, ...(!cancelled && scripted?.citations ? { citations: scripted.citations } : {}) };
       assistant.parts.push(part);
       publish(s, { type: "part.ended", part_id: partId, part }, true, turn_id);
       if (!s.info.title) {

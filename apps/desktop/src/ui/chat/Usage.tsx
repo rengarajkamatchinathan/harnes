@@ -60,7 +60,7 @@ function Breakdown({ title, u, extra, footer }: { title: string; u: TurnUsage; e
   );
 }
 
-/** Per-reply tokens, time and cost (05 §2.2, D24), always shown under the reply; click for the breakdown. */
+/** Per-reply time, plus tokens and cost while the reply is hovered (05 §2.2, D24); click for the breakdown. */
 export function UsageChip({ u }: { u: TurnUsage }) {
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLSpanElement>(null);
@@ -76,8 +76,8 @@ export function UsageChip({ u }: { u: TurnUsage }) {
     <span className="msg__usage" ref={boxRef}>
       <button type="button" className="msg__usage-btn" aria-expanded={open} aria-haspopup="dialog" aria-label={t("usage.details")} onClick={() => setOpen((o) => !o)}>
         {total > 0 && (
-          <span className="msg__stat">
-            <Icon name="layers" size={12} /> {t("chat.usageTokens", { tokens: fmtTokens(total) })}
+          <span className="msg__stat msg__stat--more">
+            {t("chat.usageTokens", { tokens: fmtTokens(total) })}
             <span className="msg__stat-split">
               {" "}
               ({fmtTokens(u.input)} in · {fmtTokens(u.output)} out)
@@ -85,11 +85,11 @@ export function UsageChip({ u }: { u: TurnUsage }) {
           </span>
         )}
         {u.ms != null && (
-          <span className="msg__stat">
-            <Icon name="clock" size={12} /> {fmtDuration(u.ms)}
+          <span className="msg__stat msg__stat--time">
+            {fmtDuration(u.ms)}
           </span>
         )}
-        {u.usd > 0 && <span className="msg__stat">${u.usd >= 0.01 ? u.usd.toFixed(2) : u.usd.toFixed(4)}</span>}
+        {u.usd > 0 && <span className="msg__stat msg__stat--more">${u.usd >= 0.01 ? u.usd.toFixed(2) : u.usd.toFixed(4)}</span>}
         <Icon name="chevronDown" size={12} />
       </button>
       {open && (

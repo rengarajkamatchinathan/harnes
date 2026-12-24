@@ -225,9 +225,25 @@ export function loadSnapshot(model: SessionModel, snap: GetResult): void {
   model.rev++;
 }
 
-/** Replace the agents with a `session.get` snapshot's (the agent map refreshes on open). */
-export function setSubagents(model: SessionModel, list: SubagentSummary[], now = Date.now()) {
-  model.subagents = new Map(list.map((s) => [s.child_session_id, subagentFromSummary(s, now)]));
+/** Replace the agents with a `session.get` snapshot's. With `merge` (the agent map's
+ * refresh while events stream), an agent this client already tracks live keeps its live
+ * entry: its timer starts at the `subagent.started` event's time, while the snapshot's
+ * `elapsed_ms` can lag (older daemons froze it at the last progress event), and the
+ * snapshot may predate events that already arrived. The snapshot adds what live events
+ * don't carry: nested agents and their parent. */
+export function setSubagents(model: SessionModel, list: SubagentSummary[], now = Date.now(), merge = false) {
+  const prev = model.subagents;
+  model.subagents = new Map(
+    list.map((s) => {
+      const snap = subagentFromSummary(s, now);
+      const live = merge ? prev.get(s.child_session_id) : undefined;
+      if (!live) return [s.child_session_id, snap];
+      // Ended live but running in the snapshot: the snapshot is older.
+      if (live.status !== "running" || snap.status !== "running") return [s.child_session_id, live.status !== "running" ? { ...live, parentSessionId: snap.parentSessionId } : snap];
+      const fresher = snap.toolUses > live.toolUses || snap.tokens > live.tokens;
+      return [s.child_session_id, { ...(fresher ? snap : live), parentSessionId: snap.parentSessionId, startedAt: Math.min(live.startedAt, snap.startedAt) }];
+    }),
+  );
 }
 
 function newSubagent(childSessionId: string, agent: string, description: string, background: boolean, callId: string | null, startedAt: number, parentSessionId: string | null = null): SubagentView {

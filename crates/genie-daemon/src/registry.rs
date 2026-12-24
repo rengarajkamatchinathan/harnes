@@ -512,13 +512,27 @@ impl Registry {
         self.notify(ListedChange::Updated, summary);
     }
 
-    /// Newest first. Incognito sessions are never listed (D24).
+    /// Newest first, top-level sessions only: a subagent's session belongs to the agent map
+    /// of the session that started it, not the session list. Incognito sessions are never
+    /// listed (D24).
     pub fn list(&self, p: &ListParams) -> Vec<SessionSummary> {
+        self.list_where(p, false)
+    }
+
+    /// Whether `id` is a subagent's session.
+    pub fn is_child(&self, id: &str) -> bool {
+        self.lock()
+            .get(id)
+            .is_some_and(|s| s.parent_session_id.is_some())
+    }
+
+    fn list_where(&self, p: &ListParams, include_children: bool) -> Vec<SessionSummary> {
         let q = p.query.as_deref().map(str::to_lowercase);
         let mut v: Vec<SessionSummary> = self
             .lock()
             .values()
             .filter(|s| !s.incognito)
+            .filter(|s| include_children || s.parent_session_id.is_none())
             .map(|s| &s.summary)
             .filter(|s| p.kind.is_none_or(|k| s.kind == k))
             .filter(|s| p.project_id.is_none() || s.project_id == p.project_id)
@@ -541,8 +555,9 @@ impl Registry {
         v
     }
 
+    /// Every session, subagents' included (finding an ask's owner, repo checks).
     pub fn all_summaries(&self) -> Vec<SessionSummary> {
-        self.list(&ListParams::default())
+        self.list_where(&ListParams::default(), true)
     }
 
     /// Forget every session (`data.delete_all.confirm`); returns what was there, incognito

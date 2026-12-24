@@ -135,6 +135,8 @@ export interface UiState {
   /** Chat list in the sidebar: split into Today / Yesterday / Previous 7 days / Older. */
   /** Chat and session lists grouped by Today / Yesterday / … (was `sidebarGroupByDate`, default off; renamed so the new default reaches everyone). */
   sidebarDateGroups: boolean;
+  /** Set once the reply text moved from 15px to 16px; a later choice of 15 is the user's own. */
+  readingSize16: boolean;
   /** Chat list filter: everything, or only chats that are working or waiting on you. */
   sidebarShow: "all" | "active";
   /** Slash commands used most recently first (the `/` menu's order, D58). */
@@ -221,6 +223,7 @@ const DEFAULT_UI: UiState = {
   sidebarCollapsed: false,
   foldedSections: [],
   sidebarDateGroups: true,
+  readingSize16: false,
   sidebarShow: "all",
   recentCommands: [],
   browserOpenLinks: true,
@@ -542,19 +545,6 @@ export class App extends Emitter {
     void this.client.browser.open_file({ session_id: sessionId, path }).catch((e) => this.toast({ title: this.describeError(e), tone: "danger" }));
   }
 
-  /** ▶ on a command block: show the Terminal pane and type `command` into its terminal
-   * (the pane opens one if none is running yet). */
-  async runInTerminal(sessionId: string, command: string) {
-    this.setUi({ panelOpen: true, panelTab: "terminal" });
-    const live = () => this.terminals.list(sessionId).find((x) => !x.exited);
-    let term = live();
-    for (let i = 0; !term && i < 40; i++) {
-      await new Promise((r) => setTimeout(r, 100));
-      term = live();
-    }
-    term ??= await this.terminals.open(sessionId, 100, 30);
-    await this.terminals.input(term.id, `${command}\r`);
-  }
 
   /** Show `url` in the session's Browser tab (a dev server, a server card's Open). */
   openInBrowser(sessionId: string, url: string, auto = false) {
@@ -571,6 +561,11 @@ export class App extends Emitter {
     this.ui = { ...DEFAULT_UI, ...(state as Partial<UiState>), view: "main", appearance: { ...DEFAULT_APPEARANCE, ...((state as Partial<UiState>).appearance ?? {}) }, backgrounds: { ...DEFAULT_UI.backgrounds, ...((state as Partial<UiState>).backgrounds ?? {}) }, budgets: normalizeBudgets((state as Partial<UiState>).budgets) };
     // The right panel's old default (420px) was too tight for diffs; a width the user never changed moves to the new default.
     if (this.ui.panelWidth === 420) this.ui.panelWidth = DEFAULT_UI.panelWidth;
+    // Reply text moved from 15px to 16px (the reading size Claude and ChatGPT use); a size the user never changed follows.
+    if (!this.ui.readingSize16) {
+      if (this.ui.appearance.fontSize === 15) this.ui.appearance = { ...this.ui.appearance, fontSize: DEFAULT_APPEARANCE.fontSize };
+      this.ui.readingSize16 = true;
+    }
     if ((state as { firstRunDone?: boolean }).firstRunDone) this.ui.firstRunDone = true;
     this.stateLoaded = true;
     this.terminals.restore(this.ui.terminals);

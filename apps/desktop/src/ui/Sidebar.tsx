@@ -584,19 +584,20 @@ function ProjectRow({ w, app, missing, count }: { w: string; app: App; missing: 
   const fail = (e: unknown) => app.toast({ title: app.describeError(e), tone: "danger" });
   const local = app.connectionId(app.ui.codeEnvironment) === LOCAL_ENV;
   return (
-    <div className={`sidebar__row sidebar__row--project ${active ? "is-active" : ""}`}>
-      <button className="sidebar__link" title={w} aria-current={active ? "page" : undefined} onClick={() => app.setUi({ view: "folder", codeWorkspace: w, activeSession: null, activeProject: null })}>
+    <div className={`sidebar__row sidebar__row--project ${active ? "is-active" : ""} ${missing ? "is-missing" : ""}`}>
+      <button
+        className="sidebar__link"
+        title={missing ? t("code.folderMissingTip", { path: w }) : w}
+        aria-description={missing ? t("code.folderMissingShort") : undefined}
+        aria-current={active ? "page" : undefined}
+        onClick={() => app.setUi({ view: "folder", codeWorkspace: w, activeSession: null, activeProject: null })}
+      >
+        {/* A missing folder swaps its icon for ⚠ (the right edge belongs to the count and ⋯, which hide each other on hover). */}
         <span className="sidebar__projicon" aria-hidden>
-          <Icon name="repo" size={15} />
+          <Icon name={missing ? "warning" : "repo"} size={15} />
         </span>
         <span className="sidebar__title">{name}</span>
-        {missing ? (
-          <span className="sidebar__heading-warn" title={t("code.folderMissingTip", { path: w })} aria-label={t("code.folderMissingShort")}>
-            <Icon name="warning" size={12} />
-          </span>
-        ) : (
-          count > 0 && <span className="sidebar__count">{count}</span>
-        )}
+        {!missing && count > 0 && <span className="sidebar__count">{count}</span>}
       </button>
       <Menu
         label={t("row.actions")}

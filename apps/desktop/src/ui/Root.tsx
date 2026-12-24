@@ -107,12 +107,6 @@ export function Root() {
         } else external();
         return;
       }
-      const run = el.closest<HTMLElement>(".code-run");
-      if (run) {
-        const sid = app.ui.activeSession;
-        if (sid) void app.runInTerminal(sid, decodeURIComponent(run.dataset.run ?? "")).catch((err: unknown) => app.toast({ title: app.describeError(err), tone: "danger" }));
-        return;
-      }
       const copy = el.closest<HTMLElement>(".code-copy");
       if (copy) {
         void navigator.clipboard?.writeText(decodeURIComponent(copy.dataset.copy ?? "")).then(() => {

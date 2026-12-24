@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { SessionEvent, SessionEventEnvelope } from "@genie/protocol";
 import { createMockPlatform } from "../src/platform/mock";
 import { App } from "../src/state/app";
-import { applyEvent, emptyModel, loadSnapshot, type SubagentView } from "../src/state/sessionModel";
+import { applyEvent, emptyModel, loadSnapshot, setSubagents, type SubagentView } from "../src/state/sessionModel";
 import { AppContext } from "../src/ui/context";
 import { activeAgents, agentLabel, agentMeta, agentTree, clock, duration, formatTokens, parseSubagentReport } from "../src/ui/chat/agents";
 import { AgentMap } from "../src/ui/chat/AgentMap";
@@ -42,6 +42,22 @@ describe("subagent progress in the session model", () => {
     expect(s).toMatchObject({ status: "completed", toolUses: 3, durationMs: 9000, endedAt: T0 + 9000, costUsd: 0.05 });
     // Progress after the end is ignored.
     expect(applyEvent(m, env(progress("tool", { tool_uses: 9 }), 9500, false))).toBe(false);
+  });
+
+  it("keeps a live agent's timer when the agent map merges a lagging snapshot", () => {
+    const m = model();
+    applyEvent(m, env({ type: "subagent.started", child_session_id: "c1", agent: "explore", description: "Research", background: false, call_id: "call_1" }));
+    applyEvent(m, env(progress("thinking", { elapsed_ms: 4000 }), 4000, false));
+    // Opened 60s in: the snapshot's elapsed_ms is still the last event's (4s).
+    const snap = { child_session_id: "c1", agent: "explore", description: "Research", background: false, call_id: "call_1", progress: { child_session_id: "c1", phase: "thinking" as const, tool_uses: 0, tokens: 0, cost: { usd: 0 }, elapsed_ms: 4000 } };
+    const nested = { child_session_id: "c9", parent_session_id: "c1", agent: "explore", description: "Nested", background: true };
+    setSubagents(m, [snap, nested], T0 + 60_000, true);
+    expect(m.subagents.get("c1")).toMatchObject({ startedAt: T0, status: "running" });
+    expect(agentMeta(m.subagents.get("c1")!, T0 + 60_000)).toMatch(/^1m 0s/);
+    expect(m.subagents.get("c9")).toMatchObject({ parentSessionId: "c1" });
+    // Without merge (a reload) the snapshot wins.
+    setSubagents(m, [snap], T0 + 60_000);
+    expect(m.subagents.get("c1")!.startedAt).toBe(T0 + 56_000);
   });
 
   it("rebuilds running agents from the session.get snapshot", () => {

@@ -14,6 +14,7 @@ import "@genie/ui/tokens.css";
 import "@genie/ui/ui.css";
 import "./app.css";
 import "./ui/sidebar.css";
+import "./ui/chat.css";
 import { UiProvider } from "@genie/ui";
 import { detectPlatform, inDesktopWindow } from "./platform";
 import { App } from "./state/app";

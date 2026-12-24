@@ -7,12 +7,12 @@ use genie_core::TaskScope;
 use genie_core::runtime::subagents::ChildRegistrar;
 use genie_core::runtime::{AgentRuntime, SessionSettings, SettingsSource};
 use genie_protocol::api::session::CreateParams;
-use genie_protocol::workspace::ListedChange;
 
 use crate::registry::{Extra, Registry};
 
-/// Subagent sessions are listed like any session (with `parent_session_id`), and
-/// permissions, the shell and MCP see their settings through the registry.
+/// Subagent sessions live in the registry (with `parent_session_id`) so permissions, the
+/// shell and MCP see their settings, but they are not listed: the parent's agent map shows
+/// them (`session.get` `subagents`).
 impl ChildRegistrar for Registry {
     fn register(&self, child_id: &str, parent_id: &str, s: &SessionSettings) {
         let p = CreateParams {
@@ -34,22 +34,14 @@ impl ChildRegistrar for Registry {
             env: s.env.clone(),
             setup_ran: false,
         };
-        let mut info = self.create_with(child_id, &p, Some(parent_id.to_string()), extra);
+        self.create_with(child_id, &p, Some(parent_id.to_string()), extra);
         if let Some(t) = &s.title {
             self.set_title(child_id, t);
-            info.summary.title = Some(t.clone());
-        }
-        if !s.incognito {
-            self.notify(ListedChange::Created, info.summary);
         }
     }
 
     fn unregister(&self, child_id: &str) {
-        if let Some(info) = self.remove(child_id)
-            && !info.incognito
-        {
-            self.notify(ListedChange::Deleted, info.summary);
-        }
+        self.remove(child_id);
     }
 }
 
@@ -103,19 +95,16 @@ pub fn session_end(
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+    use genie_protocol::api::session::ListParams;
     use std::sync::Mutex;
 
-    type Seen = Arc<Mutex<Vec<(ListedChange, String, Option<String>)>>>;
-
     #[test]
-    fn child_sessions_are_listed_and_unlisted() {
+    fn child_sessions_are_registered_but_not_listed() {
         let reg = Registry::default();
-        let seen: Seen = Arc::default();
+        let seen: Arc<Mutex<Vec<String>>> = Arc::default();
         let s2 = seen.clone();
-        reg.set_listener(Arc::new(move |c, s| {
-            s2.lock()
-                .unwrap()
-                .push((c, s.session_id.clone(), s.title.clone()));
+        reg.set_listener(Arc::new(move |_, s| {
+            s2.lock().unwrap().push(s.session_id.clone());
         }));
         let settings = SessionSettings {
             model: "m".into(),
@@ -127,25 +116,12 @@ mod tests {
             reg.get("ses_child").unwrap().parent_session_id.as_deref(),
             Some("ses_parent")
         );
+        assert!(reg.is_child("ses_child"));
+        // Off the session list, but still found when looking for an ask's owner.
+        assert!(reg.list(&ListParams::default()).is_empty());
+        assert_eq!(reg.all_summaries().len(), 1);
         reg.unregister("ses_child");
-        let incognito = SessionSettings {
-            incognito: true,
-            ..settings
-        };
-        reg.register("ses_hidden", "ses_parent", &incognito);
-        reg.unregister("ses_hidden");
-        let seen = seen.lock().unwrap();
-        let title = Some("Do the work".to_string());
-        assert_eq!(
-            *seen,
-            [
-                (
-                    ListedChange::Created,
-                    "ses_child".to_string(),
-                    title.clone()
-                ),
-                (ListedChange::Deleted, "ses_child".to_string(), title),
-            ]
-        );
+        assert!(reg.get("ses_child").is_none());
+        assert!(seen.lock().unwrap().is_empty());
     }
 }

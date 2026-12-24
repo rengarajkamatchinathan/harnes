@@ -1,4 +1,4 @@
-// "2 files changed +42 −38 · Restore" under a Code reply that edited files. Each file opens its
+// "2 files changed +42 −38 · Restore" at the end of a Code reply that edited files (above its actions). Each file opens its
 // diff in the Changes panel; Restore rewinds those files to before the reply (the engine's
 // checkpoint, D49), with an Undo until the next rewind.
 import { useState } from "react";
@@ -68,7 +68,7 @@ export function TurnChanges({ store, edits, busy }: { store: SessionStore; edits
   const extra = confirm ? confirm.files.filter((f) => !edits.files.some((e) => e.path === f.path)) : [];
 
   return (
-    <div className="msg msg--assistant msg--changes">
+    <div className="msg__changes">
     <section className={`turn-changes${done ? " is-restored" : ""}`} aria-label={t("turnChanges.label")}>
       <header className="turn-changes__head">
         <Icon name="edit" />

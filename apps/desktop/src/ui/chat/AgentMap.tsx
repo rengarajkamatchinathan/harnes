@@ -14,6 +14,9 @@ import { openAgentPane, togglePanelTab, paneShown } from "../panel/RightPanel";
 import { agentLabel, agentMeta, agentTree, formatTokens, type AgentNode } from "./agents";
 import { backgroundAgent, stopAgent } from "./AgentsChip";
 
+/** How often the open map re-reads the snapshot while agents run. */
+const REFRESH_MS = 2000;
+
 /** Ticks every second while `on`, for running agents' timers. */
 function useNow(on: boolean): number {
   const [now, setNow] = useState(() => Date.now());
@@ -42,22 +45,32 @@ export function AgentMap({ store, onClose }: { store: SessionStore; onClose: () 
   const all = [...m.subagents.values()];
   const now = useNow(all.some((s) => s.status === "running"));
 
-  // The snapshot has nested agents and history the live events don't carry.
+  // The snapshot has nested agents and history the live events don't carry. Nested agents
+  // report progress to their own parent, not to this session, so re-read it while any
+  // agent runs to keep their numbers live; the merge keeps live entries' timers.
+  const anyRunning = all.some((s) => s.status === "running");
   useEffect(() => {
     let live = true;
-    app.client.session.get({ session_id: sid, leaf_id: null }).then(
-      (snap) => {
-        if (!live || !snap.subagents) return;
-        setSubagents(m, snap.subagents);
-        m.rev++;
-        store.changedNow();
-      },
-      () => undefined,
-    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = () =>
+      app.client.session.get({ session_id: sid, leaf_id: null }).then(
+        (snap) => {
+          if (!live) return;
+          if (snap.subagents) {
+            setSubagents(store.model, snap.subagents, Date.now(), true);
+            store.model.rev++;
+            store.changed();
+          }
+          if (snap.subagents?.some((s) => !s.status)) timer = setTimeout(load, REFRESH_MS);
+        },
+        () => undefined,
+      );
+    void load();
     return () => {
       live = false;
+      clearTimeout(timer);
     };
-  }, [app, sid]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [app, sid, anyRunning]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const view = (s: SubagentView) => {
     openAgentPane(app, s.childSessionId);

@@ -344,6 +344,10 @@ impl DaemonState {
         change: ListedChange,
         session: genie_protocol::message::SessionSummary,
     ) {
+        // Subagent sessions stay off the session list (see `Registry::list`).
+        if self.registry.is_child(&session.session_id) {
+            return;
+        }
         self.workspace_send(m::SessionListed::NAME, &SessionListed { change, session });
     }
 
@@ -1879,6 +1883,8 @@ fn snapshot(state: &DaemonState) -> WorkspaceSnapshot {
             pending += u32::try_from(h.pending_asks()).unwrap_or(u32::MAX);
         }
     }
+    // Subagents' asks count above; their sessions aren't listed.
+    sessions.retain(|s| !state.registry.is_child(&s.session_id));
     let mut clients: Vec<ClientRef> = state
         .conns
         .lock()

@@ -1,7 +1,11 @@
 // "Genie Test" (mock/genie-test): a scripted model for exercising the chat UI without a real
 // provider. It picks a reply from keywords in the prompt; type "help" to list them.
 
+import type { Citation } from "@genie/protocol";
+
 export interface TestReply {
+  /** Citation spans on the final text, like a web-search reply. */
+  citations?: Citation[];
   /** Streamed first as a reasoning part, when set. */
   thinking?: string;
   text: string;
@@ -32,6 +36,7 @@ const HELP = `I'm **Genie Test**, a scripted model for trying out the chat. Incl
 | \`mermaid\` | a diagram |
 | \`long\` | a long reply, to test scrolling and streaming |
 | \`think\` | a reasoning block before the answer |
+| \`sources\` | a web-search style reply with citations |
 | \`logs\` | a large tool output that fills the context (small 32k window) |
 | \`run\` / \`shell\` / \`permission\` | a tool call that asks for permission |
 | \`error\` | a turn that fails partway |
@@ -162,8 +167,29 @@ export function testReply(prompt: string): TestReply {
   if (has("math", "latex", "katex")) return { thinking, text: MATH };
   if (has("mermaid", "diagram")) return { thinking, text: MERMAID };
   if (has("long")) return { thinking, text: long() };
+  if (has("sources", "cite", "citations")) return { thinking, ...SOURCES() };
   if (has("logs", "verbose")) return { thinking, text: "All 450 tests passed. That output was large: send `logs` once or twice more to watch the context meter fill up.", log: { command: "npm test -- --reporter=verbose", output: verboseLog() } };
   if (has("run", "shell", "permission")) return { thinking, text: "The command finished. Its output is shown above." };
   if (thinking) return { thinking, text: "Done thinking. The reasoning above is collapsible." };
   return { text: echo(prompt) };
+}
+
+/** A web-search style answer: each claim ends where its citation's span ends. */
+function SOURCES(): { text: string; citations: Citation[] } {
+  const claims: [string, string, string][] = [
+    ["Tauri 2 can put your app in the system tray on Windows, macOS and Linux.", "System Tray | Tauri", "https://v2.tauri.app/learn/system-tray/"],
+    ["Global shortcuts come from an official plugin and keep working while the window is hidden.", "Global Shortcut plugin | Tauri", "https://v2.tauri.app/plugin/global-shortcut/"],
+    ["Apps can update themselves with the updater plugin, which checks a signed manifest.", "Updater plugin | Tauri", "https://v2.tauri.app/plugin/updater/"],
+  ];
+  let text = "Here's what I found about building a menu bar app with Tauri:\n\n";
+  const citations: Citation[] = [];
+  for (const [claim, title, url] of claims) {
+    text += "- ";
+    const start = text.length;
+    text += claim;
+    citations.push({ start, end: text.length, title, url });
+    text += "\n";
+  }
+  text += "\nSo all three pieces you need ship with Tauri itself.";
+  return { text, citations };
 }

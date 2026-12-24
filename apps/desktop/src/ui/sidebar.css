@@ -90,6 +90,9 @@
 .sidebar__row--project { position: relative; }
 .sidebar__row--project .sidebar__more { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: 24px; min-width: 24px; height: 24px; min-height: 24px; }
 .sidebar__row--project .sidebar__count { margin-right: -9px; font-size: var(--text-2xs); }
+/* A missing folder: ⚠ in the icon slot, name dimmed; always visible, hover included. */
+.sidebar__row--project.is-missing .sidebar__projicon { color: var(--warning); }
+.sidebar__row--project.is-missing .sidebar__title { color: var(--text-faint); }
 
 /* A Docs/Slides/Sheets chat shows its kind icon in the dot's slot. */
 .sidebar__mark.sidebar__kind { margin: 0; color: var(--text-faint); }
